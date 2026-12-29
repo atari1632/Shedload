@@ -1,0 +1,13 @@
+[package]
+name = "bridge"
+version = "0.1.0"
+edition = "2024"
+description = "Lets Godot talk to the rules. Decides nothing itself."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Fixed on purpose: see docs/adr/0001. Upgrade together with Godot.
+godot = { version = "=0.5.6", features = ["api-4-7"] }
+rules = { path = "../rules" }

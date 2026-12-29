@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = ["rules", "bridge"]
+
+# ./play.sh uses the dev build, so everything in it is built for speed. The game's
+# calls to the rules take two to three times as long without this.
+[profile.dev.package.rules]
+opt-level = 2
+
+[profile.dev.package.bridge]
+opt-level = 2
+
+# Every library, with Luau and the connection to Godot.
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.test]
+opt-level = 2

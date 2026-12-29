@@ -1,0 +1,9 @@
+[package]
+name = "rules"
+version = "0.1.0"
+edition = "2024"
+description = "Game rules. Knows nothing about graphics."
+
+[dependencies]
+# Reads the content scripts. See docs/adr/0002.
+mlua = { version = "=0.12.3", features = ["luau", "vendored"] }
