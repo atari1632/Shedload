@@ -3,7 +3,7 @@
 //! It plans one turn at a time from what a person can see: the map, and the threats. For
 //! each plan it's keen on, it also works out what the enemies would do next.
 
-use crate::battle::{Action, Aim, Battle, Event, Outcome, Source};
+use crate::battle::{Action, Aim, Battle, Event, Outcome};
 use crate::grid::Cell;
 use crate::parts::{Goal, Part, Side};
 
@@ -172,14 +172,7 @@ fn after(battle: &Battle, far: &[u16]) -> f64 {
 /// Damage already on its way, which might still be dodged.
 fn exposure(battle: &Battle) -> f64 {
     let Some(mech) = battle.mech() else { return 0.0 };
-    let mut coming = 0;
-    for unit in battle.enemies() {
-        for threat in unit.threats.iter().flatten() {
-            let Some(attack) = battle.attack_of(unit, threat.source) else { continue };
-            coming += battle.strikes(unit, &attack, threat.aim).0.iter().filter(|s| s.cell == mech.cell).map(|s| s.damage).sum::<i32>();
-        }
-    }
-    -1.5 * f64::from(coming)
+    -1.5 * f64::from(threatened(battle, mech.cell))
 }
 
 /// The best a ready weapon could do from here.
@@ -237,16 +230,7 @@ fn value(battle: &Battle, far: &[u16]) -> f64 {
     total
 }
 
-/// Whether anything is aimed at a tile, for reports.
+/// How much damage is aimed at a tile.
 pub fn threatened(battle: &Battle, cell: Cell) -> i32 {
-    let mut coming = 0;
-    for unit in battle.enemies() {
-        for threat in unit.threats.iter().flatten() {
-            if let Some(attack) = battle.attack_of(unit, threat.source) {
-                debug_assert!(attack.shape != crate::Shape::Burst || threat.source == Source::Own);
-                coming += battle.strikes(unit, &attack, threat.aim).0.iter().filter(|s| s.cell == cell).map(|s| s.damage).sum::<i32>();
-            }
-        }
-    }
-    coming
+    battle.enemies().flat_map(|u| battle.danger(u)).filter(|d| d.0 == cell).map(|d| d.1).sum()
 }

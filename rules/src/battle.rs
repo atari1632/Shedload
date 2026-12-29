@@ -330,6 +330,13 @@ impl Battle {
         crate::shots::trace(&self.map, attack, unit.cell, aim, |c| self.units.iter().any(|u| u.cell == c && u.id != unit.id))
     }
 
+    /// The tiles an enemy's threats make dangerous to the mech, wherever it goes next.
+    pub fn danger(&self, unit: &Unit) -> Vec<(Cell, i32)> {
+        let taken = |c| self.units.iter().any(|u| u.cell == c && u.id != unit.id && u.id != MECH);
+        let each = unit.threats.iter().flatten().filter_map(|t| Some((self.attack_of(unit, t.source)?, t.aim)));
+        each.flat_map(|(attack, aim)| crate::shots::covers(&self.map, &attack, unit.cell, aim, taken)).collect()
+    }
+
     /// What the enemies will do if the turn ended now, without them moving afterwards.
     pub fn forecast(&self) -> (Battle, Vec<Event>) {
         let mut after = self.clone();

@@ -121,6 +121,17 @@ pub fn trace(map: &Map, attack: &Attack, from: Cell, aim: Aim, taken: impl Fn(Ce
     (strikes, cells)
 }
 
+/// Every tile an attack makes dangerous, and how dangerous. For a shot that stops at the
+/// first thing it meets, that's the whole way there.
+pub fn covers(map: &Map, attack: &Attack, from: Cell, aim: Aim, taken: impl Fn(Cell) -> bool) -> Vec<(Cell, i32)> {
+    let (strikes, cells) = trace(map, attack, from, aim, taken);
+    if matches!(attack.shape, Shape::Line | Shape::Cross | Shape::Beam) {
+        cells.into_iter().map(|c| (c, attack.damage)).collect()
+    } else {
+        strikes.into_iter().map(|s| (s.cell, s.damage)).collect()
+    }
+}
+
 /// Every aim an attack could take from a tile, towards any of these ways.
 pub fn aims(map: &Map, attack: &Attack, from: Cell, ways: &[Dir]) -> Vec<Aim> {
     if attack.shape != Shape::Lob {

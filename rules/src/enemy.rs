@@ -57,12 +57,7 @@ impl Mind<'_> {
     fn worth(&self, attack: &Attack, from: Cell, aim: Aim, covered: &Covered) -> (i32, Vec<(Cell, i32)>) {
         let map = &self.battle.map;
         // As if the mech weren't there, because it may well not be.
-        let (strikes, cells) = shots::trace(map, attack, from, aim, |c| self.friends[map.index(c)]);
-        let hits: Vec<(Cell, i32)> = if matches!(attack.shape, Shape::Line | Shape::Cross) {
-            cells.iter().map(|c| (*c, attack.damage)).collect()
-        } else {
-            strikes.iter().map(|s| (s.cell, s.damage)).collect()
-        };
+        let hits = shots::covers(map, attack, from, aim, |c| self.friends[map.index(c)]);
         let worth = hits.iter().map(|(c, damage)| {
             let each = if self.friends[map.index(*c)] { FRIEND } else { self.wanted(*c, covered) };
             each * damage.max(&1)
