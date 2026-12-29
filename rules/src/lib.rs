@@ -1,8 +1,28 @@
 //! The game's rules, with no knowledge of how anything is drawn.
+//!
+//! A front end gives the player's choice to a [`Session`] and gets back an ordered list
+//! of [`Event`]s to show. Terms follow `CONTEXT.md`.
 
+mod battle;
+mod content;
+mod enemy;
+mod grid;
+mod map;
+mod mapgen;
+mod parts;
+pub mod planner;
+mod reach;
 mod rng;
-pub use rng::Rng;
+mod script;
+mod session;
+mod shots;
 
-pub fn hello() -> String {
-    format!("The rules are loaded. A roll of the dice: {}", Rng::new(7).range(1, 6))
-}
+pub use battle::{Action, Aim, Battle, Event, MECH, Outcome, Refused, Source, Threat, Unit};
+pub use content::{Content, read_scripts};
+pub use grid::{Cell, Dir};
+pub use map::{Drive, Feature, Ground, Map, Tile};
+pub use parts::{Attack, Body, Chassis, Foe, Goal, Mission, Nature, Part, Rig, Shape, Side, Weapon};
+pub use reach::Reach;
+pub use rng::Rng;
+pub use session::Session;
+pub use shots::Strike;

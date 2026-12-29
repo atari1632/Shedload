@@ -1,0 +1,190 @@
+//! How enemies decide where to go and what to threaten.
+//!
+//! If every enemy aimed at the mech, stepping aside would dodge them all. So each aims
+//! at the tiles the mech would most like to be on next turn, and counts one that somebody
+//! already covers for much less. There's no chance in it.
+
+use crate::battle::{Aim, Battle, Source, Threat, Unit, arc};
+use crate::grid::{Cell, Dir};
+use crate::parts::{Attack, Shape, Side};
+use crate::reach::Reach;
+use crate::shots;
+
+pub(crate) struct Plan {
+    pub cell: Cell,
+    pub facing: Dir,
+    pub path: Vec<Cell>,
+    pub threats: [Option<Threat>; 2],
+}
+
+/// The damage already coming to each tile.
+pub(crate) struct Covered(Vec<i32>);
+
+impl Covered {
+    pub(crate) fn nothing(battle: &Battle) -> Self {
+        Covered(vec![0; battle.map.size()])
+    }
+}
+
+/// How much the mech is likely to want each tile, by how far it is from it.
+const WANTED: [i32; 5] = [12, 4, 3, 2, 1];
+/// What hitting a friend is worth, against [`WANTED`].
+const FRIEND: i32 = -14;
+/// What it's worth to be at the right distance, for each tile.
+const DISTANCE: i32 = 5;
+
+struct Mind<'a> {
+    battle: &'a Battle,
+    me: Unit,
+    mech: Cell,
+    /// Where the other enemies are.
+    friends: Vec<bool>,
+}
+
+impl Mind<'_> {
+    fn wanted(&self, cell: Cell, covered: &Covered) -> i32 {
+        let far = cell.apart(self.mech) as usize;
+        let Some(wanted) = WANTED.get(far) else { return 0 };
+        if !self.battle.map.tile(cell).open() {
+            return 0;
+        }
+        // The far edge is where it's going.
+        let wanted = wanted + i32::from(far > 0 && cell.x > self.mech.x);
+        if covered.0[self.battle.map.index(cell)] > 0 { wanted / 4 } else { wanted }
+    }
+
+    /// What an attack from a tile is worth, and the tiles it covers.
+    fn worth(&self, attack: &Attack, from: Cell, aim: Aim, covered: &Covered) -> (i32, Vec<(Cell, i32)>) {
+        let map = &self.battle.map;
+        // As if the mech weren't there, because it may well not be.
+        let (strikes, cells) = shots::trace(map, attack, from, aim, |c| self.friends[map.index(c)]);
+        let hits: Vec<(Cell, i32)> = if matches!(attack.shape, Shape::Line | Shape::Cross) {
+            cells.iter().map(|c| (*c, attack.damage)).collect()
+        } else {
+            strikes.iter().map(|s| (s.cell, s.damage)).collect()
+        };
+        let worth = hits.iter().map(|(c, damage)| {
+            let each = if self.friends[map.index(*c)] { FRIEND } else { self.wanted(*c, covered) };
+            each * damage.max(&1)
+        });
+        (worth.sum(), hits)
+    }
+
+    /// The best thing to do with one attack from a tile.
+    fn best(&self, attack: &Attack, from: Cell, ways: &[Dir], covered: &Covered) -> Option<(i32, Aim, Vec<(Cell, i32)>)> {
+        let aims = match attack.shape {
+            Shape::Burst | Shape::Cross => vec![Aim::Way(ways[0])],
+            // Only near the mech, or there'd be far too many to try.
+            Shape::Lob => {
+                let near = |c: Cell| (attack.near..=attack.reach).contains(&c.apart(from)) && self.battle.map.has(c);
+                let ours = |c: Cell| ways.len() == 4 || ways.contains(&from.towards(c));
+                let around = (-2..=2).flat_map(|x| (-2i32..=2).map(move |y| (x, y))).filter(|(x, y)| x + y <= 3);
+                around.map(|(x, y)| Cell::new(self.mech.x + x, self.mech.y + y)).filter(|c| near(*c) && ours(*c)).map(Aim::Spot).collect()
+            }
+            _ => ways.iter().map(|w| Aim::Way(*w)).collect(),
+        };
+        let mut best: Option<(i32, Aim, Vec<(Cell, i32)>)> = None;
+        for aim in aims {
+            let (worth, hits) = self.worth(attack, from, aim, covered);
+            if worth > 0 && best.as_ref().is_none_or(|b| worth > b.0) {
+                best = Some((worth, aim, hits));
+            }
+        }
+        best
+    }
+
+    /// What it's like to stand on a tile, whatever is done from there.
+    fn standing(&self, cell: Cell, keeps: i32, covered: &Covered) -> i32 {
+        -DISTANCE * (cell.apart(self.mech) - keeps).abs() + FRIEND * covered.0[self.battle.map.index(cell)]
+    }
+}
+
+pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
+    let me = battle.units[at];
+    let stay = Plan { cell: me.cell, facing: me.facing, path: vec![me.cell], threats: [None; 2] };
+    let (Some(mech), Some(foe)) = (battle.mech(), battle.foe_of(&me)) else { return stay };
+    let mut friends = vec![false; battle.map.size()];
+    for u in battle.enemies().filter(|u| u.id != me.id) {
+        friends[battle.map.index(u.cell)] = true;
+    }
+    let mind = Mind { battle, me, mech: mech.cell, friends };
+    let speed = match (foe.nature.fixed, &foe.rig) {
+        (true, _) => 0,
+        (_, None) => foe.speed,
+        (_, Some(rig)) if me.left_of(crate::parts::Part::Chassis) > 0 => rig.speed(),
+        _ => 1,
+    };
+    let reach = Reach::of(battle, &me, speed, true);
+
+    // The best place to attack from.
+    let mut best: Option<(i32, Cell, Dir, [Option<(Threat, Vec<(Cell, i32)>)>; 2])> = None;
+    for (cell, facing) in reach.places() {
+        let standing = mind.standing(cell, foe.keeps, covered) - reach.cost(cell, facing).unwrap_or(0);
+        let (worth, facing, threats) = match (&foe.attack, &foe.rig) {
+            (Some(attack), _) => {
+                // It can turn as it likes, so one facing is enough to look at.
+                if facing != reach.cheapest(cell).map_or(facing, |c| c.0) {
+                    continue;
+                }
+                let Some((worth, aim, hits)) = mind.best(attack, cell, &Dir::ALL, covered) else { continue };
+                let facing = match aim {
+                    _ if matches!(attack.shape, Shape::Burst | Shape::Cross) => facing,
+                    Aim::Way(way) => way,
+                    Aim::Spot(spot) => cell.towards(spot),
+                };
+                (worth, facing, [Some((Threat { source: Source::Own, aim }, hits)), None])
+            }
+            (None, Some(_)) => {
+                let mut worth = 0;
+                let mut threats = [None, None];
+                for side in Side::BOTH {
+                    let source = Source::Arm(side);
+                    let Some(attack) = battle.attack_of(&mind.me, source).filter(|_| me.waits[side as usize] == 0) else { continue };
+                    if let Some((w, aim, hits)) = mind.best(&attack, cell, &arc(facing, side), covered) {
+                        worth += w;
+                        threats[side as usize] = Some((Threat { source, aim }, hits));
+                    }
+                }
+                if worth == 0 {
+                    continue;
+                }
+                (worth, facing, threats)
+            }
+            _ => continue,
+        };
+        let total = worth + standing;
+        if best.as_ref().is_none_or(|b| total > b.0) {
+            best = Some((total, cell, facing, threats));
+        }
+    }
+
+    // A chance worth less than this is worse than getting closer.
+    if let Some((_, cell, facing, threats)) = best {
+        for (c, damage) in threats.iter().flatten().flat_map(|t| &t.1) {
+            covered.0[battle.map.index(*c)] += damage;
+        }
+        let threats = threats.map(|t| t.map(|t| t.0));
+        let arrives = Dir::ALL.iter().filter(|d| reach.cost(cell, **d).is_some()).min_by_key(|d| reach.cost(cell, **d));
+        let path = arrives.map_or_else(|| vec![me.cell], |d| reach.path(cell, *d));
+        return Plan { cell, facing, path, threats };
+    }
+
+    // Nothing in range, so get closer without walking into anyone's fire.
+    let far = battle.map.distances(battle.drive_of(&me), [mech.cell]);
+    let value = |c: Cell| {
+        let far = far[battle.map.index(c)];
+        let away = if far == u16::MAX { 200 + c.apart(mech.cell) } else { (i32::from(far) - foe.keeps).abs() };
+        -away * 4 + FRIEND * covered.0[battle.map.index(c)]
+    };
+    let mut goal = (value(me.cell), me.cell, me.facing);
+    for (cell, facing) in reach.places() {
+        if value(cell) > goal.0 {
+            goal = (value(cell), cell, facing);
+        }
+    }
+    let (_, cell, facing) = goal;
+    let facing = if foe.rig.is_none() { cell.towards(mech.cell) } else { facing };
+    let arrives = Dir::ALL.iter().filter(|d| reach.cost(cell, **d).is_some()).min_by_key(|d| reach.cost(cell, **d));
+    let path = arrives.map_or_else(|| vec![me.cell], |d| reach.path(cell, *d));
+    Plan { cell, facing, path, threats: [None; 2] }
+}

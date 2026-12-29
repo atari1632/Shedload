@@ -47,6 +47,8 @@ The chassis decides which fights you can avoid. Wheels run past, legs take the h
 | Mortar | A tile and its neighbours, over cover | Things that hide. Not up close |
 | Harpoon | The first thing in a line, pulled to you | Moving enemies into water, or into each other's fire |
 
+**With no working weapon on a side, the mech rams with it,** for a little damage and a shove. Automatic battles showed why: with both weapons wrecked, a Clear map couldn't be won.
+
 **Pushing and pulling matter as much as damage.** Threats land on tiles, so moving an enemy moves its aim. Deep water destroys anything that's pushed in, and two machines that collide are both hurt.
 
 ## Weight and heat
@@ -62,12 +64,14 @@ Two limits, pulling different ways. Weight is decided in the workshop: heavy wea
 
 | Enemy | Threat | The question it asks |
 |---|---|---|
-| Sentry gun | A long line. Never moves | Which lane do you give up? |
+| Sentry gun | All four straight lanes at once. Never moves | Can you come at it from a corner? |
 | Mine crab | Runs up and blows up. Also when it's killed | Where will it be when it goes off? |
-| Husk walker | Hits the next tile, hard | Can you kill it before it lands? |
+| Husk walker | Swings at the three tiles in front of it | Can you kill it before it lands? |
 | Mortar cart | A tile and its neighbours, from far off | Can you keep moving? |
 | Shield hauler | Shoves. Nothing gets through its front | Can you get round it? |
 | Warden | A mech like yours, whose parts can be wrecked | Do you want its weapon, or do you want to live? |
+
+**Every threat covers ground.** The first version's threats covered a tile or two, and a careful automatic player lost no armour at all, because there was always somewhere to step. So a sentry covers four lanes and a husk its whole front, and there are three or four enemies in a group.
 
 **Dodging can't always work,** or slow mechs would have no place and fast ones no worries. So enemies don't all aim at where you are. Each picks the tiles you'd most like to be on that nobody else has covered yet.
 

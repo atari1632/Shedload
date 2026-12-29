@@ -62,6 +62,10 @@ _Avoid_: Energy, power
 How many turns a weapon must wait after it's fired. A weapon that waits for none can fire every turn.
 _Avoid_: Cooldown, recharge
 
+**Ram**:
+What a side with no working weapon does: a little damage to the next tile, and a shove.
+_Avoid_: Punch, melee, bash
+
 **Speed**:
 How many moves the mech has each turn.
 _Avoid_: Action points, movement points
@@ -133,6 +137,7 @@ _Avoid_: Loadout, preset, build
 - Damage beyond a part's **Armour** is lost, and never carries over to another part
 - A **Threat** is aimed at tiles, never at the **Mech**, and strikes whatever is there when it lands, including other **Enemies**
 - An **Enemy** attacks first and moves second, so a new **Threat** is always seen before it lands
+- A side with no working **Weapon** can always **Ram**, so no battle is ever past winning
 - Going past the **Heat** limit damages the **Weapon** that was fired
 - Weight beyond what the **Chassis** carries costs **Speed**
 - Height matters: a shot can't pass a **Ledge** from below, and passes over trees and scrub from above

@@ -1,0 +1,170 @@
+//! Makes a strip of country that every chassis can cross.
+//!
+//! A road, broken in places, runs the whole way, and nothing is ever put in its way. That
+//! is what guarantees a crossing.
+
+use crate::content::Content;
+use crate::grid::{Cell, Dir};
+use crate::map::{Drive, Feature, Ground, Map, Tile};
+use crate::parts::Mission;
+use crate::rng::Rng;
+
+pub const WIDTH: i32 = 9;
+/// Tiles at the start with nobody on them.
+const QUIET: i32 = 7;
+
+/// The map, where the mech starts, and each enemy's place in the content, group and tile.
+pub(crate) fn generate(content: &Content, mission: &Mission, rng: &mut Rng) -> (Map, Cell, Vec<(usize, u8, Cell)>) {
+    let mut map = Map::new(mission.length, WIDTH);
+    let route = route(&map, rng);
+    let on_route = |c: Cell| route.contains(&c);
+
+    // Ponds and mud first, then high ground over them, then whatever grows.
+    for _ in 0..mission.length / 12 {
+        let pond = blob(&map, rng, 5, 9);
+        for c in pond.into_iter().filter(|c| !on_route(*c) && c.x > 2) {
+            map.set(c, Tile::on(Ground::Water));
+        }
+    }
+    if rng.below(3) > 0 {
+        river(&mut map, &route, rng);
+    }
+    for _ in 0..mission.length / 9 {
+        for c in blob(&map, rng, 4, 8) {
+            if map.tile(c).ground == Ground::Grass {
+                map.change(c, |t| t.ground = Ground::Mud);
+            }
+        }
+    }
+    for _ in 0..mission.length / 9 {
+        hill(&mut map, &route, rng);
+    }
+    for _ in 0..mission.length * WIDTH / 14 {
+        let c = Cell::new(rng.range(2, mission.length - 2), rng.range(0, WIDTH - 1));
+        if on_route(c) || map.tile(c).ground == Ground::Water || map.tile(c).ramp {
+            continue;
+        }
+        let feature = [Feature::Tree, Feature::Tree, Feature::Tree, Feature::Scrub, Feature::Scrub, Feature::Rock][rng.below(6)];
+        map.change(c, |t| t.feature = feature);
+        // Trees and scrub grow in clumps.
+        let beside = c.step(Dir::ALL[rng.below(4)]);
+        if feature != Feature::Rock && !on_route(beside) && map.tile(beside).open() && !map.tile(beside).ramp && beside.x > 1 {
+            map.change(beside, |t| t.feature = feature);
+        }
+    }
+    // The road goes down last, in stretches with gaps between them.
+    let mut paved = true;
+    for (i, c) in route.iter().enumerate() {
+        if i % 5 == 0 {
+            paved = rng.below(10) < 7;
+        }
+        let bridge = Dir::ALL.iter().filter(|d| map.tile(c.step(**d)).ground == Ground::Water).count() >= 2;
+        if paved || bridge {
+            map.change(*c, |t| t.ground = Ground::Road);
+        }
+    }
+
+    let start = route[0];
+    let placed = settle(content, mission, &map, start, rng);
+    (map, start, placed)
+}
+
+/// Every tile of a wandering way from one end to the other.
+fn route(map: &Map, rng: &mut Rng) -> Vec<Cell> {
+    let mut y = rng.range(2, map.width - 3);
+    let mut route = Vec::new();
+    let mut straight = 3;
+    for x in 0..map.length {
+        route.push(Cell::new(x, y));
+        straight -= 1;
+        if straight <= 0 && x < map.length - 2 && rng.below(3) == 0 {
+            let to = (y + [-2, -1, 1, 2][rng.below(4)]).clamp(1, map.width - 2);
+            while y != to {
+                y += (to - y).signum();
+                route.push(Cell::new(x, y));
+            }
+            straight = 3;
+        }
+    }
+    route
+}
+
+/// A lump of tiles that touch each other.
+fn blob(map: &Map, rng: &mut Rng, least: i32, most: i32) -> Vec<Cell> {
+    let mut lump = vec![Cell::new(rng.range(3, map.length - 3), rng.range(0, map.width - 1))];
+    for _ in 1..rng.range(least, most) {
+        let c = lump[rng.below(lump.len())].step(Dir::ALL[rng.below(4)]);
+        if map.has(c) && !lump.contains(&c) {
+            lump.push(c);
+        }
+    }
+    lump
+}
+
+/// Water from one side to the other, with the route over it and one muddy ford.
+fn river(map: &mut Map, route: &[Cell], rng: &mut Rng) {
+    let mut x = rng.range(map.length / 3, map.length * 2 / 3);
+    let ford = rng.range(0, map.width - 1);
+    for y in 0..map.width {
+        if rng.below(3) == 0 {
+            x += rng.range(-1, 1);
+        }
+        for c in [Cell::new(x, y), Cell::new(x + 1, y)] {
+            if !route.contains(&c) {
+                map.set(c, Tile::on(if y == ford { Ground::Mud } else { Ground::Water }));
+            }
+        }
+    }
+}
+
+/// A block of high ground beside the route, with a ramp or two.
+fn hill(map: &mut Map, route: &[Cell], rng: &mut Rng) {
+    let (long, deep) = (rng.range(2, 5), rng.range(2, 3));
+    let corner = Cell::new(rng.range(4, map.length - long - 2), rng.range(0, map.width - deep));
+    let cells: Vec<Cell> = (0..long).flat_map(|x| (0..deep).map(move |y| Cell::new(corner.x + x, corner.y + y))).collect();
+    // It mustn't touch another hill, or the route.
+    let clear = |c: &Cell| {
+        let t = map.tile(*c);
+        !route.contains(c) && map.has(*c) && t.ground != Ground::Water && !t.high && !t.ramp && Dir::ALL.iter().all(|d| !map.tile(c.step(*d)).high)
+    };
+    if !cells.iter().all(clear) {
+        return;
+    }
+    for c in &cells {
+        map.set(*c, Tile { high: true, ..Tile::GRASS });
+    }
+    let mut beside: Vec<Cell> = cells.iter().flat_map(|c| Dir::ALL.map(|d| c.step(d))).collect();
+    beside.retain(|c| map.has(*c) && !map.tile(*c).high && map.tile(*c).ground != Ground::Water);
+    beside.sort();
+    beside.dedup();
+    for _ in 0..2.min(beside.len()) {
+        let c = beside.swap_remove(rng.below(beside.len()));
+        map.set(c, Tile { ramp: true, ..Tile::GRASS });
+    }
+}
+
+/// Puts each group on its own stretch, only on tiles that any chassis could get to, so
+/// that nobody is out of everyone's reach.
+fn settle(content: &Content, mission: &Mission, map: &Map, start: Cell, rng: &mut Rng) -> Vec<(usize, u8, Cell)> {
+    let far: Vec<Vec<u16>> = [Drive::Wheels, Drive::Tracks, Drive::Legs].iter().map(|d| map.distances(*d, [start])).collect();
+    let mut placed: Vec<(usize, u8, Cell)> = Vec::new();
+    let groups = mission.groups.len() as i32;
+    for (g, group) in mission.groups.iter().enumerate() {
+        let long = (map.length - QUIET - 1) / groups;
+        let from = QUIET + long * g as i32;
+        let good = |c: &Cell| far.iter().all(|f| f[map.index(*c)] != u16::MAX) && map.tile(*c).feature == Feature::Clear;
+        let mut spots: Vec<Cell> = map.cells().filter(|c| (from + 1..=from + long).contains(&c.x) && good(c)).collect();
+        for foe in group {
+            spots.retain(|c| placed.iter().all(|p| p.2 != *c));
+            if spots.is_empty() {
+                break;
+            }
+            // Guns take the best view of a few places, looking back down the strip.
+            let tries: Vec<Cell> = (0..if content.foes[*foe].nature.fixed { 6 } else { 1 }).map(|_| spots[rng.below(spots.len())]).collect();
+            let view = |c: &Cell| (1..8).take_while(|n| map.tile(c.steps(Dir::West, *n)).open()).count() + if map.tile(*c).high { 3 } else { 0 };
+            let cell = *tries.iter().max_by_key(|c| view(c)).unwrap_or(&spots[0]);
+            placed.push((*foe, g as u8, cell));
+        }
+    }
+    placed
+}
