@@ -876,13 +876,40 @@ fn a_lion_never_bites_a_friend_and_takes_a_shot_thats_meant_for_you() {
     assert_eq!(b.unit(two).unwrap().armour, friend);
     assert!(b.unit(one).is_none_or(|u| u.armour[0] < 45));
     assert!(b.unit(1).is_none_or(|u| u.armour[0] < 50));
-    // With nobody left to bite, they stay with the mech, but out of its way.
+    // With nobody near enough to bite, they stay with the mech, but out of its way.
     b.units.retain(|u| u.id != 1);
     b.units[0].cell = at(10, 2);
+    for (u, y) in b.units[1..].iter_mut().zip([0, 4]) {
+        u.cell = at(11, y);
+    }
+    b.place(CONTENT.foes.iter().position(|f| f.id == "sentry_gun").unwrap(), 0, at(0, 2));
     for _ in 0..4 {
         b.let_loose();
     }
     assert!(b.allies().count() > 0 && b.allies().all(|u| (1..=3).contains(&u.cell.apart(at(10, 2)))));
+    assert_eq!(b.mech().unwrap().armour, mech);
+}
+
+#[test]
+fn a_lion_with_nobody_left_to_bite_comes_for_you() {
+    let mut b = battle(&OPEN, ["legs", "hauler", "", ""], at(1, 2), &[("sentry_gun", at(6, 0))]);
+    let one = lion(&mut b, at(9, 4));
+    assert!(b.ours(b.unit(one).unwrap()));
+    b.damage(1, Part::Body, 10_000, How::Acid);
+    // It changes its mind at once, and what it'll do is there to be seen.
+    let events = b.act(Action::Move { to: at(2, 2), facing: Dir::East }).unwrap();
+    assert!(events.contains(&Event::Turned { unit: one, cell: at(9, 4) }));
+    assert!(!b.ours(b.unit(one).unwrap()));
+    let full: i32 = b.mech().unwrap().armour.iter().sum();
+    for _ in 0..2 {
+        let (after, _) = b.forecast();
+        b.act(Action::EndTurn).unwrap();
+        assert_eq!(b.mech().unwrap().armour, after.mech().unwrap().armour);
+    }
+    assert!(b.mech().unwrap().armour.iter().sum::<i32>() < full, "it's had a bite");
+    // Somebody else turns up, and all is forgiven.
+    b.place(CONTENT.foes.iter().position(|f| f.id == "sentry_gun").unwrap(), 0, at(0, 4));
+    assert!(b.ours(b.unit(one).unwrap()));
 }
 
 #[test]

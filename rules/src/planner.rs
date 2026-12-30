@@ -260,7 +260,7 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     let mines = battle.hazards.iter().filter(|h| h.ours && h.what == Lying::Mine);
     total += mines.filter(|h| battle.enemies().any(|u| u.awake && u.cell.apart(h.cell) <= 2)).map(|h| 0.12 * f64::from(h.attack.damage)).sum::<f64>();
     // So is a friend, and more so when it's well.
-    total += battle.allies().map(|u| 3.0 + f64::from(u.left_of(Part::Body)) / 10.0).sum::<f64>();
+    total += battle.allies().map(|u| (3.0 + f64::from(u.left_of(Part::Body)) / 10.0) * if battle.ours(u) { 1.0 } else { -1.0 }).sum::<f64>();
     let armour = |u: &crate::Unit| f64::from((0..PARTS).map(|i| (u.armour[i] - u.acid[i]).max(i32::from(u.armour[i] > 0))).sum::<i32>()) / 10.0;
     match battle.goal {
         Goal::Cross | Goal::Find => {

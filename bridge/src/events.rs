@@ -58,6 +58,7 @@ fn event(e: Event) -> VarDictionary {
         Event::Arrived { unit, cell } => vdict! { "type" => "arrived", "unit" => unit, "cell" => point(cell) },
         Event::Called { unit, cell } => vdict! { "type" => "called", "unit" => unit, "cell" => point(cell) },
         Event::Left { unit, cell } => vdict! { "type" => "left", "unit" => unit, "cell" => point(cell) },
+        Event::Turned { unit, cell } => vdict! { "type" => "turned", "unit" => unit, "cell" => point(cell) },
         Event::Dropped { cell, piece } => vdict! { "type" => "dropped", "cell" => point(cell), "piece" => piece.as_str() },
         Event::Ended(o) => vdict! { "type" => "ended", "outcome" => outcome_name(o) },
     }

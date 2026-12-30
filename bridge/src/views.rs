@@ -139,7 +139,7 @@ fn unit(b: &Battle, u: &Unit) -> VarDictionary {
         "text" => foe.map_or("", |f| f.text.as_str()), "cell" => point(u.cell), "facing" => u.facing as i64,
         "armour" => &parts(u.armour), "full" => &parts(b.full_armour(u)), "acid" => &parts(u.acid), "awake" => u.awake || target,
         "stuck" => u.stuck, "slow" => u.slow, "mark" => u.mark, "heat" => u.heat, "plating" => foe.map_or(0, |f| f.plating), "resist" => &resist,
-        "ours" => b.ours(u), "carries" => b.carried(u).map_or("", |c| c.id.as_str()),
+        "ours" => b.ours(u), "tame" => foe.is_some_and(|f| f.nature.tame), "carries" => b.carried(u).map_or("", |c| c.id.as_str()),
         "shield" => foe.is_some_and(|f| f.nature.shield), "rig" => &rigged.map(rig).unwrap_or_default(),
         "danger" => &danger(&if watched.is_empty() { b.danger(u) } else { Vec::new() }), "watched" => &danger(&watched),
         "attack" => &foe.and_then(|f| f.attack).map(|a| attack(&a)).unwrap_or_default(),

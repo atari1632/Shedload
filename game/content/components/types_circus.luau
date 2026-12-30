@@ -6,7 +6,7 @@ return rules.components({
 	list = {
 		{
 			name = "Lion Cannon",
-			text = "Fires a lion, which then does as it pleases. Three can be out at once.",
+			text = "Fires a lion, which then does as it pleases. Three can be out at once, and don't let them run out of enemies.",
 			sizes = { "heavy" },
 			tags = { "lob", "fed", "circus" },
 			takes = { "feed", "mount", "extra" },

@@ -282,6 +282,8 @@ func _describe(cell: Vector2i) -> void:
 
 func _about(unit: Dictionary) -> String:
 	var words: Array[String] = [unit.text]
+	if unit.tame and not unit.ours:
+		words.append("There's nobody left to bite but you.")
 	if unit.carries != "":
 		words.append("It's carrying something rare: %s. Beat it, and that's in your salvage." % Kit.one(unit.carries).name)
 	if not unit.attack.is_empty():
@@ -691,6 +693,9 @@ func _play_one(e: Dictionary) -> void:
 			tags.rise(e.cell, "Had enough", Look.BONE, 20)
 			field.remove_unit(e.unit)
 			await Motion.wait(self, 0.15)
+		"turned":
+			tags.rise(e.cell, Words.HUNGRY[e.unit % Words.HUNGRY.size()], Look.HARM, 22)
+			await Motion.wait(self, 0.35)
 		"dropped":
 			field.effect("burst", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 10)], Look.HAZARD)
 			tags.rise(e.cell, "%s!" % Kit.one(e.piece).name, Look.HAZARD, 26)

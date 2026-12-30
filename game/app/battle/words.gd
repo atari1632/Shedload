@@ -10,6 +10,7 @@ const AILMENTS := {"acid": "ground_acid", "stuck": "fx_shock", "slow": "fx_foam"
 
 ## What the lads have to say when they're hit.
 const MOANS: Array[String] = ["Oi!", "My back!", "Mind the paintwork!", "I'm on my break!", "To me! To me!", "That's my good leg!", "Not paid enough for this"]
+const HUNGRY: Array[String] = ["Still hungry", "You'll do", "No hard feelings"]
 const ROARS: Array[String] = ["RAAAR!", "Mrow!", "GRRR!", "Raaaaaaaa!"]
 
 

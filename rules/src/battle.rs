@@ -204,6 +204,8 @@ pub enum Event {
     /// An ally came out of a weapon, or went home to make room for another.
     Called { unit: u32, cell: Cell },
     Left { unit: u32, cell: Cell },
+    /// There's nobody else left to bite, so an ally has its eye on the mech.
+    Turned { unit: u32, cell: Cell },
     /// Something rare fell off an enemy. It'll be in the salvage.
     Dropped { cell: Cell, piece: String },
     Ended(Outcome),
@@ -245,6 +247,8 @@ pub struct Battle {
     hunters: Arc<Vec<usize>>,
     next_hunter: usize,
     next_id: u32,
+    /// Whether the allies have nobody left to bite but the mech.
+    hungry: bool,
     rng: Rng,
     pub ended: Option<Outcome>,
     /// Off for automatic players, which don't need to be told.
@@ -325,6 +329,7 @@ impl Battle {
             hunters: Arc::new(mission.hunters.clone()),
             next_hunter: 0,
             next_id: 1,
+            hungry: false,
             rng,
             ended: None,
             recording: true,
@@ -415,17 +420,29 @@ impl Battle {
     }
 
     pub fn enemies(&self) -> impl Iterator<Item = &Unit> {
-        self.units.iter().filter(|u| !self.ours(u))
+        self.units.iter().filter(|u| u.foe.is_some() && !self.nature(u).tame)
     }
 
-    /// Whoever the mech has let out, oldest first.
+    /// Whoever the mech has let out, oldest first. They may not be on its side any more.
     pub fn allies(&self) -> impl Iterator<Item = &Unit> {
-        self.units.iter().filter(|u| u.foe.is_some() && self.ours(u))
+        self.units.iter().filter(|u| self.nature(u).tame)
     }
 
-    /// Whether it's the mech, or on its side.
+    /// Whether it's the mech, or on its side. An ally is, for as long as there's an enemy
+    /// to bite.
     pub fn ours(&self, unit: &Unit) -> bool {
-        self.foe_of(unit).is_none_or(|f| f.nature.tame)
+        unit.foe.is_none() || self.nature(unit).tame && self.enemies().next().is_some()
+    }
+
+    /// Lets everybody know when the allies change their minds about the mech.
+    fn change_minds(&mut self) {
+        let hungry = self.enemies().next().is_none();
+        if hungry && !self.hungry && self.ended.is_none() {
+            for (unit, cell) in self.allies().map(|u| (u.id, u.cell)).collect::<Vec<_>>() {
+                self.tell(|| Event::Turned { unit, cell });
+            }
+        }
+        self.hungry = hungry;
     }
 
     /// Something rare that an enemy has on it.
@@ -639,6 +656,7 @@ impl Battle {
             Action::EndTurn => self.end_turn(),
         }
         self.check_goal();
+        self.change_minds();
         Ok(std::mem::take(&mut self.events))
     }
 
@@ -1110,7 +1128,7 @@ impl Battle {
         let near = (-2..=2).flat_map(|x| (-2..=2).map(move |y| Cell::new(spot.x + x, spot.y + y)));
         let Some(cell) = near.filter(free).filter(|c| c.apart(spot) <= 2).min_by_key(|c| (c.apart(spot), *c)) else { return };
         if self.allies().count() >= MOST_ALLIES {
-            let first = self.units.iter().position(|u| u.foe.is_some() && self.ours(u)).expect("there are some");
+            let first = self.units.iter().position(|u| self.nature(u).tame).expect("there are some");
             let gone = self.units.remove(first);
             self.tell(|| Event::Left { unit: gone.id, cell: gone.cell });
         }
@@ -1123,7 +1141,7 @@ impl Battle {
     }
 
     /// Every ally goes for whoever it can get at. This is after the threats land, so one
-    /// that stands in the way of a shot takes it.
+    /// that stands in the way of a shot takes it. With no enemies left, that's the mech.
     fn let_loose(&mut self) {
         for id in self.allies().map(|u| u.id).collect::<Vec<_>>() {
             // A mine can take one off the list, and so can another's bite.
@@ -1138,6 +1156,9 @@ impl Battle {
             }
             if let (Some(way), Some(attack)) = (aim, self.attack_of(&self.units[at], Source::Own)) {
                 self.perform(id, Source::Own, attack, Aim::Way(way));
+            }
+            if self.mech().is_none() {
+                return;
             }
         }
     }
@@ -1154,6 +1175,7 @@ impl Battle {
         let nasty = |c: Cell| self.lying(c, Lying::Fire) || self.lying(c, Lying::Acid);
         let places = || Self::each_tile(&reach);
         let Some(attack) = foe.attack else { return (vec![me.cell], me.facing, None) };
+        let hungry = self.enemies().next().is_none();
         // Whoever it can hurt most, without hurting a friend, and then whoever is nearest.
         let mut best: Option<((i32, i32), Cell, Dir)> = None;
         for (cell, cost) in places() {
@@ -1161,7 +1183,7 @@ impl Battle {
             for way in Dir::ALL {
                 let worth = |s: &Strike| {
                     let Some(hit) = self.unit_at(s.cell).filter(|u| u.id != me.id) else { return 0 };
-                    if self.ours(hit) {
+                    if hit.foe.is_none() && !hungry || self.nature(hit).tame {
                         return -1000;
                     }
                     if self.nature(hit).shield && s.way.map(Dir::back) == Some(hit.facing) {
@@ -1186,8 +1208,8 @@ impl Battle {
         let far = self.map.distances(foe.drive, if seen.is_empty() { vec![mech.cell] } else { seen.clone() });
         let value = |c: Cell| {
             let far = i32::from(far[self.map.index(c)]);
-            // It leaves the mech room to turn round.
-            (if seen.is_empty() { (far - 2).abs() } else { far }) + if nasty(c) { 20 } else { 0 }
+            // It leaves the mech room to turn round, unless it's hungry.
+            (if seen.is_empty() && !hungry { (far - 2).abs() } else { far }) + if nasty(c) { 20 } else { 0 }
         };
         let (cell, _) = places().min_by_key(|(c, cost)| (value(*c), *cost)).unwrap_or((me.cell, 0));
         let path = Self::way_to(&reach, cell);
