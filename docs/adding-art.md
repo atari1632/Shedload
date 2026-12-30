@@ -41,3 +41,7 @@ These are in `art/source/effects`, one picture a frame. Bursts, splashes and smo
 ## What it costs
 
 A part takes 10 generations for its front, where you pick one of 25, and 1 for its back. A walk is 1 or 2 for each view. The art test took 274 in all, including everything that wasn't used, and the rest of this chapter took 100.
+
+## Barrels, nozzles, lenses and heads
+
+These aren't painted. `art/shapes.py` describes each as a few solid shapes, and `art/lathe.py` draws them at exactly the angle of the ground, from the front and the back, so nothing can look bent. Add one under its component's name and run `python3 art/pack.py`.

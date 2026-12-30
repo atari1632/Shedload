@@ -4,7 +4,9 @@ extends SceneTree
 ##
 ##     WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/parade.gd -- <file.png> <body> [mixed]
 
-const CELL := Vector2(78, 92)
+const CELL := Vector2(110, 100)
+## Something for each gun's socket, so that it isn't shown without its barrel.
+const ENDS := {"autocannon": "standard_barrel", "scattergun": "long_barrel", "acid": "fan_nozzle", "fire": "jet_nozzle", "foam": "fogger", "laser": "plain_lens", "chainsaw": "carbide_chain", "harpoon": "barbed_hook"}
 
 
 func _initialize() -> void:
@@ -29,7 +31,7 @@ func _initialize() -> void:
 		for column in 4 * chassis.size():
 			var shown := UnitView.new()
 			paper.add_child(shown)
-			var rig := {"chassis": {"drive": chassis[column / 4].trim_prefix("chassis_")}, "body": {"id": words[1]}, "left": {"id": pairs[row][0]}, "right": {"id": pairs[row][1]}}
+			var rig := {"chassis": {"drive": chassis[column / 4].trim_prefix("chassis_")}, "body": {"id": words[1]}, "left": _gun(pairs[row][0]), "right": _gun(pairs[row][1])}
 			shown.show_as({"id": 0, "kind": "mech", "cell": Vector2i.ZERO, "facing": column % 4, "awake": true, "rig": rig, "armour": {}, "full": {}}, 0)
 			shown.set_process(false)
 			shown.position = CELL * (Vector2(column, row) + Vector2(0.5, 0.78))
@@ -38,3 +40,7 @@ func _initialize() -> void:
 	await RenderingServer.frame_post_draw
 	paper.get_texture().get_image().save_png(words[0])
 	quit()
+
+
+func _gun(id: String) -> Dictionary:
+	return {"id": id, "pieces": [ENDS.get(id, ""), "box_magazine"]}

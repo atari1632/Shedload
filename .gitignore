@@ -2,3 +2,4 @@
 /tools
 /game/.godot
 /.worktrees
+__pycache__/

@@ -154,12 +154,12 @@ func _arrange() -> void:
 		for piece in _pieces:
 			piece.nudge = Vector2.ZERO
 			if piece.extra == "barrel":
-				piece.nudge = Vector2(9, 5.4) * _apart
+				piece.nudge = Vector2(10, 5) * _apart
 			elif piece.extra == "feed":
 				piece.nudge = Vector2(-3, 11) * _apart
 			var shown := piece.shown()
 			# Measured apart, so that nothing else moves while they join.
-			shown.position += Vector2(9, 5.4) if piece.extra == "barrel" else (Vector2(-3, 11) if piece.extra == "feed" else Vector2.ZERO)
+			shown.position += Vector2(10, 5) if piece.extra == "barrel" else (Vector2(-3, 11) if piece.extra == "feed" else Vector2.ZERO)
 			all = shown if all.size == Vector2.ZERO else all.merge(shown)
 		var times := clampf(floorf(minf(VIEW.size.x / all.size.x, VIEW.size.y / all.size.y)), 2, 5)
 		_art.scale = Vector2(times, times)

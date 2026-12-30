@@ -10,7 +10,8 @@ extends RefCounted
 ## another paint. `joints.json` says where the parts meet, in each picture's own pixels.
 ## `art/pack.py` makes all of it.
 ##
-## An arm is up to three pictures: the gun, its barrel or nozzle, and what feeds it.
+## An arm is up to three pictures: the gun, its barrel, nozzle, lens or head, and what
+## feeds it.
 
 const JOINTS := "res://art/machines/joints.json"
 ## The picture used for each type of weapon that hasn't got one with its own name.
@@ -107,7 +108,8 @@ static func gun(weapon: Dictionary) -> Array[Piece]:
 ## A weapon's pictures, far to near. None if its type isn't painted.
 static func _arm(weapon: Dictionary, behind: bool, flip: bool, slot: String, place: Vector2, paint: String) -> Array[Piece]:
 	var made: Array[Piece] = []
-	var main := _picture("arm_" + LIKE.get(weapon.id, weapon.id), behind, flip, slot, "at", place, paint)
+	var main_name: String = "arm_" + LIKE.get(weapon.id, weapon.id)
+	var main := _picture(main_name, behind, flip, slot, "at", place, paint)
 	if main == null:
 		return made
 	made.append(main)
@@ -117,14 +119,23 @@ static func _arm(weapon: Dictionary, behind: bool, flip: bool, slot: String, pla
 			feed.extra = "feed"
 			made.append(feed)
 	for id: String in weapon.get("pieces", []):
-		if main.joints.has("socket") and _facts("barrel_" + id, "front") != {}:
-			var barrel := _picture("barrel_" + id, behind, flip, slot, "at", main.joint("socket"), paint)
+		if main.joints.has("socket") and barrel_of(weapon.id, id) != "":
+			var barrel := _picture(barrel_of(weapon.id, id), behind, flip, slot, "at", main.joint("socket"), paint)
 			barrel.extra = "barrel"
-			if behind:
+			if behind or _facts(main_name, "front").get("under", false):
 				made.push_front(barrel)
 			else:
 				made.append(barrel)
 	return made
+
+
+## The picture of a barrel, nozzle, lens or head on one type of weapon, or "" if it has
+## none. A few look different on one type: a chainsaw has blades where a drill has bits.
+static func barrel_of(type: String, id: String) -> String:
+	for name: String in ["barrel_%s_%s" % [type, id], "barrel_" + id]:
+		if not _facts(name, "front").is_empty():
+			return name
+	return ""
 
 
 ## `frame` is the chassis's, or a whole machine's: 0 stands still, and the rest walk.

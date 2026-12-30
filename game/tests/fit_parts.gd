@@ -83,7 +83,7 @@ func _fit_pieces() -> void:
 				game.tinker(true, {"do": "fit", "part": "left", "piece": adapter})
 			var fits := game.fits(true, "left")
 			for id: String in fits:
-				if fits[id] == "" and not (Painted._facts("barrel_" + id, "front").is_empty() and Painted._facts("feed_" + id, "front").is_empty()):
+				if fits[id] == "" and (Painted.barrel_of(part.id, id) != "" or not Painted._facts("feed_" + id, "front").is_empty()):
 					goes[id] = true
 		for facing in 4:
 			for extra: String in goes:

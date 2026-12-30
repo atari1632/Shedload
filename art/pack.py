@@ -9,8 +9,8 @@ Machines: one picture a frame, named <what>_<front or back>_<frame>.png. Frame 0
 still and the rest are its walk. They become one strip each. art/source/joints.json says
 where the parts meet, in each picture's own pixels.
 
-Weapons: a gun is painted without its barrel. BARRELS says which painted barrel each
-component is, how long it's cut, and how many there are side by side.
+Weapons: a gun is painted without its barrel. The barrels, nozzles, lenses and heads are
+solid shapes in shapes.py, and lathe.py draws them at exactly the angle of the ground.
 
 Ground: the tiles are pulled towards one set of colours, and the ragged edges where one
 kind of ground meets another are cut from them here.
@@ -21,6 +21,9 @@ import random
 from pathlib import Path
 
 from PIL import Image
+
+from lathe import JOINT, drawn, spot
+from shapes import BARRELS, HOUSINGS, MUZZLES, furthest
 
 HERE = Path(__file__).parent
 FROM, TO = HERE / "source", HERE.parent / "game" / "art"
@@ -38,23 +41,6 @@ DEEP_WALLS = [12, 13, 15]
 TREES = [0, 1, 2, 12, 14, 5, 11, 13]
 SCRUB = [0, 2, 3, 5, 1]
 ROCKS = [6, 7, 9, 14, 15]
-# Each barrel or nozzle: its picture, how many pixels it sticks out (10, 15, 20, 25 or 35), and
-# where each one goes if there's more than one.
-SIDE_BY_SIDE, THREE = [(3, -2), (-3, 2)], [(4, -1), (-4, -1), (0, 4)]
-BARRELS = {
-    "carbine_barrel": ("light", 15, None), "snub_barrel": ("light", 10, None), "long_light_barrel": ("light", 25, None),
-    "twin_light_barrel": ("light", 15, SIDE_BY_SIDE), "rotary_cluster": ("cluster", 15, None), "drainpipe": ("drainpipe", 15, None),
-    "standard_barrel": ("medium", 15, None), "short_barrel": ("medium", 10, None), "long_barrel": ("medium", 25, None),
-    "twin_barrel": ("light", 20, SIDE_BY_SIDE), "triple_barrel": ("light", 20, THREE), "ported_barrel": ("ported", 20, None),
-    "choked_barrel": ("ported", 10, None), "flared_bell": ("bell", 20, None), "bent_barrel": ("drainpipe", 25, None),
-    "siege_barrel": ("heavy", 15, None), "stub_barrel": ("heavy", 10, None), "extra_long_barrel": ("heavy", 35, None),
-    "twin_heavy_barrel": ("medium", 20, [(4, -3), (-4, 3)]), "fluted_barrel": ("fluted", 20, None),
-    "fan_nozzle": ("bell", 15, None), "jet_nozzle": ("light", 10, None), "fogger": ("ported", 10, None), "dripper": ("drainpipe", 10, None),
-    "twin_nozzle": ("light", 10, SIDE_BY_SIDE), "long_lance": ("light", 25, None), "sprinkler": ("cluster", 10, None),
-    "high_pressure_nozzle": ("fluted", 15, None),
-}
-# Where a painted barrel starts and ends. All of them lie the same way.
-BREECH, MUZZLE = (6, 16), (41, 37)
 # The same gun in another colour: its picture, and what green turns into.
 RECOLOURED = {"arm_fire": ("arm_acid", 0.06), "arm_foam": ("arm_acid", 0.54)}
 WIDE, TALL, MIDDLE = 64, 40, 24  # A tile's picture, and where its middle is.
@@ -154,56 +140,24 @@ def recoloured(image, hue):
     return out
 
 
-def shortened(barrel, long):
-    """Takes a piece out of a barrel's middle, so that both its ends stay as they're painted."""
-    cut = MUZZLE[0] - BREECH[0] - long
-    if cut <= 0:
-        return barrel
-    start = BREECH[0] + 5
-    out = Image.new("RGBA", barrel.size)
-    out.paste(barrel.crop((0, 0, start, barrel.height)), (0, 0))
-    rest = barrel.crop((start + cut, 0, barrel.width, barrel.height))
-    out.paste(rest, (start, -(cut * 3 // 5)))
+def housed(name, view, gun, at):
+    """The gun with the tube that's part of it, underneath, and its socket at the tube's end."""
+    shape = HOUSINGS[name]
+    x, y = at["housing"]
+    from_left, from_top = x - JOINT[view][0], y - JOINT[view][1]
+    out = Image.new("RGBA", gun.size)
+    out.paste(drawn(shape, view), (from_left, from_top))
+    out.alpha_composite(gun)
+    end = spot((max(part["end"][0] for part in shape), 0, 0), view)
+    at["socket"] = at["muzzle"] = [end[0] + from_left, end[1] + from_top]
     return out
-
-
-def stopped(barrel, long):
-    """The same barrel with nothing to see into at its end."""
-    out, end = barrel.copy(), BREECH[0] + long
-    metal = [p for x in range(BREECH[0] + 3, end - 3) for y in range(barrel.height) if (p := barrel.getpixel((x, y)))[3] and max(p[:3]) > 60]
-    dull = sorted(metal, key=sum)[len(metal) // 2]
-    for x in range(end - 8, barrel.width):
-        column = [y for y in range(barrel.height) if barrel.getpixel((x, y))[3]]
-        for y in column[2:-2]:
-            if max(barrel.getpixel((x, y))[:3]) < 60 and all(barrel.getpixel((min(x + i, barrel.width - 1), y))[3] for i in (1, 2)):
-                out.putpixel((x, y), dull)
-    return out
-
-
-def from_behind(barrel, long, flared):
-    """The same barrel going away, and its two ends. An even one is only mirrored, which puts
-    its far end where you'd see it and keeps the light above. A flared one is turned over."""
-    end = (BREECH[0] + long, BREECH[1] + long * 3 // 5)
-    if flared:
-        return stopped(barrel, long).transpose(Image.Transpose.FLIP_TOP_BOTTOM), (BREECH[0], barrel.height - 1 - BREECH[1]), (end[0], barrel.height - 1 - end[1])
-    return stopped(barrel, long).transpose(Image.Transpose.FLIP_LEFT_RIGHT), (barrel.width - 1 - end[0], end[1]), (barrel.width - 1 - BREECH[0], BREECH[1])
 
 
 def barrels(joints):
-    for name, (picture, long, places) in BARRELS.items():
-        whole = shortened(load(f"barrels/{picture}.png"), long)
+    for name, shape in BARRELS.items():
         for view in ("front", "back"):
-            one, start, end = whole, BREECH, (BREECH[0] + long, BREECH[1] + long * 3 // 5)
-            if view == "back":
-                one, start, end = from_behind(whole, long, picture == "bell")
-            out = Image.new("RGBA", (60, 60))
-            # The far one first.
-            for x, y in sorted(places or [(0, 0)], key=lambda p: p[1]):
-                spot = Image.new("RGBA", out.size)
-                spot.paste(one, (6 + (x if view == "front" else -x), 6 + y))
-                out.alpha_composite(spot)
-            at = {"at": [start[0] + 6, start[1] + 6], "muzzle": [end[0] + 6, end[1] + 6]}
-            save_machine(f"barrel_{name}", view, [out], at)
+            at = {"at": list(JOINT[view]), "muzzle": spot(MUZZLES.get(name) or (furthest(shape), 0, 0), view)}
+            save_machine(f"barrel_{name}", view, [drawn(shape, view)], at)
             joints.setdefault(f"barrel_{name}", {})[view] = at
 
 
@@ -233,6 +187,8 @@ def machines():
             frames = [biggest_piece(load(p.relative_to(FROM))) for p in sorted((FROM / "machines").glob(f"{like}_{view}_[0-9][0-9].png"))]
             if hue is not None:
                 frames = [recoloured(f, hue) for f in frames]
+            if name in HOUSINGS:
+                frames = [housed(name, view, f, at) for f in frames]
             if name == "chassis_tracks":
                 frames = only_belts(frames)
             if "top" in at and len(frames) > 1:
