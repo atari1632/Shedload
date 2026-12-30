@@ -7,8 +7,8 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "Husk Walker", "Mine Crab", "Husk Walker" },
-		{ "Warden", "Sentry Gun", "Mine Crab" },
+		{ "Husk Walker", "Mine Crab", "Gun Hound" },
+		{ "Warden", "Sentry Gun", "Gun Hound" },
 	},
 	alarm = 18,
 	hunters = { "Mine Crab", "Husk Walker" },

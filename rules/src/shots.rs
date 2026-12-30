@@ -121,9 +121,27 @@ pub fn trace(map: &Map, attack: &Attack, from: Cell, aim: Aim, taken: impl Fn(Ce
     (strikes, cells)
 }
 
+/// Whether a straight shot from one tile gets to another. Anything in between stops it.
+pub fn sees(map: &Map, from: Cell, to: Cell, taken: impl Fn(Cell) -> bool) -> bool {
+    let high = map.tile(from).high;
+    let (dx, dy) = (to.x - from.x, to.y - from.y);
+    let steps = dx.abs().max(dy.abs());
+    // Rounded away from nothing, so that a line looks the same in every direction.
+    let along = |d: i32, n: i32| d.signum() * ((2 * d.abs() * n + steps) / (2 * steps));
+    let clear = |n: i32| {
+        let cell = Cell::new(from.x + along(dx, n), from.y + along(dy, n));
+        matches!(passing(map, high, cell), Passing::Through) && (n == steps || !taken(cell))
+    };
+    (1..=steps).all(clear)
+}
+
 /// Every tile an attack makes dangerous, and how dangerous. For a shot that stops at the
 /// first thing it meets, that's the whole way there.
 pub fn covers(map: &Map, attack: &Attack, from: Cell, aim: Aim, taken: impl Fn(Cell) -> bool) -> Vec<(Cell, i32)> {
+    if attack.shape == Shape::Track {
+        let near = map.cells().filter(|c| (1..=attack.reach).contains(&c.apart(from)) && map.tile(*c).open());
+        return near.filter(|c| sees(map, from, *c, &taken)).map(|c| (c, attack.damage)).collect();
+    }
     let (strikes, cells) = trace(map, attack, from, aim, taken);
     if matches!(attack.shape, Shape::Line | Shape::Cross | Shape::Beam) {
         cells.into_iter().map(|c| (c, attack.damage)).collect()

@@ -12,7 +12,10 @@ export type Drive = "wheels" | "tracks" | "legs"
 -- cross: the first thing in all four straight lines at once
 -- lob:   a chosen tile and the four beside it, from above, no closer than `near`
 -- burst: the four tiles around it, which destroys the attacker
-export type Shape = "next" | "sweep" | "cone" | "line" | "beam" | "cross" | "lob" | "burst"
+-- track: wherever the mech is by then, if it's in range and nothing is in the way
+--
+-- "burst" and "track" are only for enemies.
+export type Shape = "next" | "sweep" | "cone" | "line" | "beam" | "cross" | "lob" | "burst" | "track"
 
 type Attack = {
 	shape: Shape,

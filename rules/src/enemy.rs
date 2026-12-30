@@ -67,6 +67,11 @@ impl Mind<'_> {
 
     /// The best thing to do with one attack from a tile.
     fn best(&self, attack: &Attack, from: Cell, ways: &[Dir], covered: &Covered) -> Option<(i32, Aim, Vec<(Cell, i32)>)> {
+        if attack.shape == Shape::Track {
+            // It follows the mech, so all that matters is seeing it. Nobody else need keep clear.
+            let seen = self.mech.apart(from) <= attack.reach && shots::sees(&self.battle.map, from, self.mech, |c| self.friends[self.battle.map.index(c)]);
+            return seen.then(|| (WANTED[0] * attack.damage, Aim::Way(from.towards(self.mech)), Vec::new()));
+        }
         let aims = match attack.shape {
             Shape::Burst | Shape::Cross => vec![Aim::Way(ways[0])],
             // Only near the mech, or there'd be far too many to try.

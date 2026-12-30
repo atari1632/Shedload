@@ -19,7 +19,7 @@ pub struct Content {
 
 const ATTACK: [&str; 8] = ["shape", "damage", "reach", "near", "falloff", "splash", "push", "pull"];
 const DRIVES: [(&str, Drive); 3] = [("wheels", Drive::Wheels), ("tracks", Drive::Tracks), ("legs", Drive::Legs)];
-const SHAPES: [(&str, Shape); 8] = [
+const SHAPES: [(&str, Shape); 9] = [
     ("next", Shape::Next),
     ("sweep", Shape::Sweep),
     ("cone", Shape::Cone),
@@ -28,6 +28,7 @@ const SHAPES: [(&str, Shape); 8] = [
     ("cross", Shape::Cross),
     ("lob", Shape::Lob),
     ("burst", Shape::Burst),
+    ("track", Shape::Track),
 ];
 
 fn by_id<'a, T>(all: &'a [T], id: &str, id_of: impl Fn(&T) -> &str) -> Option<&'a T> {
@@ -127,6 +128,9 @@ impl Content {
             }
             "weapons" => {
                 only(t, "weapon", &[&["name", "text", "reload", "heat", "weight", "armour"][..], &ATTACK].concat())?;
+                if matches!(choice(t, "shape", &SHAPES)?, Shape::Burst | Shape::Track) {
+                    return wrong("only an enemy can have this shape");
+                }
                 self.weapons.push(Weapon {
                     id,
                     name,

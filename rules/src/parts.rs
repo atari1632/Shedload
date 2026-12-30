@@ -52,6 +52,8 @@ pub enum Shape {
     Lob,
     /// The four tiles around it. The attacker doesn't survive.
     Burst,
+    /// Wherever the mech is when it lands, if it's in range and in sight. Enemies only.
+    Track,
 }
 
 /// One attack, whoever makes it.

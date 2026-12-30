@@ -48,8 +48,18 @@ pub fn play(mut battle: Battle, player: Player, mut see: impl FnMut(&Battle, Act
     battle.recording = true;
     let full = battle.rig.armour();
     let mut report = Report::default();
+    // The best it's done so far, and when. Going nowhere makes it bolder.
+    let mut best = (i64::MAX, 0);
     while battle.ended.is_none() && battle.turn < LONGEST {
-        for action in plan(&battle, player, &distances(&battle)) {
+        let far = distances(&battle);
+        let near = battle.mech().map_or(0, |m| i64::from(far[battle.map.index(m.cell)]));
+        let left = battle.enemies().filter(|u| u.awake).map(|u| i64::from(u.armour.iter().sum::<i32>())).sum::<i64>();
+        let to_do = near + 5 * left;
+        if to_do < best.0 {
+            best = (to_do, battle.turn);
+        }
+        let nerve = 1.0 / (1.0 + f64::from((battle.turn - best.1 - 5).max(0)) / 3.0);
+        for action in plan(&battle, player, &far, nerve) {
             let Ok(events) = battle.act(action) else { break };
             if let Action::Fire { side, .. } = action {
                 let dealt = events.iter().map(|e| match e {
@@ -85,14 +95,16 @@ pub fn distances(battle: &Battle) -> Vec<u16> {
 }
 
 /// The choices for this turn, ending with the end of it.
-pub fn plan(battle: &Battle, player: Player, far: &[u16]) -> Vec<Action> {
+/// `nerve` is how much it minds losing armour, from 1 down to 0.
+pub fn plan(battle: &Battle, player: Player, far: &[u16], nerve: f64) -> Vec<Action> {
+    let value = |b: &Battle| value(b, far, nerve);
     let mut start = battle.clone();
     start.recording = false;
     let judge = |b: &Battle| match player {
-        _ if b.ended.is_some() => value(b, far),
-        Player { foresees: true, .. } => after(b, far),
-        Player { careful: true, .. } => value(&landed(b), far),
-        _ => value(b, far),
+        _ if b.ended.is_some() => value(b),
+        Player { foresees: true, .. } => after(b, far, nerve),
+        Player { careful: true, .. } => value(&landed(b)),
+        _ => value(b),
     };
     let mut best = (judge(&start), vec![Action::EndTurn]);
     let mut beam: Vec<(f64, Battle, Vec<Action>)> = vec![(0.0, start, Vec::new())];
@@ -104,7 +116,7 @@ pub fn plan(battle: &Battle, player: Player, far: &[u16]) -> Vec<Action> {
                 if then.act(action).is_err() {
                     continue;
                 }
-                let score = promise(&then) + if player.careful { value(&landed(&then), far) } else { value(&then, far) };
+                let score = promise(&then) + if player.careful { value(&landed(&then)) } else { value(&then) };
                 let mut done = done.clone();
                 done.push(action);
                 next.push((score, then, done));
@@ -163,10 +175,10 @@ fn landed(battle: &Battle) -> Battle {
 }
 
 /// How good things are once the enemies have moved too.
-fn after(battle: &Battle, far: &[u16]) -> f64 {
+fn after(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     let mut then = battle.clone();
     let _ = then.act(Action::EndTurn);
-    value(&then, far) + if then.ended.is_none() { exposure(&then) } else { 0.0 }
+    value(&then, far, nerve) + if then.ended.is_none() { exposure(&then) } else { 0.0 }
 }
 
 /// Damage already on its way, which might still be dodged.
@@ -199,7 +211,7 @@ fn promise(battle: &Battle) -> f64 {
 }
 
 /// How good things are for the mech.
-fn value(battle: &Battle, far: &[u16]) -> f64 {
+fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     let Some(mech) = battle.mech() else { return -100_000.0 };
     let [body, chassis, left, right] = mech.armour.map(f64::from);
     let full = battle.rig.armour();
@@ -214,6 +226,7 @@ fn value(battle: &Battle, far: &[u16]) -> f64 {
     if battle.ended == Some(Outcome::Won) {
         return 100_000.0 + total;
     }
+    total *= nerve;
     total -= 0.7 * f64::from(mech.heat) + f64::from(mech.waits.iter().sum::<i32>());
     let armour = |u: &crate::Unit| f64::from(u.armour.iter().sum::<i32>());
     match battle.goal {

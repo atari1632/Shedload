@@ -327,6 +327,13 @@ impl Battle {
 
     /// What an attack from a unit would hit if it were made now.
     pub fn strikes(&self, unit: &Unit, attack: &Attack, aim: Aim) -> (Vec<Strike>, Vec<Cell>) {
+        if attack.shape == Shape::Track {
+            let other = |c| self.units.iter().any(|u| u.cell == c && u.id != unit.id);
+            let seen = |m: &&Unit| m.cell.apart(unit.cell) <= attack.reach && crate::shots::sees(&self.map, unit.cell, m.cell, other);
+            let mech = self.mech().filter(seen).map(|m| m.cell);
+            let strike = |cell| Strike { cell, damage: attack.damage, way: Some(unit.cell.towards(cell)), push: attack.push };
+            return (mech.map(strike).into_iter().collect(), mech.into_iter().collect());
+        }
         crate::shots::trace(&self.map, attack, unit.cell, aim, |c| self.units.iter().any(|u| u.cell == c && u.id != unit.id))
     }
 

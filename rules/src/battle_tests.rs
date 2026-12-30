@@ -475,3 +475,28 @@ fn a_side_with_no_working_weapon_rams() {
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
     assert!(b.unit(1).is_none(), "into the water");
 }
+
+#[test]
+fn a_gun_hound_follows_the_mech_until_something_is_in_the_way() {
+    let rows = ["............", "......R.....", "............", "........^...", "............"];
+    let mut b = battle(&rows, ["legs", "hauler", "shotgun", "laser"], at(5, 2), &[("gun_hound", at(9, 2)), ("mine_crab", at(9, 4))]);
+    threaten(&mut b, 1, Source::Own, way(Dir::West));
+    let lost = |b: &Battle, to: Cell, facing: Dir| {
+        let mut then = b.clone();
+        then.act(Action::Move { to, facing }).unwrap();
+        let (before, after) = (then.mech().unwrap().armour, then.forecast().0.mech().unwrap().armour);
+        [0, 1, 2, 3].map(|i| before[i] - after[i])
+    };
+    assert_eq!(lost(&b, at(5, 3), Dir::East), [2, 0, 0, 0], "it follows");
+    assert_eq!(lost(&b, at(5, 3), Dir::South), [0, 0, 2, 0], "and hits whatever is turned to it");
+    assert_eq!(lost(&b, at(5, 3), Dir::West), [0, 2, 0, 0]);
+    assert_eq!(lost(&b, at(2, 2), Dir::East), [0; 4], "too far");
+    assert_eq!(lost(&b, at(3, 0), Dir::East), [0; 4], "too far, counting both ways");
+    assert_eq!(lost(&b, at(5, 0), Dir::East), [2, 0, 0, 0]);
+    assert_eq!(lost(&b, at(4, 1), Dir::East), [0; 4], "behind the rock");
+    // What it threatens is exactly where it would hit.
+    let danger: Vec<Cell> = b.danger(b.unit(1).unwrap()).iter().map(|d| d.0).collect();
+    for (to, facing) in b.reach().unwrap().places() {
+        assert_eq!(danger.contains(&to), lost(&b, to, facing) != [0; 4], "at {to:?}");
+    }
+}
