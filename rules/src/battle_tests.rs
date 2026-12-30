@@ -1,11 +1,6 @@
-use std::path::Path;
-use std::sync::{Arc, LazyLock};
-
 use super::*;
+use crate::sample::{FIXED as CONTENT, REAL};
 use crate::map::Tile;
-
-static CONTENT: LazyLock<Arc<Content>> =
-    LazyLock::new(|| Arc::new(Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../game/content")).expect("good scripts")));
 
 /// `.` grass, `=` road, `m` mud, `~` water, `T` tree, `R` rock, `s` scrub, `^` high, `/` ramp.
 fn map(rows: &[&str]) -> Map {
@@ -238,7 +233,7 @@ fn a_mortar_lands_over_cover_but_not_up_close() {
     assert_eq!(b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(2, 1)) }), Err(Refused::OutOfReach));
     b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(4, 1)) }).unwrap();
     assert_eq!(b.unit(1).unwrap().armour[0], 2, "from above, past the shield");
-    assert_eq!(b.unit(2).unwrap().armour[0], 3);
+    assert_eq!(b.unit(2).unwrap().armour[0], 4);
 }
 
 #[test]
@@ -260,7 +255,7 @@ fn nothing_gets_through_a_shield_from_the_front() {
     b.unit_mut(1).unwrap().facing = Dir::South;
     b.units[0].waits = [0; 2];
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
-    assert_eq!(b.unit(1).unwrap().armour[0], 3);
+    assert_eq!(b.unit(1).unwrap().armour[0], 4);
 }
 
 #[test]
@@ -435,8 +430,8 @@ fn every_chassis_can_cross_and_reach_everyone_on_ten_thousand_maps() {
         for t in 0..threads {
             scope.spawn(move || {
                 for seed in (t..seeds).step_by(threads as usize) {
-                    let mission = &CONTENT.missions[seed as usize % CONTENT.missions.len()];
-                    let crate::mapgen::Made { map, start, placed, caches } = crate::mapgen::generate(&CONTENT, mission, &mut Rng::new(seed));
+                    let mission = &REAL.missions[seed as usize % REAL.missions.len()];
+                    let crate::mapgen::Made { map, start, placed, caches } = crate::mapgen::generate(&REAL, mission, &mut Rng::new(seed));
                     assert!(caches.len() as i32 == mission.caches && caches.iter().all(|c| placed.iter().all(|p| p.2 != *c)), "seed {seed}");
                     assert_eq!(placed.len(), mission.groups.iter().map(Vec::len).sum::<usize>(), "seed {seed}");
                     for drive in [Drive::Wheels, Drive::Tracks, Drive::Legs] {

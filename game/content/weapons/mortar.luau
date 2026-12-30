@@ -5,7 +5,7 @@ return rules.weapon({
 	name = "Mortar",
 	text = "Drops a shell over any cover, and catches the tiles beside it. Not up close.",
 	shape = "lob",
-	damage = 4,
+	damage = 5,
 	splash = 2,
 	near = 2,
 	reach = 6,

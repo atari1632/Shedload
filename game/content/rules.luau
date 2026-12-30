@@ -133,6 +133,7 @@ export type Mission = {
 	groups: { { string } }, -- Names of enemies, in the order they're met.
 	alarm: number, -- The turn from which hunters arrive.
 	hunters: { string }, -- They arrive in this order, over and over.
+	tough: number?, -- Armour every enemy has on top of its own.
 	caches: number?, -- For "find".
 	pay: number, -- Scrap for finishing it.
 	picks: number?, -- How much of the salvage can be taken afterwards. 1 if it's left out.

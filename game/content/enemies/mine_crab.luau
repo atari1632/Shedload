@@ -9,7 +9,7 @@ return rules.enemy({
 	speed = 4,
 	keeps = 1,
 	bursts = true,
-	scrap = 2,
+	scrap = 1,
 	shape = "burst",
 	damage = 4,
 })

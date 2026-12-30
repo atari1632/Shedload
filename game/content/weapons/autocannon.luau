@@ -9,7 +9,7 @@ return rules.weapon({
 	reach = 8,
 	reload = 0,
 	heat = 2,
-	weight = 5,
+	weight = 4,
 	armour = 7,
 	dials = {
 		firepower = { step = 1, price = 3 },

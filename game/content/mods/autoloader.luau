@@ -3,8 +3,7 @@ local rules = require("../rules")
 
 return rules.mod({
 	name = "Autoloader",
-	text = "Fires twice in a turn, then takes a turn longer to reload.",
+	text = "Fires twice in a turn. Mind the heat.",
 	fits = "weapon",
 	double = true,
-	reload = 1,
 })

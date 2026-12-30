@@ -5,7 +5,7 @@ return rules.weapon({
 	name = "Laser",
 	text = "Burns through everything in a line. Very hot.",
 	shape = "beam",
-	damage = 3,
+	damage = 4,
 	reach = 7,
 	reload = 0,
 	heat = 5,

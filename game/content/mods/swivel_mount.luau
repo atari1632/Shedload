@@ -6,5 +6,4 @@ return rules.mod({
 	text = "Fires in every direction, whichever way the mech faces.",
 	fits = "weapon",
 	swivel = true,
-	weight = 1,
 })

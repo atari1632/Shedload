@@ -15,6 +15,8 @@ pub mod planner;
 mod reach;
 mod rng;
 mod run;
+#[cfg(test)]
+mod sample;
 mod save;
 mod script;
 mod session;

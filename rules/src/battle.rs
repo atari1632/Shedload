@@ -148,6 +148,7 @@ pub struct Battle {
     pub full_moves: i32,
     pub scrap: i32,
     pub alarm: i32,
+    tough: i32,
     /// The ones that haven't been opened.
     pub caches: Vec<Cell>,
     /// Weapons that were still working on enemy mechs when they fell, by id.
@@ -223,6 +224,7 @@ impl Battle {
             full_moves: 0,
             scrap: 0,
             alarm: mission.alarm,
+            tough: mission.tough,
             caches: Vec::new(),
             spoils: Vec::new(),
             fired: [0; 2],
@@ -250,7 +252,7 @@ impl Battle {
         let id = self.next_id;
         self.next_id += 1;
         let f = &self.content.foes[foe];
-        let armour = f.rig.as_ref().map_or([f.armour, 0, 0, 0], Rig::armour);
+        let armour = self.full(f);
         self.units.push(Unit {
             id,
             foe: Some(foe as u8),
@@ -266,7 +268,19 @@ impl Battle {
         id
     }
 
+    /// An enemy's armour when it's whole.
+    fn full(&self, foe: &Foe) -> [i32; 4] {
+        let mut armour = foe.rig.as_ref().map_or([foe.armour, 0, 0, 0], Rig::armour);
+        armour[0] += self.tough;
+        armour
+    }
+
     // ---- Looking ----
+
+    /// How much armour a unit has when it's whole.
+    pub fn full_armour(&self, unit: &Unit) -> [i32; 4] {
+        self.foe_of(unit).map_or_else(|| self.rig.armour(), |f| self.full(f))
+    }
 
     pub fn content(&self) -> &Arc<Content> {
         &self.content

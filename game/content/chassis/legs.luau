@@ -9,10 +9,10 @@ return rules.chassis({
 	capacity = 11,
 	armour = 8,
 	dials = {
-		speed = { step = 1, price = 3 },
+		speed = { step = 1, price = 4 },
 		capacity = { step = 1, price = 1 },
-		grip = { step = 1, price = 2, up = 1, down = 1 },
-		armour = { step = 2, price = 2 },
+		grip = { step = 1, price = 1, up = 1, down = 1 },
+		armour = { step = 3, price = 1, down = 2 },
 	},
 	slots = 1,
 	price = 26,

@@ -8,7 +8,7 @@ return rules.enemy({
 	drive = "legs",
 	speed = 3,
 	keeps = 4,
-	scrap = 4,
+	scrap = 3,
 	shape = "track",
 	damage = 2,
 	reach = 6,

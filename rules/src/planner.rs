@@ -16,15 +16,20 @@ pub struct Player {
     pub beam: usize,
     /// Whether it pays attention to what the enemies have shown.
     pub careful: bool,
+    /// Every how many turns it forgets to, or 0 for never.
+    pub lapses: i32,
     /// Whether it works out what they'll do after that. No person could, every time.
     pub foresees: bool,
 }
 
-pub const EXPERT: Player = Player { beam: 8, careful: true, foresees: true };
-/// Dodges what it's shown, and finds good shots. The closest to a person who's paying attention.
-pub const CAREFUL: Player = Player { beam: 4, careful: true, foresees: false };
+pub const EXPERT: Player = Player { beam: 8, careful: true, lapses: 0, foresees: true };
+/// Always dodges what it's shown, and finds good shots. As good as a person could be.
+pub const CAREFUL: Player = Player { beam: 4, careful: true, lapses: 0, foresees: false };
+/// The same, but every third turn it misses something. Our guess at an ordinary person, and
+/// the one that runs are balanced for.
+pub const ORDINARY: Player = Player { lapses: 3, ..CAREFUL };
 /// Does whatever looks best next, and doesn't look at the threats.
-pub const CLUMSY: Player = Player { beam: 1, careful: false, foresees: false };
+pub const CLUMSY: Player = Player { beam: 1, careful: false, lapses: 0, foresees: false };
 
 /// Move, two shots, and another move.
 const LONGEST_PLAN: usize = 4;
@@ -61,7 +66,8 @@ pub fn play(mut battle: Battle, player: Player, mut see: impl FnMut(&Battle, Act
             best = (to_do, battle.turn);
         }
         let nerve = 1.0 / (1.0 + f64::from((battle.turn - best.1 - 5).max(0)) / 3.0);
-        for action in plan(&battle, player, &far, nerve) {
+        let lapse = player.lapses > 0 && battle.turn % player.lapses == 0;
+        for action in plan(&battle, if lapse { CLUMSY } else { player }, &far, nerve) {
             let Ok(events) = battle.act(action) else { break };
             if let Action::Fire { side, .. } = action {
                 let dealt = events.iter().map(|e| match e {

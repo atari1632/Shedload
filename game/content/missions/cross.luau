@@ -9,7 +9,7 @@ return rules.mission({
 	groups = {
 		{ "Husk Walker", "Gun Hound", "Mine Crab" },
 		{ "Sentry Gun", "Mine Crab", "Gun Hound", "Husk Walker" },
-		{ "Mortar Cart", "Husk Walker", "Gun Hound", "Shield Hauler" },
+		{ "Mortar Cart", "Husk Walker", "Gun Hound" },
 		{ "Shield Hauler", "Sentry Gun", "Gun Hound", "Mortar Cart" },
 	},
 	alarm = 12,

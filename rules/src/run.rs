@@ -351,7 +351,7 @@ impl Run {
     /// What one more point for a fitted part costs, or `None` if it can't have one.
     pub fn hone_cost(&self, part: Part) -> Option<i32> {
         let honed = self.bench.item(part)?.points - self.start.points;
-        (honed < MOST_HONED).then(|| 8 + 6 * honed)
+        (honed < MOST_HONED).then(|| 10 + 8 * honed)
     }
 }
 

@@ -7,7 +7,7 @@ return rules.body({
 	armour = 20,
 	cooling = 2,
 	heat_limit = 8,
-	weight = 7,
+	weight = 5,
 	dials = {
 		armour = { step = 2, price = 2 },
 		cooling = { step = 1, price = 2 },

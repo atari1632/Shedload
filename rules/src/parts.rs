@@ -245,6 +245,8 @@ pub struct Mission {
     /// The turn from which hunters arrive, and who they are.
     pub alarm: i32,
     pub hunters: Vec<usize>,
+    /// Armour that every enemy has on top of its own, so that later maps keep up with the mech.
+    pub tough: i32,
     /// How many caches there are to find.
     pub caches: i32,
     /// Scrap for finishing it.

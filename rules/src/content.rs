@@ -275,7 +275,7 @@ impl Content {
     }
 
     fn add_mission(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
-        only(t, "mission", &["name", "text", "goal", "length", "groups", "alarm", "hunters", "caches", "pay", "picks"])?;
+        only(t, "mission", &["name", "text", "goal", "length", "groups", "alarm", "hunters", "caches", "pay", "picks", "tough"])?;
         let find = |names: Vec<String>, field: &str| {
             let one = |n: &String| self.foes.iter().position(|f| f.name == *n).map_or_else(|| wrong(format!("\"{field}\" names \"{n}\", but there's no enemy called that")), Ok);
             names.iter().map(one).collect::<mlua::Result<Vec<usize>>>()
@@ -290,6 +290,7 @@ impl Content {
             groups: groups.into_iter().map(|g| find(g, "groups")).collect::<mlua::Result<_>>()?,
             alarm: amount(t, "alarm", 1)?,
             hunters: find(need(t, "hunters")?, "hunters")?,
+            tough: amount_or_none(t, "tough")?,
             caches: amount_or_none(t, "caches")?,
             pay: amount(t, "pay", 0)?,
             picks: if t.contains_key("picks")? { amount(t, "picks", 1)? } else { 1 },

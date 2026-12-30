@@ -1,6 +1,6 @@
 //! Plays many automatic battles with mechs built at random, and says how each part does.
 //!
-//!     cargo run --release --example battles -- <how many> [mission] [expert|clumsy] [more=1] [list]
+//!     cargo run --release --example battles -- <how many> [mission] [expert|careful|clumsy] [more=1] [list]
 //!
 //! `more` adds that many enemies to every group, copied from the ones in it.
 
@@ -28,7 +28,7 @@ fn main() {
     let count: u64 = args.first().and_then(|a| a.parse().ok()).unwrap_or(400);
     let has = |word: &str| args.iter().any(|a| a == word);
     let more: usize = args.iter().find_map(|a| a.strip_prefix("more=")).map_or(0, |n| n.parse().expect("a number"));
-    let player = if has("clumsy") { planner::CLUMSY } else if has("expert") { planner::EXPERT } else { planner::CAREFUL };
+    let player = if has("clumsy") { planner::CLUMSY } else if has("expert") { planner::EXPERT } else if has("careful") { planner::CAREFUL } else { planner::ORDINARY };
     let mut loaded = Content::load(Path::new("game/content")).expect("good scripts");
     let only = args.iter().skip(1).find(|a| loaded.find_mission(a).is_some()).cloned();
     for group in loaded.missions.iter_mut().flat_map(|m| &mut m.groups) {

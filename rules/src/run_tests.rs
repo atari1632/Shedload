@@ -1,11 +1,6 @@
-use std::path::Path;
-use std::sync::LazyLock;
-
 use super::*;
+use crate::sample::FIXED as CONTENT;
 use crate::{Dial, Garage, planner, read_run, run_text};
-
-static CONTENT: LazyLock<Arc<Content>> =
-    LazyLock::new(|| Arc::new(Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../game/content")).expect("good scripts")));
 
 fn start(seed: u64) -> Start {
     Start { ticket: 1, chapter: "overgrown_war".into(), seed, bench: Bench::new("legs", "hauler", "shotgun", "laser"), scrap: 0, points: 0 }

@@ -1,12 +1,7 @@
-use std::path::Path;
-use std::sync::LazyLock;
-
 use super::*;
+use crate::sample::FIXED as CONTENT;
 use crate::rng::Rng;
 use crate::{Choice, Dial, garage_text, read_garage};
-
-static CONTENT: LazyLock<Arc<Content>> =
-    LazyLock::new(|| Arc::new(Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../game/content")).expect("good scripts")));
 
 fn rich() -> Garage {
     let mut g = Garage::new(&CONTENT);

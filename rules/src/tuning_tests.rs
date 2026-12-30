@@ -1,13 +1,9 @@
-use std::path::Path;
-use std::sync::LazyLock;
-
 use super::*;
+use crate::sample::{FIXED as CONTENT, REAL};
 use crate::rng::Rng;
 
-static CONTENT: LazyLock<Content> = LazyLock::new(|| Content::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../game/content")).expect("good scripts"));
-
 fn every_part() -> Vec<Item> {
-    Kind::ALL.into_iter().flat_map(|k| CONTENT.ids(k).into_iter().map(move |id| Item::new(k, id))).collect()
+    Kind::ALL.into_iter().flat_map(|k| REAL.ids(k).into_iter().map(move |id| Item::new(k, id))).collect()
 }
 
 #[test]
@@ -49,18 +45,18 @@ fn no_tuning_beats_its_budget() {
             let mut item = Item { points, ..plain.clone() };
             for _ in 0..3000 {
                 let dial = Dial::ALL[rng.below(11)];
-                let before = item.stat(&CONTENT, dial);
+                let before = item.stat(&REAL, dial);
                 let by = if rng.below(2) == 0 { 1 } else { -1 };
                 let was = item.clone();
-                if item.turn(&CONTENT, dial, by).is_ok() {
-                    let after = item.stat(&CONTENT, dial);
+                if item.turn(&REAL, dial, by).is_ok() {
+                    let after = item.stat(&REAL, dial);
                     assert!((after - before) * if dial.less_is_better() { -by } else { by } > 0, "{dial:?} on {}", item.id);
                 } else {
                     assert_eq!(item, was);
                 }
-                assert!(item.spare(&CONTENT) >= 0);
+                assert!(item.spare(&REAL) >= 0);
                 assert!(item.dials.iter().all(|d| i32::from(*d).abs() <= MOST));
-                assert!(item.full(&CONTENT) > 0);
+                assert!(item.full(&REAL) > 0);
             }
         }
     }
@@ -69,11 +65,11 @@ fn no_tuning_beats_its_budget() {
 #[test]
 fn every_dial_can_be_turned_both_ways_or_says_why() {
     for plain in every_part() {
-        let make = plain.make(&CONTENT);
+        let make = plain.make(&REAL);
         assert!(make.dials.len() >= 3, "{} has too little to tinker with", plain.id);
         for spec in &make.dials {
             let mut item = Item { points: 100, ..plain.clone() };
-            let ways = [1, -1].map(|by| item.turn(&CONTENT, spec.dial, by).is_ok());
+            let ways = [1, -1].map(|by| item.turn(&REAL, spec.dial, by).is_ok());
             assert!(ways.contains(&true), "{:?} on {} doesn't turn at all", spec.dial, plain.id);
         }
     }
