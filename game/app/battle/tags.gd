@@ -115,9 +115,11 @@ func _badge(shown: UnitView) -> void:
 	var wide := 34.0 if shown.unit.full.body > 99 else 28.0
 	var area := Rect2(at - Vector2(wide / 2, 20), Vector2(wide, 21))
 	draw_rect(area.grow(1), Look.OUTLINE)
-	draw_rect(area, Color("7d2f1e") if shown.unit.awake else Color("4a4d40"))
+	draw_rect(area, Color("3c5b2c") if shown.unit.ours else Color("7d2f1e") if shown.unit.awake else Color("4a4d40"))
 	var full: float = shown.unit.full.body
-	draw_rect(Rect2(area.position + Vector2(0, 17), Vector2(wide * shown.unit.armour.body / maxf(full, 1), 4)), Look.HARM if shown.unit.awake else Look.FAINT)
+	draw_rect(Rect2(area.position + Vector2(0, 17), Vector2(wide * shown.unit.armour.body / maxf(full, 1), 4)), Look.MEND if shown.unit.ours else Look.HARM if shown.unit.awake else Look.FAINT)
+	if shown.unit.carries != "":
+		Kit.star(self, area.position + Vector2(-10, 10), 10)
 	Look.text(self, at - Vector2(0, 6), words, 16, Look.BONE, 1, Look.BOLD)
 	if not shown.unit.awake:
 		Look.text_edged(self, at - Vector2(-18, 14), "z", 16, Look.FAINT, 0, Look.BOLD)

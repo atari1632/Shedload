@@ -197,3 +197,13 @@ fn giving_up_keeps_what_was_earned() {
     run.choose(Choice::GiveUp).unwrap();
     assert_eq!((run.over(), run.cores()), (Some(false), 2));
 }
+
+#[test]
+fn nothing_rare_is_ever_for_sale() {
+    for seed in 0..60 {
+        let Stage::Workshop { stock } = working(seed, [0; PARTS], 0).stage else { panic!("a workshop") };
+        assert!(stock.iter().all(|w| !CONTENT.component(&w.piece).unwrap().rare));
+        let Stage::Salvage { offers, .. } = salvaging(seed, [0; PARTS], 0).stage else { panic!("salvage") };
+        assert!(offers.iter().all(|o| !matches!(o, Offer::Piece(p) if CONTENT.component(p).unwrap().rare)));
+    }
+}

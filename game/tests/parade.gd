@@ -31,7 +31,7 @@ func _initialize() -> void:
 		for column in 4 * chassis.size():
 			var shown := UnitView.new()
 			paper.add_child(shown)
-			var rig := {"chassis": {"drive": chassis[column / 4].trim_prefix("chassis_")}, "body": {"id": words[1]}, "left": _gun(pairs[row][0]), "right": _gun(pairs[row][1])}
+			var rig := {"chassis": {"look": chassis[column / 4].trim_prefix("chassis_")}, "body": {"id": words[1]}, "left": _gun(pairs[row][0]), "right": _gun(pairs[row][1])}
 			shown.show_as({"id": 0, "kind": "mech", "cell": Vector2i.ZERO, "facing": column % 4, "awake": true, "rig": rig, "armour": {}, "full": {}}, 0)
 			shown.set_process(false)
 			shown.position = CELL * (Vector2(column, row) + Vector2(0.5, 0.78))

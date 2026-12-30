@@ -79,7 +79,7 @@ static func of(unit: Dictionary, facing: int, ways := {}) -> Array[Piece]:
 		return made
 	var rig: Dictionary = unit.rig
 	var paint := "" if unit.get("id", 0) == 0 else "_enemy"
-	var base := _piece("chassis_" + rig.chassis.drive, facing, "chassis", "foot", Vector2.ZERO, paint)
+	var base := _piece("chassis_" + rig.chassis.look, facing, "chassis", "foot", Vector2.ZERO, paint)
 	if base == null:
 		return none
 	var body := _piece("body_" + rig.body.id, facing, "body", "base", base.joint("top"), paint)

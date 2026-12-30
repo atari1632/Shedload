@@ -33,7 +33,7 @@ pub(crate) fn component(c: &Component) -> VarDictionary {
     let sizes: Array<GString> = c.sizes.iter().map(|s| GString::from(s.id())).collect();
     vdict! {
         "id" => c.id.as_str(), "name" => c.name.as_str(), "text" => c.text.as_str(), "place" => c.place.id(), "place_name" => c.place.name(),
-        "kind" => c.place.kind().id(), "sizes" => &sizes, "plain" => c.plain, "price" => c.price, "worth" => (c.price / 2).max(1),
+        "kind" => c.place.kind().id(), "sizes" => &sizes, "plain" => c.plain, "rare" => c.rare, "price" => c.price, "worth" => (c.price / 2).max(1),
         "adds" => &adds.collect::<Array<VarDictionary>>(), "look" => c.look.as_str(),
         "shape" => c.shape.map_or("", shape_name), "damage" => c.kind.map_or("", damage_name), "arc" => c.arc.map_or("", crate::arc_name),
     }

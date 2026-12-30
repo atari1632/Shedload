@@ -251,7 +251,7 @@ impl Item {
             push: least(Stat::Push),
             pull: if_shape(&[Shape::Line], least(Stat::Pull)),
             through: if_shape(&straight, least(Stat::Through)),
-            chain: if_shape(&[Shape::Next, Shape::Line, Shape::Corner, Shape::Beam], least(Stat::Chain)),
+            chain: if_shape(&[Shape::Next, Shape::Line, Shape::Corner, Shape::Beam, Shape::Lob], least(Stat::Chain)),
             pierce: n(Stat::Pierce),
             bayonet: least(Stat::Bayonet),
             acid: least(Stat::Acid),
@@ -266,6 +266,7 @@ impl Item {
             slow: sums.has(Stat::Slow),
             sees: sums.has(Stat::Sees),
             quiet: sums.has(Stat::Quiet),
+            calls: self.components(content).find_map(|c| c.calls),
         };
         let endless = sums.has(Stat::Endless);
         Weapon {

@@ -78,6 +78,8 @@ func _draw() -> void:
 	if count >= 0:
 		Look.text_edged(self, Vector2(size.x - 6, size.y - 6), "x%d" % count, 14, Look.BONE if fits else Look.FAINT, 2, Look.BOLD)
 	var part := Kit.one(id)
+	if part.rare:
+		Kit.star(self, Vector2(size.x - 12, 13), 9)
 	if part.sizes.size() < Kit.SIZES.size() and part.kind == "weapon":
 		var letters := "".join(part.sizes.map(func(s: String) -> String: return s[0].to_upper()))
 		Look.text_edged(self, Vector2(6, 17), letters, 13, Look.HAZARD if fits else Look.FAINT, 0, Look.BOLD)

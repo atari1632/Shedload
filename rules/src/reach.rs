@@ -35,8 +35,8 @@ impl Reach {
         for u in battle.units.iter().filter(|u| u.id != unit.id) {
             taken[map.index(u.cell)] = true;
         }
-        // Enemies know where their own mines are.
-        for h in battle.hazards.iter().filter(|h| unit.foe.is_some() && h.what == Lying::Mine && !h.ours) {
+        // Enemies know where their own mines are, and an ally smells them all.
+        for h in battle.hazards.iter().filter(|h| unit.foe.is_some() && h.what == Lying::Mine && (!h.ours || battle.ours(unit))) {
             taken[map.index(h.cell)] = true;
         }
         let start = place(unit.cell, unit.facing);

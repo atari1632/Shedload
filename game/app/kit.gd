@@ -69,3 +69,12 @@ static func lines(id: String) -> Array[Dictionary]:
 ## The same in one line.
 static func about(id: String) -> String:
 	return ", ".join(lines(id).map(func(l: Dictionary) -> String: return l.words))
+
+
+## What marks something rare.
+static func star(on: CanvasItem, middle: Vector2, big: float) -> void:
+	for grown: Array in [[big + 3.0, Look.OUTLINE], [big, Look.HAZARD]]:
+		var points := PackedVector2Array()
+		for i in 10:
+			points.append(middle + Vector2.from_angle(-PI / 2 + i * PI / 5) * (grown[0] if i % 2 == 0 else grown[0] * 0.48))
+		on.draw_colored_polygon(points, grown[1])

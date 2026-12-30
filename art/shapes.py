@@ -92,6 +92,8 @@ BARRELS = {
         + [part for s in (-4.4, 4.4) for part in (ball((5, s, 0), 2.6, "red"), tube((5, s, 0), (12, s, 0), 2.6, None, "red"), tube((12, s, 0), (15.5, s, 0), 2.6, None, "bright"))],
     "hydraulic_jaw": [tube((IN, 0, 0), (5, 0, 0), 4.0, None, "gun")]
         + [part for s in (-1, 1) for part in (tube((4, 1.5 * s, 0), (12, 6.0 * s, 0), 2.0, None, "iron"), ball((12, 6.0 * s, 0), 2.1, "iron"), tube((12, 6.0 * s, 0), (20, 1.6 * s, 0), 2.0, 0.6, "iron"))],
+    "boxing_glove": [tube((IN, 0, 0), (3, 0, 0), 3.2, None, "gun"), tube((3, 0, 0), (12, 0, 0), 2.4, None, "bright", 0, "thread"),
+        tube((12, 0, 0), (15, 0, 0), 3.3, None, "cream"), ball((19, 0, 0), 5.2, "red"), ball((17, -3.6, 1.5), 2.6, "red")],
     "hot_blade": [tube((IN, 0, 0), (5, 0, 0), 3.4, None, "gun"), blade((4, 0, 0), 19, 3.4, "hot")],
 }
 

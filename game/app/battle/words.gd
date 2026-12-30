@@ -8,6 +8,11 @@ const DAMAGE := {"ballistic": "ballistic", "explosive": "explosive", "energy": "
 const AILMENTS := {"acid": "ground_acid", "stuck": "fx_shock", "slow": "fx_foam", "mark": "fx_mark"}
 
 
+## What the lads have to say when they're hit.
+const MOANS: Array[String] = ["Oi!", "My back!", "Mind the paintwork!", "I'm on my break!", "To me! To me!", "That's my good leg!", "Not paid enough for this"]
+const ROARS: Array[String] = ["RAAAR!", "Mrow!", "GRRR!", "Raaaaaaaa!"]
+
+
 ## What an attack does, in a few words: "30 ballistic damage, first thing within 7".
 static func attack(a: Dictionary) -> String:
 	if a.is_empty():
@@ -44,6 +49,7 @@ static func attack(a: Dictionary) -> String:
 	if a.shock: each.append("stops it moving")
 	if a.slow: each.append("halves its moves")
 	if a.mark > 0: each.append("next hits do %d%% more" % a.mark)
+	if a.calls: each.append("and what gets out fights for you")
 	if a.bayonet > 0: each.append("%d more next to you" % a.bayonet)
 	return ", ".join(each)
 

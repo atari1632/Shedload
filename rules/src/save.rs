@@ -17,7 +17,7 @@ use crate::parts::{Part, Side};
 use crate::run::{Choice, Run, Start};
 
 /// Change this whenever old saved runs would no longer play out the same way.
-const RUN_VERSION: u32 = 2;
+const RUN_VERSION: u32 = 3;
 const GARAGE_VERSION: u32 = 2;
 /// The last garage that was made of ready-made parts. Its cores and upgrades still count.
 const READY_MADE: u32 = 1;

@@ -25,6 +25,12 @@ pub const SIGHT: i32 = 9;
 /// How far lightning and ricochets jump, and what's left of the damage each time, in percent.
 pub const JUMP: i32 = 3;
 pub const JUMPED: i32 = 70;
+/// How many allies the mech can have out at once. One more, and the first goes home.
+pub const MOST_ALLIES: usize = 3;
+/// How far off an ally notices somebody to bite. Any further, and it stays with the mech.
+const ALLY_SIGHT: i32 = 8;
+/// One enemy in this many has something rare on it: about one in a whole run.
+pub const RARE: usize = 55;
 
 /// Where an attack is pointed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -74,6 +80,9 @@ pub struct Unit {
     /// Enemies in one group wake together.
     pub group: u8,
     pub threats: [Option<Threat>; SIDES],
+    /// Something rare that it drops when it's beaten, by its place in
+    /// [`Content::components`].
+    pub carries: Option<u16>,
 }
 
 impl Unit {
@@ -192,6 +201,11 @@ pub enum Event {
     Woke { unit: u32 },
     Threatened { unit: u32 },
     Arrived { unit: u32, cell: Cell },
+    /// An ally came out of a weapon, or went home to make room for another.
+    Called { unit: u32, cell: Cell },
+    Left { unit: u32, cell: Cell },
+    /// Something rare fell off an enemy. It'll be in the salvage.
+    Dropped { cell: Cell, piece: String },
     Ended(Outcome),
 }
 
@@ -285,6 +299,7 @@ impl Battle {
             awake: true,
             group: u8::MAX,
             threats: [None; SIDES],
+            carries: None,
         };
         let mut battle = Battle {
             content: content.clone(),
@@ -328,6 +343,7 @@ impl Battle {
         let id = self.next_id;
         self.next_id += 1;
         let f = &self.content.foes[foe];
+        let carries = self.found_on(id, f);
         let armour = self.full(f);
         let shots = f.rig.as_ref().map_or([0; SIDES], full_shots);
         self.units.push(Unit {
@@ -343,17 +359,30 @@ impl Battle {
             stuck: false,
             slow: false,
             mark: 0,
-            awake: false,
+            awake: f.nature.tame,
             group,
             threats: [None; SIDES],
+            carries,
         });
         id
+    }
+
+    /// What's rare about a new enemy, if anything. It's settled as it's placed, so that you
+    /// can see who has something before you fight them.
+    fn found_on(&self, id: u32, foe: &Foe) -> Option<u16> {
+        if foe.nature.target || foe.nature.tame {
+            return None;
+        }
+        // By itself, so that it doesn't change who turns up where.
+        let mut luck = Rng::new(self.rng.clone().next_u64() ^ u64::from(id));
+        let rare: Vec<usize> = (0..self.content.components.len()).filter(|c| self.content.components[*c].rare).collect();
+        (!rare.is_empty() && luck.below(RARE) == 0).then(|| rare[luck.below(rare.len())] as u16)
     }
 
     /// An enemy's armour when it's whole.
     fn full(&self, foe: &Foe) -> [i32; PARTS] {
         let mut armour = foe.rig.as_ref().map_or([foe.armour, 0, 0, 0, 0], Rig::armour);
-        armour[0] += self.tough;
+        armour[0] += if foe.nature.tame { 0 } else { self.tough };
         armour
     }
 
@@ -386,7 +415,22 @@ impl Battle {
     }
 
     pub fn enemies(&self) -> impl Iterator<Item = &Unit> {
-        self.units.iter().filter(|u| u.foe.is_some())
+        self.units.iter().filter(|u| !self.ours(u))
+    }
+
+    /// Whoever the mech has let out, oldest first.
+    pub fn allies(&self) -> impl Iterator<Item = &Unit> {
+        self.units.iter().filter(|u| u.foe.is_some() && self.ours(u))
+    }
+
+    /// Whether it's the mech, or on its side.
+    pub fn ours(&self, unit: &Unit) -> bool {
+        self.foe_of(unit).is_none_or(|f| f.nature.tame)
+    }
+
+    /// Something rare that an enemy has on it.
+    pub fn carried(&self, unit: &Unit) -> Option<&crate::Component> {
+        self.content.components.get(usize::from(unit.carries?))
     }
 
     pub fn foe_of(&self, unit: &Unit) -> Option<&Foe> {
@@ -579,6 +623,7 @@ impl Battle {
         self.fade();
         self.cool();
         self.land_threats();
+        self.let_loose();
     }
 
     // ---- Doing ----
@@ -644,7 +689,7 @@ impl Battle {
         }
         for cell in &path[1..] {
             for way in Dir::ALL {
-                let Some(id) = self.unit_at(cell.step(way)).map(|u| u.id).filter(|id| *id != MECH && !self.spiked.contains(id)) else { continue };
+                let Some(id) = self.unit_at(cell.step(way)).filter(|u| !self.ours(u)).map(|u| u.id).filter(|id| !self.spiked.contains(id)) else { continue };
                 self.spiked.push(id);
                 self.hurt(id, Blow { amount: spikes, ..Blow::of(&RAM, 0) }, Some(way.back()));
             }
@@ -1048,7 +1093,115 @@ impl Battle {
                 _ => strikes.iter().map(|s| s.cell).collect(),
             };
             self.leave(&attack, landed, id == MECH);
+            if let (Some(who), Aim::Spot(spot)) = (attack.calls, aim) {
+                self.call(who as usize, spot);
+            }
         }
+    }
+
+    // ---- Allies ----
+
+    /// Lets one out, on the nearest free tile to where it was sent.
+    fn call(&mut self, who: usize, spot: Cell) {
+        if self.mech().is_none() {
+            return;
+        }
+        let free = |c: &Cell| self.map.has(*c) && self.map.tile(*c).open() && self.unit_at(*c).is_none() && !self.lying(*c, Lying::Mine);
+        let near = (-2..=2).flat_map(|x| (-2..=2).map(move |y| Cell::new(spot.x + x, spot.y + y)));
+        let Some(cell) = near.filter(free).filter(|c| c.apart(spot) <= 2).min_by_key(|c| (c.apart(spot), *c)) else { return };
+        if self.allies().count() >= MOST_ALLIES {
+            let first = self.units.iter().position(|u| u.foe.is_some() && self.ours(u)).expect("there are some");
+            let gone = self.units.remove(first);
+            self.tell(|| Event::Left { unit: gone.id, cell: gone.cell });
+        }
+        let unit = self.place(who, u8::MAX, cell);
+        let facing = self.mech().map_or(Dir::East, |m| m.cell.towards(cell));
+        if let Some(u) = self.unit_mut(unit) {
+            u.facing = facing;
+        }
+        self.tell(|| Event::Called { unit, cell });
+    }
+
+    /// Every ally goes for whoever it can get at. This is after the threats land, so one
+    /// that stands in the way of a shot takes it.
+    fn let_loose(&mut self) {
+        for id in self.allies().map(|u| u.id).collect::<Vec<_>>() {
+            // A mine can take one off the list, and so can another's bite.
+            let Some(at) = self.units.iter().position(|u| u.id == id) else { continue };
+            let (path, facing, aim) = self.prey(&self.units[at]);
+            let me = &mut self.units[at];
+            let turned = me.facing != facing;
+            (me.stuck, me.slow, me.facing) = (false, false, facing);
+            me.cell = *path.last().unwrap_or(&me.cell);
+            if path.len() > 1 || turned {
+                self.tell(|| Event::Moved { unit: id, path, facing });
+            }
+            if let (Some(way), Some(attack)) = (aim, self.attack_of(&self.units[at], Source::Own)) {
+                self.perform(id, Source::Own, attack, Aim::Way(way));
+            }
+        }
+    }
+
+    /// Where an ally goes, which way it ends up facing, and which way it bites.
+    fn prey(&self, me: &Unit) -> (Vec<Cell>, Dir, Option<Dir>) {
+        let (Some(foe), Some(mech)) = (self.foe_of(me), self.mech()) else { return (vec![me.cell], me.facing, None) };
+        let speed = match () {
+            () if me.stuck => 0,
+            () if me.slow => (foe.speed / 2).max(1),
+            () => foe.speed,
+        };
+        let reach = Reach::of(self, me, speed, true);
+        let nasty = |c: Cell| self.lying(c, Lying::Fire) || self.lying(c, Lying::Acid);
+        let places = || Self::each_tile(&reach);
+        let Some(attack) = foe.attack else { return (vec![me.cell], me.facing, None) };
+        // Whoever it can hurt most, without hurting a friend, and then whoever is nearest.
+        let mut best: Option<((i32, i32), Cell, Dir)> = None;
+        for (cell, cost) in places() {
+            let there = Unit { cell, ..*me };
+            for way in Dir::ALL {
+                let worth = |s: &Strike| {
+                    let Some(hit) = self.unit_at(s.cell).filter(|u| u.id != me.id) else { return 0 };
+                    if self.ours(hit) {
+                        return -1000;
+                    }
+                    if self.nature(hit).shield && s.way.map(Dir::back) == Some(hit.facing) {
+                        return 0;
+                    }
+                    let left = hit.left_of(self.struck(hit, s.way.map(Dir::back)));
+                    let done = attack.rounds * self.softened(hit, attack.kind, attack.pierce, s.damage);
+                    if done >= left { left + 50 } else { done }
+                };
+                let worth: i32 = self.strikes(&there, &attack, Aim::Way(way)).0.iter().map(worth).sum();
+                let score = (worth - if nasty(cell) { 15 } else { 0 }, -cost);
+                if worth > 0 && best.as_ref().is_none_or(|b| score > b.0) {
+                    best = Some((score, cell, way));
+                }
+            }
+        }
+        if let Some((_, cell, way)) = best {
+            return (Self::way_to(&reach, cell), way, Some(way));
+        }
+        // Nobody within reach, so get closer to somebody, or stay with the mech.
+        let seen: Vec<Cell> = self.enemies().map(|u| u.cell).filter(|c| c.apart(me.cell) <= ALLY_SIGHT).collect();
+        let far = self.map.distances(foe.drive, if seen.is_empty() { vec![mech.cell] } else { seen.clone() });
+        let value = |c: Cell| {
+            let far = i32::from(far[self.map.index(c)]);
+            // It leaves the mech room to turn round.
+            (if seen.is_empty() { (far - 2).abs() } else { far }) + if nasty(c) { 20 } else { 0 }
+        };
+        let (cell, _) = places().min_by_key(|(c, cost)| (value(*c), *cost)).unwrap_or((me.cell, 0));
+        let path = Self::way_to(&reach, cell);
+        let facing = if path.len() > 1 { path[path.len() - 2].towards(cell) } else { me.facing };
+        (path, facing, None)
+    }
+
+    /// Every tile within reach once, with the least it costs.
+    fn each_tile(reach: &Reach) -> impl Iterator<Item = (Cell, i32)> + '_ {
+        reach.places().filter_map(|(c, d)| reach.cheapest(c).filter(|(way, _)| *way == d).map(|(_, cost)| (c, cost)))
+    }
+
+    fn way_to(reach: &Reach, cell: Cell) -> Vec<Cell> {
+        reach.cheapest(cell).map_or_else(|| vec![cell], |(way, _)| reach.path(cell, way))
     }
 
     /// Lands every strike of one round at once. Gives who was hit by each.
@@ -1204,6 +1357,10 @@ impl Battle {
             self.tell(|| Event::Drowned { unit: id, cell });
         }
         self.tell(|| Event::Destroyed { unit: id, cell, scrap });
+        if let Some(piece) = self.carried(&unit).map(|c| c.id.clone()) {
+            self.spoils.push(piece.clone());
+            self.tell(|| Event::Dropped { cell, piece });
+        }
         if let Some(attack) = burst {
             let strikes: Vec<Strike> =
                 Dir::ALL.iter().map(|d| Strike { cell: cell.step(*d), damage: attack.damage, way: Some(*d), push: attack.push, jumped: None }).collect();

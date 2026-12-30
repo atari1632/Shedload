@@ -4,7 +4,8 @@ extends SceneTree
 ##     WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/shoot.gd -- <folder> [seed=3] [up]
 ##
 ## With `run`, it shows the garage and a whole run, with `bench` only the bench, the montage
-## and the test range, and without either, one battle.
+## and the test range, with `effects` one of each kind of shot, with `rare` whatever is too
+## daft to be sold in a shop, and without any of them, one battle.
 
 const OwnFolder := preload("res://tests/own_folder.gd")
 
@@ -30,6 +31,11 @@ func _initialize() -> void:
 		return
 	if words.has("bench"):
 		await _shoot_bench(app)
+		OwnFolder.clear(app.saves.folder)
+		quit()
+		return
+	if words.has("rare"):
+		await _shoot_rare(app)
 		OwnFolder.clear(app.saves.folder)
 		quit()
 		return
@@ -149,6 +155,68 @@ func _shoot_bench(app: App) -> void:
 		screen._guard = PressGuard.new()
 		await screen.end_turn()
 	await _shoot("range")
+
+
+func _shoot_rare(app: App) -> void:
+	var garage: GarageScreen = app.screen
+	_fit(garage.tinker, "chassis", ["the_lads"])
+	await _shoot("chassis")
+	_fit(garage.tinker, "body", ["ice_cream_van"])
+	await _shoot("body")
+	_fit(garage.tinker, "right", ["pile_driver", "boxing_glove"])
+	garage.bins.point_at("boxing_glove")
+	await _shoot("glove")
+	_fit(garage.tinker, "left", ["lion_cannon", "twin_belt", "bagpipes"])
+	garage.bins.point_at("lion_cannon")
+	await _shoot("cannon")
+	app.picked.merge({"chassis": "the_lads", "body": "ice_cream_van", "left": "lion_cannon,twin_belt", "right": "pile_driver,boxing_glove", "seed": 4}, true)
+	app.fight()
+	var screen: BattleScreen = app.screen
+	await _shoot("start")
+	for turn in 9:
+		if screen.view.ended != "":
+			break
+		var foes: Array = screen.view.units.filter(func(u: Dictionary) -> bool: return not u.ours and u.awake)
+		if screen.view.arms[0].ready and not foes.is_empty():
+			screen.aim(0)
+			var near := func(c: Vector2i) -> int: return foes.map(func(u: Dictionary) -> int: return absi(u.cell.x - c.x) + absi(u.cell.y - c.y)).min()
+			var spots: Array = screen.field.aims.keys()
+			spots.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return near.call(a) < near.call(b))
+			screen.point_at(spots[0])
+			await _shoot("aim")
+			screen.press()
+			await create_timer(0.45).timeout
+			await _shoot("flight")
+			await create_timer(0.4).timeout
+			await _shoot("landed")
+			while screen.busy:
+				await process_frame
+		var best: Vector2i = screen.view.units[0].cell
+		for cell: Vector2i in screen._places:
+			if cell.x > best.x and screen.field.danger.get(cell, 0) == 0 and turn < 5:
+				best = cell
+		screen.point_at(best)
+		await screen.press()
+		screen._guard = PressGuard.new()
+		screen.end_turn()
+		await create_timer(0.35).timeout
+		await _shoot("turn-end")
+		while screen.busy:
+			await process_frame
+		await _shoot("turn-%d" % screen.view.turn)
+	print("mistakes: ", screen.mistakes)
+	# Somebody who's carrying something rare.
+	for each in range(1, 60):
+		app.picked.seed = each
+		app.fight()
+		screen = app.screen
+		var found: Array = screen.view.units.filter(func(u: Dictionary) -> bool: return u.carries != "")
+		if not found.is_empty():
+			screen.field.look(found[0].cell)
+			await create_timer(0.6).timeout
+			screen.point_at(found[0].cell)
+			await _shoot("carrier")
+			break
 
 
 ## One picture of each kind of effect, on the range.

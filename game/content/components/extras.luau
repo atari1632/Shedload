@@ -20,5 +20,6 @@ return rules.components({
 		{ name = "Shell Catcher", text = "A net on the side. It all adds up.", fits = { "fed" }, price = 8, scrap = 2, weight = 4 },
 		{ name = "Ammo Locker", text = "Holds half as much again.", fits = { "fed", "spray" }, price = 9, ammo = 50, weight = 7 },
 		{ name = "Spotlight", text = "Sees through smoke, and lights them up for the next shot.", price = 10, sees = true, mark = 25, draw = 5, weight = 3 },
+		{ name = "Bagpipes", text = "Plays when it fires. Nobody it hits can march in time, or think of anything else.", rare = true, price = 18, slow = true, mark = 20, power = -10, armour = -10, weight = 6 },
 	},
 })

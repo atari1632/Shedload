@@ -247,9 +247,13 @@ pub struct Component {
     pub look: String,
     /// There's always another one of these.
     pub plain: bool,
+    /// Never for sale. Now and then, an enemy has one on it.
+    pub rare: bool,
     /// What it costs in a workshop, in scrap.
     pub price: i32,
     pub adds: Sums,
+    /// Who a weapon fires, by their place in [`crate::Content::foes`].
+    pub calls: Option<u8>,
     pub shape: Option<Shape>,
     pub kind: Option<Damage>,
     pub arc: Option<Arc>,

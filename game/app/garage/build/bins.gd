@@ -163,7 +163,7 @@ func _draw_about() -> void:
 		_drawn.draw_texture_rect(icon, Rect2(10, 8, 64, 64), false)
 	var name: String = part.name.to_upper()
 	Look.stencil(_drawn, Vector2(82, 30), name, Look.fit(name, area.size.x - 94, 18, 11, Look.BLOCK), Look.HAZARD)
-	Look.text(_drawn, Vector2(82, 49), part.place_name, 13, Look.FAINT)
+	Look.text(_drawn, Vector2(82, 49), part.place_name + (", and a rare find" if part.rare else ""), 13, Look.HAZARD if part.rare else Look.FAINT)
 	if part.kind == "weapon":
 		Look.text(_drawn, Vector2(82, 66), Kit.sizes(_pointed), 13, Look.FAINT)
 	var y := 80.0
@@ -177,12 +177,20 @@ func _draw_about() -> void:
 		foot = second_words.call(_pointed)
 	var low := Look.flow(foot, area.size.x - 28, 13)
 	var room: float = area.size.y - y - (low.height + 14 if foot != "" else 8.0)
-	var step: float = minf(18.0, room / maxf(lines.size(), 1))
+	# A long list goes in two columns.
+	var columns := 1 if room >= lines.size() * 16.0 else 2
+	var down := ceili(lines.size() / float(columns))
+	var wide: float = (area.size.x - 28 - 10 * (columns - 1)) / columns
+	var step: float = minf(18.0, room / maxf(down, 1))
 	if lines.is_empty():
 		Look.text(_drawn, Vector2(14, y + 13), "Plain and simple.", 14, Look.FAINT)
+	var big := 14
 	for line in lines:
-		Look.text(_drawn, Vector2(14, y + 13), line.words, Look.fit(line.words, area.size.x - 28, mini(14, int(step) - 1), 9, Look.BOLD), Look.MEND if line.good > 0 else (Look.HARM if line.good < 0 else Look.LAMP), 0, Look.BOLD)
-		y += step
+		big = mini(big, Look.fit(line.words, wide, mini(14, int(step) - 1), 9, Look.BOLD))
+	for i in lines.size():
+		var line: Dictionary = lines[i]
+		var at := Vector2(14 + (wide + 10) * (i / down), y + 13 + step * (i % down))
+		Look.text(_drawn, at, line.words, big, Look.MEND if line.good > 0 else (Look.HARM if line.good < 0 else Look.LAMP), 0, Look.BOLD)
 	if foot != "":
 		Look.draw_flow(_drawn, Vector2(14, area.size.y - low.height - 10), low, Look.HARM if why != "" else Look.FAINT)
 

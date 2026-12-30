@@ -23,8 +23,8 @@ const ATTACK: [&str; 19] = [
     "shock", "slow", "above",
 ];
 /// What a component has besides its stats.
-const COMPONENT: [&str; 14] =
-    ["name", "text", "sizes", "fits", "tags", "takes", "word", "look", "plain", "price", "shape", "kind", "arc", "drive"];
+const COMPONENT: [&str; 16] =
+    ["name", "text", "sizes", "fits", "tags", "takes", "word", "look", "plain", "rare", "calls", "price", "shape", "kind", "arc", "drive"];
 const SIZES: [(&str, Size); 3] = [("light", Size::Light), ("medium", Size::Medium), ("heavy", Size::Heavy)];
 const ARCS: [(&str, Arc); 4] = [("ahead", Arc::Ahead), ("side", Arc::Side), ("wide", Arc::Wide), ("every", Arc::Every)];
 const DAMAGE: [(&str, Damage); 4] =
@@ -104,7 +104,7 @@ impl Content {
         }
         match folder {
             "chapters" => self.add_chapter(t, id, name, text),
-            "enemies" => self.add_foe(t, id, name, text),
+            "allies" | "enemies" => self.add_foe(t, id, name, text),
             _ => self.add_mission(t, id, name, text),
         }
     }
@@ -116,7 +116,7 @@ impl Content {
         let place = choice(t, "place", &places)?;
         for c in need::<Vec<Table>>(t, "list")? {
             let name: String = need(&c, "name")?;
-            let added = component(&c, place, &name, &places).and_then(|new| {
+            let added = component(&c, place, &name, &places, &self.foes).and_then(|new| {
                 if self.component(&new.id).is_some() {
                     return wrong("there's already something with this name");
                 }
@@ -130,17 +130,20 @@ impl Content {
 
     fn add_foe(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
         let makes = need::<String>(t, "makes")?;
-        let (rival, target) = (makes == "rival", makes == "target");
+        let (rival, target, tame) = (makes == "rival", makes == "target", makes == "ally");
         if target {
             only(t, "target", &["name", "text", "armour", "plating"])?;
         } else if rival {
             only(t, "rival", &["name", "text", "armour", "keeps", "scrap", "mech"])?;
+        } else if tame {
+            let own = ["name", "text", "armour", "speed", "drive"];
+            only(t, "ally", &[&own[..], &ATTACK].concat())?;
         } else {
             let own = ["name", "text", "armour", "plating", "resist", "speed", "drive", "keeps", "fixed", "shield", "bursts", "scrap"];
             only(t, "enemy", &[&own[..], &ATTACK].concat())?;
         }
         let flag = |key| Ok::<bool, mlua::Error>(maybe(t, key)?.unwrap_or(false));
-        let nature = Nature { fixed: flag("fixed")? || target, target, shield: flag("shield")?, bursts: flag("bursts")? };
+        let nature = Nature { fixed: flag("fixed")? || target, target, shield: flag("shield")?, bursts: flag("bursts")?, tame };
         let armour = amount(t, "armour", 1)?;
         let rig = match rival {
             false => None,
@@ -175,7 +178,7 @@ impl Content {
                 None if target => Drive::Legs,
                 None => choice(t, "drive", &DRIVES)?,
             },
-            keeps: if target { 1 } else { amount(t, "keeps", 1)? },
+            keeps: if target || tame { 1 } else { amount(t, "keeps", 1)? },
             nature,
             scrap: amount_or_none(t, "scrap")?,
             attack: if rig.is_some() || target { None } else { Some(attack(t)?) },
@@ -199,7 +202,7 @@ impl Content {
     fn add_mission(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
         only(t, "mission", &["name", "text", "goal", "length", "groups", "alarm", "hunters", "caches", "pay", "picks", "tough"])?;
         let find = |names: Vec<String>, field: &str| {
-            let one = |n: &String| self.foes.iter().position(|f| f.name == *n).map_or_else(|| wrong(format!("\"{field}\" names \"{n}\", but there's no enemy called that")), Ok);
+            let one = |n: &String| self.foes.iter().position(|f| f.name == *n && !f.nature.tame).map_or_else(|| wrong(format!("\"{field}\" names \"{n}\", but there's no enemy called that")), Ok);
             names.iter().map(one).collect::<mlua::Result<Vec<usize>>>()
         };
         let groups: Vec<Vec<String>> = need(t, "groups")?;
@@ -270,7 +273,7 @@ fn attack(t: &Table) -> mlua::Result<Attack> {
     Ok(a)
 }
 
-fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)]) -> mlua::Result<Component> {
+fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], allies: &[Foe]) -> mlua::Result<Component> {
     let main = place == Place::main(place.kind());
     let known: Vec<&str> = COMPONENT.into_iter().chain(Stat::ALL.map(Stat::id)).collect();
     only(t, "component", &known)?;
@@ -295,6 +298,14 @@ fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)]) -> m
         takes: words("takes")?.iter().map(|w| pick("takes", w, places)).collect::<mlua::Result<_>>()?,
         word: word("word")?,
         plain: flag(t, "plain")?,
+        rare: flag(t, "rare")?,
+        calls: match maybe::<String>(t, "calls")? {
+            None => None,
+            Some(n) => match allies.iter().position(|a| a.name == n) {
+                None => return wrong(format!("\"calls\" names \"{n}\", but there's no ally called that")),
+                Some(at) => Some(at as u8),
+            },
+        },
         price: amount(t, "price", 1)?,
         adds,
         shape: if given("shape")? { Some(choice(t, "shape", &SHAPES)?) } else { None },
@@ -303,6 +314,12 @@ fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)]) -> m
         drive: if given("drive")? { Some(choice(t, "drive", &DRIVES)?) } else { None },
         sizes: if sizes.is_empty() { Size::ALL.to_vec() } else { sizes },
     };
+    if new.plain && new.rare {
+        return wrong("something plain can't be rare");
+    }
+    if new.calls.is_some() && new.shape != Some(Shape::Lob) {
+        return wrong("\"calls\" needs the \"lob\" shape, so that there's a tile to land on");
+    }
     if matches!(new.shape, Some(Shape::Burst | Shape::Track)) {
         return wrong("only an enemy can have this shape");
     }

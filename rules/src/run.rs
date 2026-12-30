@@ -297,11 +297,11 @@ impl Run {
         found.into_iter().map(Offer::Piece).chain([Offer::Scrap(10)]).collect()
     }
 
-    /// Adds components to a list until there are enough, all unlike any that are already
-    /// here. The first two it adds go on something the mech has now.
+    /// Adds components to a list until there are enough, none of them rare, and all unlike
+    /// any that are already here. The first two it adds go on something the mech has now.
     fn find(&self, luck: &mut Rng, count: usize, mut found: Vec<String>) -> Vec<String> {
         let held = self.bench.everything(&self.content);
-        let mut all: Vec<&Component> = self.content.components.iter().filter(|c| !c.plain && !held.contains(&c.id) && !found.contains(&c.id)).collect();
+        let mut all: Vec<&Component> = self.content.components.iter().filter(|c| !c.plain && !c.rare && !held.contains(&c.id) && !found.contains(&c.id)).collect();
         luck.shuffle(&mut all);
         let useful = |c: &&Component| c.place != crate::Place::main(c.place.kind()) && Part::ALL.iter().any(|p| self.bench.can_fit(&self.content, *p, c).is_ok());
         let (fits, others): (Vec<&Component>, Vec<&Component>) = all.into_iter().partition(useful);

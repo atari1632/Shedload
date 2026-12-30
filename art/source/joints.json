@@ -19,5 +19,9 @@
   "foe_old_boiler": {"front": {"foot": [24, 40]}, "back": {"foot": [24, 40]}},
   "foe_shield_hauler": {"front": {"foot": [31, 46]}, "back": {"foot": [31, 46]}},
   "arm_scattergun": {"front": {"at": [16, 13], "muzzle": [42, 37], "socket": [41, 37], "feed": [22, 32]}, "back": {"at": [12, 17], "muzzle": [45, 22], "socket": [42, 22], "feed": [26, 31]}},
-  "arm_acid": {"front": {"at": [16, 13], "muzzle": [39, 36], "socket": [39, 36], "feed": [20, 30]}, "back": {"at": [20, 20], "muzzle": [39, 23], "socket": [38, 23], "feed": [26, 34]}}
+  "arm_acid": {"front": {"at": [16, 13], "muzzle": [39, 36], "socket": [39, 36], "feed": [20, 30]}, "back": {"at": [20, 20], "muzzle": [39, 23], "socket": [38, 23], "feed": [26, 34]}},
+  "chassis_lads": {"front": {"foot": [32, 46], "top": [32, 24]}, "back": {"foot": [32, 46], "top": [32, 24]}},
+  "body_ice_cream_van": {"front": {"base": [25, 34], "near": [12, 28], "far": [37, 17]}, "back": {"base": [25, 34], "near": [31, 32], "far": [9, 17]}},
+  "arm_lion_cannon": {"front": {"at": [16, 18], "muzzle": [35, 12], "feed": [17, 34]}, "back": {"at": [15, 23], "muzzle": [34, 10], "feed": [16, 33]}},
+  "foe_lion": {"front": {"foot": [33, 52]}, "back": {"foot": [32, 51]}}
 }

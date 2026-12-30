@@ -28,6 +28,8 @@ var _guard := PressGuard.new()
 var _volley := 0          ## Counts the shots, so that the rounds of each can be told apart.
 var _round := 0           ## Which round of the last shot it was, from 0.
 var _colour := Look.LAMP  ## The colour of what it fired.
+var _moans := 0           ## So that the lads don't repeat themselves.
+var _sent: Array = []     ## Allies who are about to come out of a weapon.
 var _drowned := -1        ## The last machine lost to deep water.
 var _over: Control
 ## The run this battle is part of, as it stood at the start. Empty for practice.
@@ -219,15 +221,21 @@ func _preview(e: Dictionary) -> void:
 	match e.type:
 		"hit":
 			var part: String = "" if field.units[e.unit].unit.rig.is_empty() else " " + Words.PARTS[e.part].to_lower()
-			tags.previews.append({"at": e.cell, "words": "-%d%s" % [e.amount, part], "colour": Look.LAMP if e.unit != 0 else Look.HARM})
+			tags.previews.append({"at": e.cell, "words": "-%d%s" % [e.amount, part], "colour": Look.HARM if _ours(e.unit) else Look.LAMP})
 		"blocked": tags.previews.append({"at": e.cell, "words": "Blocked", "colour": Look.FAINT})
-		"destroyed": tags.previews.append({"at": e.cell, "words": "Destroyed", "colour": Look.MEND})
+		"destroyed": tags.previews.append({"at": e.cell, "words": "Gone home" if _ours(e.unit) else "Destroyed", "colour": Look.HARM if _ours(e.unit) else Look.MEND})
+		"dropped": tags.previews.append({"at": e.cell, "words": "Drops %s" % Kit.one(e.piece).name, "colour": Look.HAZARD})
 		"drowned": tags.previews.append({"at": e.cell, "words": "Drowned", "colour": Look.MEND})
 		"wrecked": tags.previews.append({"at": field.units[e.unit].cell, "words": "%s wrecked" % Words.PARTS[e.part], "colour": Look.MEND if e.unit != 0 else Look.HARM})
 		"felled": tags.previews.append({"at": e.cell, "words": "Tree falls", "colour": Look.FAINT})
 		"opened": tags.previews.append({"at": e.cell, "words": "+%d scrap" % e.scrap, "colour": Look.MEND})
 		"shoved": tags.arrows.append({"from": e.from, "to": e.to, "colour": Look.LAMP})
-		"suffers": tags.previews.append({"at": e.cell, "words": _suffering(e), "colour": Look.LAMP if e.unit != 0 else Look.HARM})
+		"suffers": tags.previews.append({"at": e.cell, "words": _suffering(e), "colour": Look.HARM if _ours(e.unit) else Look.LAMP})
+
+
+## Whether it's the mech, or on its side.
+func _ours(id: int) -> bool:
+	return field.units.has(id) and field.units[id].unit.ours
 
 
 static func _suffering(e: Dictionary) -> String:
@@ -274,6 +282,8 @@ func _describe(cell: Vector2i) -> void:
 
 func _about(unit: Dictionary) -> String:
 	var words: Array[String] = [unit.text]
+	if unit.carries != "":
+		words.append("It's carrying something rare: %s. Beat it, and that's in your salvage." % Kit.one(unit.carries).name)
 	if not unit.attack.is_empty():
 		words.append(Words.attack(unit.attack) + ".")
 	if unit.rig.is_empty():
@@ -506,6 +516,7 @@ func _save() -> void:
 func _play(events: Array) -> void:
 	# These only matter once everything has settled.
 	var left := events.filter(func(e: Dictionary) -> bool: return e.type != "threatened")
+	_sent = events.filter(func(e: Dictionary) -> bool: return e.type == "called")
 	var i := 0
 	while i < left.size():
 		var together: Array = []
@@ -587,6 +598,9 @@ func _play_one(e: Dictionary) -> void:
 				view.units[0].armour[e.part] = e.left
 				hud.mech.show_view(view, {})
 				_shake(2.0 + e.amount / 10.0)
+				if e.part == "chassis" and shown.unit.rig.chassis.look == "lads" and e.how != "overheated":
+					_moans += 1
+					tags.rise(e.cell, Words.MOANS[_moans % Words.MOANS.size()], Look.BONE, 18)
 			await Motion.wait(self, 0.16 if _round == 0 else 0.07)
 		"blocked":
 			tags.rise(e.cell, "Blocked", Look.FAINT)
@@ -632,8 +646,11 @@ func _play_one(e: Dictionary) -> void:
 			field.effect("splash", 0.7, [Iso.middle(e.cell, field.height(e.cell))], Color("a9d8df"))
 			_drowned = e.unit
 		"destroyed":
-			# Water puts out the fire.
-			if e.unit != _drowned:
+			# Water puts out the fire. An ally only runs off home.
+			if _ours(e.unit):
+				field.effect("burst", 0.4, [Iso.middle(e.cell, field.height(e.cell) + 8)], Look.BONE)
+				tags.rise(e.cell, "Gone home in a huff", Look.BONE, 20)
+			elif e.unit != _drowned:
 				field.effect("blast", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 18)], Look.HEAT)
 			if e.scrap > 0:
 				tags.rise(e.cell, "+%d scrap" % e.scrap, Look.MEND, 20)
@@ -662,6 +679,22 @@ func _play_one(e: Dictionary) -> void:
 					_settle(shown, e.cell, unit.facing)
 					tags.rise(e.cell, unit.name, Look.HARM, 20)
 			await Motion.wait(self, 0.3)
+		"called":
+			for unit: Dictionary in game.view().units:
+				if unit.id == e.unit:
+					var shown: UnitView = field.units[e.unit] if field.units.has(e.unit) else field.add_unit(unit)
+					_settle(shown, e.cell, unit.facing)
+			field.effect("burst", 0.4, [Iso.middle(e.cell, field.height(e.cell) + 4)], Look.BONE)
+			tags.rise(e.cell, Words.ROARS[e.unit % Words.ROARS.size()], Look.HAZARD, 24)
+			await Motion.wait(self, 0.3)
+		"left":
+			tags.rise(e.cell, "Had enough", Look.BONE, 20)
+			field.remove_unit(e.unit)
+			await Motion.wait(self, 0.15)
+		"dropped":
+			field.effect("burst", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 10)], Look.HAZARD)
+			tags.rise(e.cell, "%s!" % Kit.one(e.piece).name, Look.HAZARD, 26)
+			await Motion.wait(self, 0.5)
 		"turn_started": await Motion.wait(self, 0.05)
 
 
@@ -706,6 +739,8 @@ func _play_shot(e: Dictionary) -> void:
 					field.effect("line", 0.16 * pace, [last, to], _colour)
 					await Motion.wait(self, 0.12 * pace)
 					last = to
+		"lob" when e.unit == 0 and not _sent.is_empty():
+			await _send(_sent.pop_front(), from)
 		"lob":
 			field.effect("lob", 0.5 * pace, [from + Vector2(0, -10), Iso.middle(e.spot, field.height(e.spot))], _colour)
 			await Motion.wait(self, 0.5 * pace)
@@ -719,6 +754,23 @@ func _play_shot(e: Dictionary) -> void:
 	# A round that shoves can have finished it off.
 	if shown != null and field.units.has(e.unit):
 		_settle(shown, shown.cell, shown.facing)
+
+
+## An ally goes through the air, running all the way.
+func _send(e: Dictionary, from: Vector2) -> void:
+	var found: Array = game.view().units.filter(func(u: Dictionary) -> bool: return u.id == e.unit)
+	if found.is_empty() or Motion.off():
+		return
+	var shown := field.add_unit(found[0])
+	var to := shown.position
+	shown.z_index = RenderingServer.CANVAS_ITEM_Z_MAX - 4 * Field.LAYERS
+	shown.walk(true)
+	var flight := shown.create_tween()
+	flight.tween_method(func(t: float) -> void:
+		shown.position = (from.lerp(to, t) - Vector2(0, 4 * t * (1 - t) * 110)).round()
+		shown.walk(true), 0.0, 1.0, Motion.time(0.7))
+	shown.set_meta("walk", flight)
+	await Motion.wait(self, 0.72)
 
 
 ## The last tile a shot reaches in each direction.

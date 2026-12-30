@@ -40,6 +40,7 @@ export type Component = {
 	text: string,
 	price: number, -- In a workshop, in scrap.
 	plain: boolean?, -- There's always another one of these.
+	rare: boolean?, -- Never for sale. Only found on an enemy, now and then.
 	sizes: { Size }?, -- The sizes it fits. Left out, all of them. A type has exactly one.
 	fits: { string }?, -- It fits any main component with one of these tags. Left out, all of them.
 	word: string?, -- What it adds to the name of a weapon.
@@ -47,6 +48,7 @@ export type Component = {
 	shape: Shape?, -- Changes how the weapon reaches. A barrel beats a load, and a load beats a type.
 	kind: Damage?,
 	arc: Arc?,
+	calls: string?, -- For "lob": the name of the ally it fires.
 
 	-- For a main component:
 	tags: { string }?, -- What it counts as. An extra uses it to be a "sleeve" or a "collar".
@@ -152,6 +154,15 @@ export type Enemy = Attack & {
 	bursts: boolean?, -- Makes its attack when it's destroyed.
 }
 
+-- Somebody on the mech's side, that a weapon lets out. It goes for whoever it can reach.
+export type Ally = Attack & {
+	name: string,
+	text: string,
+	armour: number,
+	drive: Drive,
+	speed: number,
+}
+
 -- Something on the test range. It only stands there.
 export type Target = {
 	name: string,
@@ -199,6 +210,10 @@ function rules.components(t: Components): Components
 end
 
 function rules.enemy(t: Enemy): Enemy
+	return t
+end
+
+function rules.ally(t: Ally): Ally
 	return t
 end
 

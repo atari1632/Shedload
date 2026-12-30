@@ -7,10 +7,10 @@ out=$(mktemp -d); trap 'rm -r "$out"' EXIT
 ./prepare.sh || exit 1
 declare -A jobs
 run() { local name=$1; shift; "$@" >"$out/$name" 2>&1 & jobs[$name]=$!; }
-# Godot carries on after a script error, so look for one.
+# Godot carries on after a script error, so look for one. It can also wait for ever.
 godot_run() {
   local log; log=$(mktemp -p "$out")
-  "$godot" --headless --path game --script "$@" 2>&1 | tee "$log"
+  timeout 60 "$godot" --headless --path game --script "$@" 2>&1 | tee "$log"
   local status=${PIPESTATUS[0]}
   grep -qE "SCRIPT ERROR|panicked" "$log" && status=1
   return $status

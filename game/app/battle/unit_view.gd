@@ -218,7 +218,7 @@ func _draw_pointer() -> void:
 	var out := Vector2.ZERO
 	if painted():
 		out = step * (0.46 if _pieces[0].filled.size.x >= BROAD else 0.2)
-	var ink := Look.HAZARD if id == 0 else Look.HARM
+	var ink := Look.HAZARD if unit.get("ours", id == 0) else Look.HARM
 	pen.quad(Iso.at(out + step * 0.66), Iso.at(out + step * 0.44 + side * 0.24), Iso.at(out + step * 0.52), Iso.at(out + step * 0.44 - side * 0.24), ink)
 	pen.flush(_pointer)
 

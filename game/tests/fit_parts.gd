@@ -49,7 +49,7 @@ func _initialize() -> void:
 func _fit(drive: String, body: String, left: String, right: String, facing: int) -> void:
 	_tried += 1
 	var name := "%s, %s, %s and %s facing %d" % [drive, body, left, right, facing]
-	var rig := {"chassis": {"drive": drive}, "body": {"id": body}, "left": {"id": left}, "right": {"id": right}}
+	var rig := {"chassis": {"look": drive}, "body": {"id": body}, "left": {"id": left}, "right": {"id": right}}
 	# Each arm by itself as well, turned to fire to its own side.
 	for ways: Dictionary in [{}, {"left": posmod(facing - 1, 4)}, {"right": posmod(facing + 1, 4)}]:
 		var pieces := Painted.of({"kind": "mech", "rig": rig}, facing, ways)
@@ -89,7 +89,7 @@ func _fit_pieces() -> void:
 			for extra: String in goes:
 				var gun := {"id": part.id, "pieces": [part.id, extra]}
 				var name := "%s with %s facing %d" % [part.id, extra, facing]
-				var pieces := Painted.of({"kind": "mech", "rig": {"chassis": {"drive": "legs"}, "body": {"id": "hauler"}, "left": gun, "right": {}}}, facing)
+				var pieces := Painted.of({"kind": "mech", "rig": {"chassis": {"look": "legs"}, "body": {"id": "hauler"}, "left": gun, "right": {}}}, facing)
 				var by := {}
 				for piece in pieces:
 					by[piece.slot + piece.extra] = piece

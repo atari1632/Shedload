@@ -177,7 +177,10 @@ fn choices(battle: &Battle, last: Option<&Action>) -> Vec<Action> {
                 continue;
             }
             let (strikes, _) = battle.strikes(mech, &attack, aim);
-            if strikes.iter().any(|s| battle.unit_at(s.cell).is_some_and(|u| u.foe.is_some())) {
+            // An ally lands near somebody, and does the rest itself.
+            let close = |spot: Cell| battle.enemies().any(|u| u.awake && u.cell.apart(spot) <= 2);
+            let sent = attack.calls.is_some() && matches!(aim, Aim::Spot(spot) if close(spot));
+            if sent || strikes.iter().any(|s| battle.unit_at(s.cell).is_some_and(|u| !battle.ours(u))) {
                 found.push(Action::Fire { side, aim });
             }
         }
@@ -216,7 +219,7 @@ fn promise(battle: &Battle) -> f64 {
         let worth = |aim: Aim| {
             let (strikes, _) = battle.strikes(mech, &attack, aim);
             let hits = strikes.iter().filter_map(|s| {
-                let u = battle.unit_at(s.cell).filter(|u| u.foe.is_some())?;
+                let u = battle.unit_at(s.cell).filter(|u| !battle.ours(u))?;
                 if battle.nature(u).shield && s.way.map(crate::Dir::back) == Some(u.facing) {
                     return None;
                 }
@@ -256,6 +259,8 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     }
     let mines = battle.hazards.iter().filter(|h| h.ours && h.what == Lying::Mine);
     total += mines.filter(|h| battle.enemies().any(|u| u.awake && u.cell.apart(h.cell) <= 2)).map(|h| 0.12 * f64::from(h.attack.damage)).sum::<f64>();
+    // So is a friend, and more so when it's well.
+    total += battle.allies().map(|u| 3.0 + f64::from(u.left_of(Part::Body)) / 10.0).sum::<f64>();
     let armour = |u: &crate::Unit| f64::from((0..PARTS).map(|i| (u.armour[i] - u.acid[i]).max(i32::from(u.armour[i] > 0))).sum::<i32>()) / 10.0;
     match battle.goal {
         Goal::Cross | Goal::Find => {

@@ -14,5 +14,6 @@ return rules.components({
 		{ name = "Magnet Claw", word = "Magnetic", text = "Pulls them in from further off, whether or not it has hold of them.", fits = { "claw", "ball", "hook" }, price = 11, reach = 1, pull = 1, draw = 15, power = -5, weight = 4 },
 		{ name = "Hydraulic Jaw", word = "Jawed", text = "Bites, and holds on.", fits = { "claw", "ram", "hook", "drill" }, price = 11, shock = true, power = 15, heat = 4, weight = 12 },
 		{ name = "Hot Blade", word = "Red-Hot", text = "Melts its way in, so ballistic armour doesn't help them.", fits = { "saw", "drill", "ram", "ball", "claw", "hook" }, price = 10, kind = "energy", power = 12, heat = 9, draw = 10, weight = 5 },
+		{ name = "Boxing Glove", word = "Punching", text = "On a spring. Hardly hurts, but they'll feel it when they land.", fits = { "ram", "ball", "hook", "claw" }, rare = true, price = 18, push = 4, power = -35, weight = 6 },
 	},
 })

@@ -156,6 +156,8 @@ pub struct Attack {
     pub sees: bool,
     /// What it hits doesn't wake up.
     pub quiet: bool,
+    /// Who comes out of it, by their place in [`crate::Content::foes`].
+    pub calls: Option<u8>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -277,6 +279,7 @@ pub const RAM: Attack = Attack {
     slow: false,
     sees: false,
     quiet: false,
+    calls: None,
 };
 
 /// Every this much weight past what the chassis carries costs a move.
@@ -326,6 +329,8 @@ pub struct Nature {
     pub shield: bool,
     /// Makes its attack when it's destroyed.
     pub bursts: bool,
+    /// On the mech's side. It goes where it likes, and bites whoever it finds there.
+    pub tame: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

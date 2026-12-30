@@ -817,3 +817,102 @@ fn every_cache_must_be_opened_before_leaving() {
     assert_eq!(b.ended, Some(Outcome::Won));
     assert_eq!(b.scrap, 2 * CACHE_SCRAP);
 }
+
+// ---- Allies, and what enemies carry ----
+
+/// Whoever is on the mech's side, put on a tile.
+fn lion(b: &mut Battle, cell: Cell) -> u32 {
+    let foe = CONTENT.foes.iter().position(|f| f.nature.tame).expect("an ally");
+    b.place(foe, u8::MAX, cell)
+}
+
+#[test]
+fn a_lion_cannon_lets_out_a_lion_that_goes_for_somebody() {
+    let lion = CONTENT.foes.iter().position(|f| f.nature.tame).expect("an ally") as u8;
+    let send = |rig: &mut Rig| {
+        let w = left(rig);
+        (w.attack.shape, w.attack.near, w.attack.reach, w.attack.damage, w.attack.calls) = (Shape::Lob, 2, 5, 10, Some(lion));
+        (w.holds, w.arc) = (0, Reaches::Every);
+    };
+    let mut b = changed(&OPEN, ["legs", "hauler", "autocannon", ""], at(1, 2), &[("sentry_gun", at(8, 2))], send);
+    let events = b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(4, 2)) }).unwrap();
+    let (id, cell) = events.iter().find_map(|e| if let Event::Called { unit, cell } = e { Some((*unit, *cell)) } else { None }).expect("a lion");
+    assert_eq!(cell, at(4, 2));
+    assert!(b.ours(b.unit(id).unwrap()) && b.enemies().count() == 1);
+    // It bites at the end of the turn, exactly as forecast.
+    let (after, shown) = b.forecast();
+    assert!(shown.iter().any(|e| matches!(e, Event::Hit { unit: 1, .. })), "{shown:?}");
+    let events = b.act(Action::EndTurn).unwrap();
+    assert_eq!(b.unit(1).unwrap().armour, after.unit(1).unwrap().armour);
+    assert!(events.iter().any(|e| matches!(e, Event::Moved { unit, .. } if *unit == id)));
+    assert_eq!(b.unit(id).unwrap().cell.apart(at(8, 2)), 1);
+    // One sent on top of somebody hurts them, and lands beside them.
+    let had = b.unit(1).unwrap().armour[0];
+    b.units[0].cell = at(4, 2);
+    let events = b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(8, 2)) }).unwrap();
+    assert!(b.unit(1).unwrap().armour[0] < had);
+    assert!(events.iter().any(|e| matches!(e, Event::Called { cell, .. } if cell.apart(at(8, 2)) == 1)));
+}
+
+#[test]
+fn only_so_many_lions_stay_out() {
+    let mut b = battle(&OPEN, ["legs", "hauler", "", ""], at(1, 2), &[]);
+    let kind = CONTENT.foes.iter().position(|f| f.nature.tame).unwrap();
+    for n in 0..5 {
+        b.call(kind, at(4 + n, 1));
+    }
+    assert_eq!(b.allies().map(|u| u.cell.x).collect::<Vec<_>>(), [6, 7, 8]);
+    assert_eq!(b.events.iter().filter(|e| matches!(e, Event::Left { .. })).count(), 2);
+}
+
+#[test]
+fn a_lion_never_bites_a_friend_and_takes_a_shot_thats_meant_for_you() {
+    let mut b = battle(&OPEN, ["legs", "hauler", "", ""], at(1, 2), &[("sentry_gun", at(6, 2))]);
+    let (one, two) = (lion(&mut b, at(3, 2)), lion(&mut b, at(2, 2)));
+    threaten(&mut b, 1, Source::Own, way(Dir::West));
+    let (mech, friend) = (b.mech().unwrap().armour, b.unit(two).unwrap().armour);
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!(b.mech().unwrap().armour, mech);
+    assert_eq!(b.unit(two).unwrap().armour, friend);
+    assert!(b.unit(one).is_none_or(|u| u.armour[0] < 45));
+    assert!(b.unit(1).is_none_or(|u| u.armour[0] < 50));
+    // With nobody left to bite, they stay with the mech, but out of its way.
+    b.units.retain(|u| u.id != 1);
+    b.units[0].cell = at(10, 2);
+    for _ in 0..4 {
+        b.let_loose();
+    }
+    assert!(b.allies().count() > 0 && b.allies().all(|u| (1..=3).contains(&u.cell.apart(at(10, 2)))));
+}
+
+#[test]
+fn a_battle_is_won_whatever_the_lions_do() {
+    let mut b = battle(&OPEN, ["legs", "hauler", "", ""], at(1, 2), &[]);
+    lion(&mut b, at(4, 2));
+    b.goal = Goal::Clear;
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!(b.ended, Some(Outcome::Won));
+}
+
+/// About one in [`RARE`], always the same ones, and in the salvage once they're beaten.
+#[test]
+fn now_and_then_an_enemy_has_something_rare() {
+    let (mut met, mut carrying) = (0, 0);
+    for mission in REAL.missions.iter().filter(|m| !m.groups.is_empty()) {
+        for seed in 0..150 {
+            let rig = sample::rig(["legs", "hauler", "autocannon", "laser"]);
+            let mut b = Battle::new(&REAL, mission, rig.clone(), seed);
+            assert!(b == Battle::new(&REAL, mission, rig, seed));
+            met += b.enemies().count();
+            for id in b.enemies().map(|u| u.id).collect::<Vec<_>>() {
+                let Some(piece) = b.unit(id).and_then(|u| b.carried(u)).map(|c| c.id.clone()) else { continue };
+                carrying += 1;
+                assert!(REAL.component(&piece).unwrap().rare);
+                b.damage(id, Part::Body, 10_000, How::Acid);
+                assert!(b.spoils.contains(&piece));
+            }
+        }
+    }
+    let rate = met as f64 / f64::from(carrying);
+    assert!((0.6 * RARE as f64..1.6 * RARE as f64).contains(&rate), "one in {rate}");
+}
