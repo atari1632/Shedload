@@ -86,4 +86,4 @@ cargo run --release --example runs -- 400        # whole runs, by the ordinary p
 
 Changing a script makes any unfinished run unloadable. The garage isn't affected.
 
-Anything without a model of its own is drawn as a plain box. Models are in `game/app/battle/models.gd`.
+Anything without a model of its own is drawn as a plain box. Models are in `game/app/battle/models.gd`. To paint it as well, see [adding-art.md](adding-art.md).

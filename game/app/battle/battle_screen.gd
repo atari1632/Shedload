@@ -467,7 +467,7 @@ func _play_moves(moves: Array) -> void:
 	for i in moves.size():
 		var e: Dictionary = moves[i]
 		var shown: UnitView = field.units[e.unit]
-		var each := 0.12 if e.unit == 0 else 0.085
+		var each := 0.17 if e.unit == 0 else 0.12
 		var late := i * 0.05
 		longest = maxf(longest, late + each * (e.path.size() - 1))
 		if e.unit == 0:
@@ -476,6 +476,7 @@ func _play_moves(moves: Array) -> void:
 			continue
 		var walk := shown.create_tween()
 		walk.tween_interval(Motion.time(late) + 0.001)
+		walk.tween_callback(shown.walk.bind(true))
 		for n in range(1, e.path.size()):
 			var from: Vector2i = e.path[n - 1]
 			var to: Vector2i = e.path[n]
@@ -486,6 +487,7 @@ func _play_moves(moves: Array) -> void:
 				shown.turn(e.facing if strides else Iso.way(Vector2(to - from))))
 			walk.tween_property(shown, "place", Vector2(to) + Vector2(0.5, 0.5), Motion.time(each))
 			walk.parallel().tween_property(shown, "up", field.height(to), Motion.time(each))
+		walk.tween_callback(shown.walk.bind(false))
 		shown.set_meta("walk", walk)
 	await Motion.wait(self, longest + 0.03)
 	for e: Dictionary in moves:
@@ -497,6 +499,8 @@ func _settle(shown: UnitView, cell: Vector2i, facing: int) -> void:
 	if shown.has_meta("walk"):
 		(shown.get_meta("walk") as Tween).kill()
 		shown.remove_meta("walk")
+		shown.walk(false)
+	shown.level_arms()
 	shown.cell = cell
 	shown.unit.cell = cell
 	shown.place = Vector2(cell) + Vector2(0.5, 0.5)
@@ -526,7 +530,7 @@ func _play_one(e: Dictionary) -> void:
 		"wrecked":
 			var shown: UnitView = field.units[e.unit]
 			tags.rise(shown.cell, "%s wrecked" % Words.PARTS[e.part], Look.HARM if e.unit == 0 else Look.MEND)
-			field.effect("burst", 0.5, [shown.top()], Look.HEAT)
+			field.effect("blast", 0.5, [shown.position + shown.bounds().get_center()], Look.HEAT)
 			shown.rebuild()
 			await Motion.wait(self, 0.35)
 		"overheated":
@@ -548,14 +552,14 @@ func _play_one(e: Dictionary) -> void:
 			_shake(3.0)
 		"drowned": field.effect("splash", 0.6, [Iso.middle(e.cell)], Color("a9d8df"))
 		"destroyed":
-			field.effect("burst", 0.6, [Iso.middle(e.cell, 14)], Look.HEAT)
+			field.effect("blast", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 18)], Look.HEAT)
 			if e.scrap > 0:
 				tags.rise(e.cell, "+%d scrap" % e.scrap, Look.MEND, 20)
 			field.remove_unit(e.unit)
 			await Motion.wait(self, 0.25)
 		"burst":
 			field.effect("tiles", 0.5, e.cells, Look.HEAT)
-			field.effect("burst", 0.6, [Iso.middle(e.cell, 8)], Look.LAMP)
+			field.effect("blast", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 12)], Look.LAMP)
 			_shake(5.0)
 			await Motion.wait(self, 0.25)
 		"opened":
@@ -583,12 +587,22 @@ func _play_shot(e: Dictionary) -> void:
 	var from := Iso.middle(e.from, field.height(e.from) + 24)
 	var colour := Look.LAMP if e.unit == 0 else Look.HARM
 	var shown: UnitView = field.units.get(e.unit)
+	var slot: String = "body" if e.side < 0 else ["left", "right"][e.side]
+	if shown != null and shown.painted() and e.shape != "cross":
+		if e.way >= 0:
+			shown.turn_arm(slot, e.way)
+		from = shown.muzzle(slot)
+		if e.shape in ["line", "cone", "beam", "lob"]:
+			field.effect("flash", 0.14, [from], Look.LAMP)
 	if shown != null and e.way >= 0 and e.shape != "cross" and not Motion.off():
 		# It kicks back.
 		var back := Vector2(Iso.ahead(e.way)) * -0.12
 		var kick := shown.create_tween()
 		kick.tween_property(shown, "place", Vector2(shown.cell) + Vector2(0.5, 0.5) + back, Motion.time(0.04))
 		kick.tween_property(shown, "place", Vector2(shown.cell) + Vector2(0.5, 0.5), Motion.time(0.1))
+		if e.side >= 0:
+			var push := Iso.at(Vector2(Iso.ahead(e.way))) * -0.16
+			kick.parallel().tween_method(func(t: float) -> void: shown.kick = {slot: push * t}, 1.0, 0.0, Motion.time(0.14))
 		shown.set_meta("walk", kick)
 	match e.shape:
 		"line", "beam", "cross":
@@ -599,7 +613,7 @@ func _play_shot(e: Dictionary) -> void:
 			field.effect("lob", 0.5, [from + Vector2(0, -10), Iso.middle(e.spot, field.height(e.spot))], colour)
 			await Motion.wait(self, 0.5)
 			field.effect("tiles", 0.35, e.cells, Look.HEAT)
-			field.effect("burst", 0.45, [Iso.middle(e.spot, field.height(e.spot) + 4)], Look.HEAT)
+			field.effect("blast", 0.45, [Iso.middle(e.spot, field.height(e.spot) + 4)], Look.HEAT)
 		"burst": pass
 		_:
 			field.effect("tiles", 0.3, e.cells, colour)

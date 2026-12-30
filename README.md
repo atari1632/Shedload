@@ -2,7 +2,7 @@
 
 A turn-based, isometric mech game for tinkerers. You cross a strip of hostile country a tile at a time, beat the machines in the way, and rebuild your mech between maps.
 
-It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to, in plain drawn shapes. The pixel art and sound come next.
+It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to. The first pixel art is in: the ground, every enemy, and the Hauler on legs or tracks with a shotgun, a laser or an autocannon. A mech with any other part is still drawn as plain blocks, and there's no sound yet.
 
 ## Play it
 
@@ -41,8 +41,10 @@ Your garage and any unfinished run are saved in `~/.local/share/godot/app_userda
 | `rules/` | All the rules, in Rust, with automatic players in `rules/examples` |
 | `bridge/` | Connects the rules to Godot |
 | `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
+| `art/` | The pictures as they came from PixelLab, and the script that turns them into the game's |
 | `game/content/` | One Luau script for each part, mod, enemy, mission and chapter |
 | [docs/writing-content.md](docs/writing-content.md) | How to write them |
+| [docs/adding-art.md](docs/adding-art.md) | How to paint a part or an enemy |
 | [docs/bridge.md](docs/bridge.md) | Everything a screen can ask the rules |
 
 ## Try things out
@@ -58,4 +60,4 @@ cargo run --release --example hand -- cross 4 legs hauler shotgun laser "m3,6e e
 cargo run --release --example show -- cross 3 legs hauler shotgun laser   # one battle, turn by turn
 ```
 
-To save pictures of a battle without opening a window, use `game/tests/shoot.gd`. The command is at the top of the file.
+To save pictures without opening a window, use `game/tests/shoot.gd` for a battle or a whole run, and `game/tests/parade.gd` for every painted mech at once. The command is at the top of each file.

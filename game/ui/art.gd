@@ -6,7 +6,7 @@ extends RefCounted
 ##     Art.plate(pen, "steel_queue", area, 16)      ## a panel, stretched between its corners
 ##
 ## Anything without a picture is drawn in code instead, so new content works before
-## it has any art. Until step 7 of the plan, that's everything.
+## it has any art.
 
 static var _found := {}
 

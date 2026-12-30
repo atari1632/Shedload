@@ -16,7 +16,7 @@ Choices made while building, with the reason and how hard each is to undo. The o
 | 8 | You can move, fire, then move again with what's left | Tried both ways with automatic players, before 6, and win rates hardly changed. This way allows more plans | Easy |
 | 9 | The map generator never blocks the route, whatever the chassis | Being stuck because of what you chose at the garage would feel unfair | Moderate |
 | 10 | Mechs can't be shoved into water. Enemies can, and are destroyed | Losing a run to one shove would be too harsh | Easy |
-| 11 | Everything is drawn in code from boxes, at half size and shown doubled | It costs no PixelLab credits, and pictures of the same size can replace the boxes one by one | Easy |
+| 11 | Everything was first drawn in code from boxes, at half size and shown doubled | It cost no PixelLab credits, and pictures could then replace the boxes one by one | |
 | 12 | The colours are olive plate, amber for what you can act on, blue for where you can go and red for danger. Danger is striped as well | It suits chapter 1, and stripes can be told apart without seeing red | Easy |
 | 13 | There's no sound yet | Planned with the art, in step 7 | |
 | 14 | **Check this.** Gun hounds were added. Their gun follows the mech, unlike every other threat | On a map played by hand, everything else could be sidestepped every turn | Easy: leave them out of the missions |
@@ -37,3 +37,15 @@ Choices made while building, with the reason and how hard each is to undo. The o
 | 24 | The test bench is gone. The garage's test drive does its job | One place to build a mech, not two | |
 
 **Known weak spots,** from the automatic battles: the Swivel Mount and Climbing Claws hardly help, and neither does the armour dial on a chassis. On tracks, the speed dial is still worth more than it costs, so it only goes up 1 step.
+
+## The art test
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 25 | **Check this.** The look: worn amber paint for your mech, rust red for everything hostile, dark outlines on machines, and softer, mossier ground | Machines have to stand out from the ground at a glance, and yours from theirs | Hard once more is painted |
+| 26 | Each part is painted by itself, from two views, and mirrored for the other two | One picture works on every mech. It passed: every painted mix fits, in all four directions, and `./check.sh` now tests it | Hard |
+| 27 | A mech is painted only if all its parts are. If not, all of it is blocks | A mech that's half painted looks broken | Easy |
+| 28 | Enemy mechs use your parts, repainted by `art/pack.py` | The Warden has the same parts as you, and would have looked like your twin. It costs no credits | Easy |
+| 29 | Only chassis and husk walkers have walking frames. The body follows the chassis, and arms kick back in code | Every part would otherwise need its own frames for every chassis | Easy to add to |
+| 30 | Walking a tile takes 0.17 seconds, up from 0.12 | The steps couldn't be seen at the old speed | Easy, in `_play_moves` |
+| 31 | Scrub is paler than trees | You can walk through one and not the other | Easy, in `art/pack.py` |

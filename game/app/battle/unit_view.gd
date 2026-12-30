@@ -2,6 +2,12 @@ class_name UnitView
 extends Node2D
 ## One machine on the field. It only shows what it's told: `show_as` puts it where the
 ## rules say, and the battle screen moves it there a tile at a time.
+##
+## It's painted if all of its parts are (see `Painted`), and made of blocks if not.
+
+## How far it goes in one round of its walk, in tiles.
+const STRIDE := 2.0
+const WRECKED := Color(0.36, 0.33, 0.33)
 
 var id := 0
 var cell := Vector2i.ZERO
@@ -11,6 +17,7 @@ var unit := {}
 ## Where it's drawn, in tiles and pixels up. It differs from `cell` while it moves.
 var place := Vector2.ZERO:
 	set(value):
+		_gone += place.distance_to(value)
 		place = value
 		_put()
 var up := 0.0:
@@ -20,14 +27,34 @@ var up := 0.0:
 var flash := 0.0:
 	set(value):
 		flash = value
-		queue_redraw()
+		_tint()
 ## A see-through one shows where the mech would end up.
 var ghost := false
 ## One that's only on show has no shadow, and nothing on the ground to say where it faces.
 var posed := false
+## Pushes an arm back, as it fires: "left" or "right" to pixels on screen.
+var kick := {}:
+	set(value):
+		kick = value
+		_picture.queue_redraw()
 
 var _drawn: Array = []
+## Arms that point another way than the rest.
+var _ways := {}
+var _pieces: Array[Painted.Piece] = []
+## What's painted is drawn by itself, so that a flash leaves its shadow alone.
+var _picture := Node2D.new()
+var _gone := 0.0
+var _walking := false
 var _bob := randf() * TAU
+
+
+func _init() -> void:
+	var paint := ShaderMaterial.new()
+	paint.shader = preload("res://app/battle/tint.gdshader")
+	_picture.material = paint
+	_picture.draw.connect(_draw_picture)
+	add_child(_picture)
 
 
 func show_as(from: Dictionary, height: float) -> void:
@@ -35,9 +62,10 @@ func show_as(from: Dictionary, height: float) -> void:
 	id = unit.id
 	cell = unit.cell
 	facing = unit.facing
+	_ways.clear()
 	place = Vector2(cell) + Vector2(0.5, 0.5)
 	up = height
-	modulate.a = 0.5 if ghost else 1.0
+	_gone = 0.0
 	stand_at(cell)
 	rebuild()
 
@@ -48,10 +76,57 @@ func turn(way: int) -> void:
 		rebuild()
 
 
-## The parts are sorted once here, not every time it's drawn.
+## Points one arm somewhere else, to fire to its own side, until `level_arms`.
+func turn_arm(slot: String, way: int) -> void:
+	if way != facing:
+		_ways[slot] = way
+		rebuild()
+
+
+func level_arms() -> void:
+	kick = {}
+	if not _ways.is_empty():
+		_ways.clear()
+		rebuild()
+
+
+## Whether it's in the middle of a walk. It stands still otherwise, even when pushed.
+func walk(on: bool) -> void:
+	if on and not _walking:
+		_gone = 0.0
+	_walking = on
+	_picture.queue_redraw()
+
+
+## The parts are put together once here, not every time it's drawn.
 func rebuild() -> void:
-	_drawn = Blocks.sorted(Models.of(unit).map(func(b: Models.Block) -> Models.Block: return b.turned(facing)))
-	queue_redraw()
+	_pieces = Painted.of(unit, facing, _ways)
+	_drawn = [] if painted() else Blocks.sorted(Models.of(unit).map(func(b: Models.Block) -> Models.Block: return b.turned(facing)))
+	modulate.a = 0.5 if ghost and not painted() else 1.0
+	if ghost and _picture.get_parent() == self:
+		# All its parts fade as one, so that they don't show through each other.
+		var together := CanvasGroup.new()
+		together.self_modulate.a = 0.55
+		add_child(together)
+		_picture.reparent(together, false)
+	_tint()
+
+
+func painted() -> bool:
+	return not _pieces.is_empty()
+
+
+## The space it takes up, from the middle of its tile.
+func bounds() -> Rect2:
+	if painted():
+		return Painted.bounds(_pieces)
+	return Rect2(-20, -_height() - 8, 40, _height() + 16)
+
+
+## Where a shot leaves an arm, on the field.
+func muzzle(slot := "body") -> Vector2:
+	var at := Painted.muzzle(_pieces, slot)
+	return position + (at if at != Vector2.INF else Vector2(0, -24))
 
 
 ## Draws it over everything on tiles that are no nearer than this one.
@@ -65,11 +140,15 @@ func top() -> Vector2:
 
 
 func _height() -> float:
+	if painted():
+		return -Painted.bounds(_pieces).position.y - 8
 	return _drawn.reduce(func(most: float, b: Models.Block) -> float: return maxf(most, b.hi.z), 0.0)
 
 
 func _put() -> void:
 	position = Iso.at(place, up).round()
+	if _walking:
+		_picture.queue_redraw()
 
 
 func _process(delta: float) -> void:
@@ -78,24 +157,67 @@ func _process(delta: float) -> void:
 	var before := roundf(sin(_bob))
 	_bob += delta * 3.0
 	if roundf(sin(_bob)) != before:
-		queue_redraw()
+		_tint()
+
+
+## What's mixed into all of it: white when it's hit, and dark while it's asleep.
+func _mixed_in() -> Color:
+	return Color(1, 1, 1, flash) if unit.get("awake", true) else Color(0.12, 0.15, 0.1, 0.45)
+
+
+func _tint() -> void:
+	(_picture.material as ShaderMaterial).set_shader_parameter("tint", _mixed_in())
+	_picture.queue_redraw()
+	queue_redraw()
 
 
 func _draw() -> void:
 	var pen := Blocks.new()
 	if not ghost and not posed:
-		pen.floor_piece(Vector2(-0.36, -0.36), Vector2(0.36, 0.36), 0, Color(0, 0, 0, 0.28))
+		if painted():
+			_shadow(pen)
+		else:
+			pen.floor_piece(Vector2(-0.36, -0.36), Vector2(0.36, 0.36), 0, Color(0, 0, 0, 0.28))
 	# A pointer on the ground, because which way it faces decides what gets hit.
 	var step := Vector2(Iso.ahead(facing)) * (0.0 if posed else 1.0)
 	var side := step.orthogonal()
 	var ink := Look.HAZARD if id == 0 else Look.HARM
-	pen.quad(Iso.at(step * 0.66), Iso.at(step * 0.44 + side * 0.24), Iso.at(step * 0.52), Iso.at(step * 0.44 - side * 0.24), ink)
-	pen.tint = Color(1, 1, 1, flash)
-	if not unit.awake:
-		pen.tint = Color(0.12, 0.15, 0.1, 0.45)
+	var out := step * (0.2 if painted() else 0.0)
+	pen.quad(Iso.at(out + step * 0.66), Iso.at(out + step * 0.44 + side * 0.24), Iso.at(out + step * 0.52), Iso.at(out + step * 0.44 - side * 0.24), ink)
+	pen.tint = _mixed_in()
 	# Everything off the ground sways by a pixel.
-	var sway := Vector3(0, 0, maxf(roundf(sin(_bob)), 0.0)) if Motion.idles() else Vector3.ZERO
+	var sway := Vector3(0, 0, _sway())
 	for b: Models.Block in _drawn:
 		var lift := sway if b.lo.z >= 12 else Vector3.ZERO
 		pen.box(b.lo + lift, b.hi + lift, b.colour)
 	pen.flush(self)
+
+
+func _sway() -> float:
+	return maxf(roundf(sin(_bob)), 0.0) if Motion.idles() else 0.0
+
+
+## A round one, as wide as it stands.
+func _shadow(pen: Blocks) -> void:
+	var wide := clampf(bounds().size.x * 0.36, 14.0, 21.0)
+	var y := -roundf(wide / 2)
+	while y < wide / 2:
+		var half := roundf(sqrt(maxf(1.0 - pow(y / (wide / 2), 2), 0.0)) * wide)
+		pen.speck(Vector2(-half, y), Vector2(half * 2, 1), Color(0.04, 0.05, 0.02, 0.34))
+		y += 1
+
+
+func _draw_picture() -> void:
+	if not painted():
+		return
+	var paint := {}
+	for slot: String in unit.armour:
+		if unit.armour[slot] <= 0 and not unit.rig.is_empty():
+			paint[slot] = WRECKED
+	var frames := _pieces[0].frames
+	var frame := 0
+	var lift := _sway()
+	if _walking and frames > 1:
+		frame = 1 + int(fposmod(_gone / STRIDE, 1.0) * (frames - 1))
+		lift = 0.0
+	Painted.draw(_picture, _pieces, paint, frame, lift, kick)

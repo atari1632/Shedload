@@ -1,0 +1,14 @@
+{
+  "chassis_legs": {"front": {"foot": [26, 39], "top": [24, 10]}, "back": {"foot": [25, 37], "top": [24, 10]}},
+  "chassis_tracks": {"front": {"foot": [31, 42], "top": [29, 26]}, "back": {"foot": [32, 44], "top": [34, 26]}},
+  "body_hauler": {"front": {"base": [25, 33], "near": [13, 26], "far": [37, 15]}, "back": {"base": [25, 32], "near": [33, 27], "far": [10, 14]}},
+  "arm_shotgun": {"front": {"at": [20, 14], "muzzle": [45, 41]}, "back": {"at": [13, 21], "muzzle": [43, 13]}},
+  "arm_autocannon": {"front": {"at": [20, 15], "muzzle": [44, 39]}, "back": {"at": [17, 20], "muzzle": [38, 9]}},
+  "arm_laser": {"front": {"at": [20, 15], "muzzle": [43, 39]}, "back": {"at": [17, 20], "muzzle": [38, 10]}},
+  "foe_husk_walker": {"front": {"foot": [30, 57], "muzzle": [44, 41]}, "back": {"foot": [30, 54], "muzzle": [57, 29]}},
+  "foe_sentry_gun": {"front": {"foot": [32, 47]}, "back": {"foot": [32, 47]}},
+  "foe_mine_crab": {"front": {"foot": [32, 46]}, "back": {"foot": [34, 46]}},
+  "foe_gun_hound": {"front": {"foot": [34, 50], "muzzle": [53, 22]}, "back": {"foot": [32, 50], "muzzle": [53, 10]}},
+  "foe_mortar_cart": {"front": {"foot": [33, 47], "muzzle": [48, 17]}, "back": {"foot": [32, 47], "muzzle": [40, 6]}},
+  "foe_shield_hauler": {"front": {"foot": [31, 46]}, "back": {"foot": [31, 46]}}
+}

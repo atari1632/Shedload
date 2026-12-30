@@ -282,6 +282,12 @@ static func _luck(cell: Vector2i, which: int) -> float:
 
 func _draw_ground(row: Node2D, cells: Array) -> void:
 	var pen := Blocks.new()
+	if Ground.painted():
+		for cell: Vector2i in cells:
+			Ground.draw(row, self, cell)
+			_draw_grid(pen, cell)
+		pen.flush(row)
+		return
 	for cell: Vector2i in cells:
 		_draw_tile(pen, cell)
 	pen.flush(row)
@@ -314,13 +320,20 @@ func _draw_tile(pen: Blocks, cell: Vector2i) -> void:
 				pen.wall_y(lo, hi, EARTH)
 				pen.wall_y(Vector3(a.x, a.y, up - 3), hi, colour)
 	pen.floor_piece(a, b, up, colour)
-	# The edge between tiles.
-	var line := Color(0, 0, 0, 0.13)
-	pen.floor_piece(a, Vector2(b.x, a.y + 0.035), up, line)
-	pen.floor_piece(a, Vector2(a.x + 0.035, b.y), up, line)
+	_draw_grid(pen, cell)
 	if ramp(cell):
 		_draw_ramp(pen, cell, colour)
 	_draw_details(pen, cell, up, colour)
+
+
+## The edge between tiles.
+func _draw_grid(pen: Blocks, cell: Vector2i) -> void:
+	if ramp(cell):
+		return
+	var a := Vector2(cell)
+	var line := Color(0, 0, 0, 0.13)
+	pen.floor_piece(a, Vector2(a.x + 1, a.y + 0.035), height(cell), line)
+	pen.floor_piece(a, Vector2(a.x + 0.035, a.y + 1), height(cell), line)
 
 
 func _draw_ramp(pen: Blocks, cell: Vector2i, colour: Color) -> void:
@@ -385,6 +398,13 @@ func _draw_trees(row: Node2D, cells: Array) -> void:
 		var a := Vector2(cell)
 		var up := height(cell)
 		pen.fade = 0.4 if _thin.has(cell) else 1.0
+		if Ground.painted():
+			var thing: String = ["", "scrub", "tree", "rock"][feature(cell)]
+			if thing != "":
+				Ground.prop(row, thing, cell, up, pen.fade)
+			if caches.has(cell):
+				Ground.prop(row, "cache", cell, up, pen.fade)
+			continue
 		if feature(cell) == 2:
 			pen.floor_piece(a + Vector2(0.14, 0.14), a + Vector2(0.86, 0.86), up, Color(0, 0, 0, 0.25))
 			pen.box(Vector3(a.x + 0.43, a.y + 0.43, up), Vector3(a.x + 0.57, a.y + 0.57, up + 20), Color("5a4330"))
@@ -459,7 +479,8 @@ func _hatch(pen: Blocks, cell: Vector2i, colour: Color) -> void:
 
 # ---- Effects ----
 
-## Shows something for a moment. `what` is "line", "beam", "lob", "tiles", "burst" or "splash".
+## Shows something for a moment. `what` is "line", "beam", "lob", "tiles", "flash", "burst", "blast"
+## or "splash". A blast is a burst with a fireball in it.
 func effect(what: String, seconds: float, points: Array, colour := Look.LAMP) -> void:
 	if not Motion.off():
 		_playing.append({"what": what, "age": 0.0, "life": Motion.time(seconds), "points": points, "colour": colour})
@@ -484,14 +505,24 @@ func _draw_effects() -> void:
 				var at: Vector2 = points[0].lerp(points[1], t) - Vector2(0, sin(t * PI) * 70)
 				pen.speck(at - Vector2(3, 3), Vector2(6, 6), Look.OUTLINE)
 				pen.speck(at - Vector2(2, 2), Vector2(4, 4), colour)
+			"flash":
+				for i in 8:
+					var out := Vector2.from_angle(TAU * i / 8.0) * Vector2(1, 0.8) * (5.0 if i % 2 == 0 else 3.0) * (1.0 - t * 0.5)
+					pen.speck(points[0] + out - Vector2(1, 1), Vector2(2, 2), colour)
+				pen.speck(points[0] - Vector2(3, 3), Vector2(6, 6), Color.WHITE)
 			"tiles":
 				for cell: Vector2i in points:
 					_tint(pen, cell, Color(colour, 0.8 * (1 - t)), 0.03)
-			"burst", "splash":
+			"burst", "splash", "blast":
+				var fire := Art.picture("effects/burst")
+				if e.what == "blast" and fire != null:
+					var tall := fire.get_height()
+					var frame := int(t * fire.get_width() / tall)
+					_effects.draw_texture_rect_region(fire, Rect2(points[0] - Vector2(tall, tall) / 2, Vector2(tall, tall)), Rect2(frame * tall, 0, tall, tall))
 				for i in 14:
 					var turn := TAU * i / 14.0 + _luck(Vector2i(points[0]), i)
 					var far := (10.0 + 26.0 * _luck(Vector2i(points[0]), 50 + i)) * sqrt(t)
 					var at: Vector2 = points[0] + Vector2(cos(turn) * far, sin(turn) * far * 0.6 - 26 * t * (1 - t) * 2)
 					var wide := roundf(5 * (1 - t)) + 1
-					pen.speck(at, Vector2(wide, wide), colour.lerp(Look.OUTLINE if e.what == "burst" else Color.WHITE, t * 0.7))
+					pen.speck(at, Vector2(wide, wide), colour.lerp(Look.OUTLINE if e.what != "splash" else Color.WHITE, t * 0.7))
 	pen.flush(_effects)

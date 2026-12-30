@@ -19,8 +19,9 @@ run scripts tools/luau-0.751/luau-analyze --mode=strict $(find game/content -nam
 run rules cargo test --quiet --locked --lib -p rules
 run battle-screen godot_run res://tests/play_battle_screen.gd
 run whole-runs godot_run res://tests/play_run.gd
+run fit-parts godot_run res://tests/fit_parts.gd
 failed=0
-for name in scripts rules battle-screen whole-runs; do
+for name in scripts rules battle-screen whole-runs fit-parts; do
   if wait "${jobs[$name]}"; then echo "ok      $name"; else echo "FAILED  $name"; cat "$out/$name"; failed=1; fi
 done
 exit $failed
