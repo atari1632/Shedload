@@ -19,5 +19,21 @@ Choices made while building, with the reason and how hard each is to undo. The o
 | 11 | Everything is drawn in code from boxes, at half size and shown doubled | It costs no PixelLab credits, and pictures of the same size can replace the boxes one by one | Easy |
 | 12 | The colours are olive plate, amber for what you can act on, blue for where you can go and red for danger. Danger is striped as well | It suits chapter 1, and stripes can be told apart without seeing red | Easy |
 | 13 | There's no sound yet | Planned with the art, in step 7 | |
+| 14 | **Check this.** Gun hounds were added. Their gun follows the mech, unlike every other threat | On a map played by hand, everything else could be sidestepped every turn | Easy: leave them out of the missions |
 
-| 14 | **Check this.** Over 1,200 battles with random mechs, a careful automatic player wins 93% and one that ignores threats wins 59%. The Warden is hardest for the second, at 35% | The careful one hardly loses any armour, and nearly all it doesn't win are battles it never finishes. So this may be too easy once you know what you're doing | Easy, in `game/content` |
+## The run and the garage
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 15 | **Check this.** Runs are balanced so that an "ordinary" automatic player wins 50 to 70%. It now wins 63% | It's a careful player that stops looking every third turn. That's my guess at a person, so your own runs count for more | Easy, in `game/content` |
+| 16 | **Check this.** Damage carries over from map to map, and repairs compete with buying and honing | Otherwise scrap would have no hard choices in it | Easy |
+| 17 | Changing anything on the mech is free, in the garage and in workshops | Tinkering is the point of the game, so nothing should discourage it | Easy |
+| 18 | A dial's step up costs what its step down pays, and speed costs most | In 6,000 automatic battles, speed was worth far more than anything else | Easy, in each part's script |
+| 19 | Tracks have 4 speed, not the 3 that was planned | At 3 they won 17% of automatic runs, against 65% for legs. At 4 they win 61% | Easy |
+| 20 | Cores are paid for each finished map, even if the run is lost | A lost run still gets you somewhere | Easy |
+| 21 | Weapons taken off an enemy mech are unlocked at home only if the run is won. Mods are known at home however it ends | It gives the last map a prize, and keeps a lost run from feeling empty | Easy |
+| 22 | A run is saved as its start and its choices, after every choice. Changing the scripts makes an unfinished run unloadable, and the file is set aside | A saved run can't disagree with the rules. While the numbers still change, expect to lose a run now and then. The garage always survives | Moderate |
+| 23 | You start with legs or tracks, two bodies and four weapons. Wheels, the Bulwark, the harpoon and the mortar cost 4 to 6 cores each | Something to look forward to after the first run | Easy, `unlock` in each script |
+| 24 | The test bench is gone. The garage's test drive does its job | One place to build a mech, not two | |
+
+**Known weak spots,** from the automatic battles: the Swivel Mount and Climbing Claws hardly help, and neither does the armour dial on a chassis. On tracks, the speed dial is still worth more than it costs, so it only goes up 1 step.

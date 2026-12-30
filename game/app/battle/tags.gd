@@ -45,8 +45,7 @@ func _draw() -> void:
 			var from := field.to_screen((field.units[each.unit] as UnitView).top()) + Vector2(0, 16)
 			draw_dashed_line(from, _over(each.cell, 40), Color(Look.OUTLINE, 0.7), 6, 14)
 			draw_dashed_line(from, _over(each.cell, 40), Look.HARM, 3, 14)
-	for cell: Vector2i in field.caches:
-		_point_to(cell)
+	_point_to_cache()
 	for id: int in field.units:
 		_badge(field.units[id])
 	for arrow in arrows:
@@ -68,10 +67,16 @@ func _draw() -> void:
 		Look.text_edged(self, at, each.words, each.size, Color(each.colour, 1 - pow(t, 4)), 1, Look.BOLD, 7)
 
 
-## An arrow at the edge of the view towards a cache that's out of sight.
-func _point_to(cell: Vector2i) -> void:
-	var there := _over(cell, 10)
-	if Rect2(Vector2.ZERO, size).has_point(there):
+## An arrow at the edge of the view, towards the nearest cache if none is in sight.
+func _point_to_cache() -> void:
+	var there := Vector2.INF
+	for cell: Vector2i in field.caches:
+		var at := _over(cell, 10)
+		if Rect2(Vector2.ZERO, size).has_point(at):
+			return
+		if at.distance_to(size / 2) < there.distance_to(size / 2):
+			there = at
+	if there == Vector2.INF:
 		return
 	# Clear of the panels.
 	var at := there.clamp(Vector2(30, 160), Vector2(size.x - 30, size.y - 230))

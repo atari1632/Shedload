@@ -28,13 +28,14 @@ Turn a shoulder to the enemy, and the hit lands on a weapon and not the body. Bu
 
 | | Wheels | Tracks | Legs |
 |---|---|---|---|
-| Speed | 5, and 2 more when a turn starts on road | 3 | 4 |
+| Speed | 5, and 2 more when a turn starts on road | 4 | 4 |
+| Carries | 9 | 16 | 11 |
 | Turning | Free while moving, 1 on the spot | 1 for each quarter turn, but reversing is free | Free |
 | Mud | 3 | 1 | 2 |
 | Scrub | Can't pass | Crushes it | 2 |
 | Ledges | Only by ramp | Only by ramp | 2 to climb |
 
-The chassis decides which fights you can avoid. Wheels run past, legs take the high ground, and tracks go through the middle and take it on the armour.
+The chassis decides which fights you can avoid. Wheels run past, legs take the high ground, and tracks go through the middle and take it on the armour. Tracks were meant to have 3 speed, but speed is worth so much here that they won only 17% of automatic runs, against 65% for legs. At 4 they win 61%, and pay in turning instead.
 
 ## Weapons
 
@@ -60,6 +61,22 @@ Two limits, pulling different ways. Weight is decided in the workshop: heavy wea
 - **Dials.** Turning one down pays for turning another up, up to 3 steps each way. Nothing is free, so a dial is a choice about what you'll do with the part.
 - **Mods** change how a part behaves. They're found, not bought, so each run's mech goes somewhere different.
 
+Pointing at any change shows what it would do to the whole mech, before and after, even if you can't afford it yet. The comparison comes from making the change on a copy, so it can't be wrong.
+
+A step up has a price in points, and a step down pays the same. The prices come from automatic battles that try thousands of random tunings. Speed costs 4 to 6 points a step, because nothing else is worth as much.
+
+| Mod | On | What it does |
+|---|---|---|
+| Autoloader | Weapon | Fires twice in a turn |
+| Sawn-off | Weapon | Shorter, much harder, and shoves further |
+| Swivel Mount | Weapon | Fires in every direction, whichever way you face |
+| Piercing Rounds | Weapon | Goes through the first thing it hits |
+| Heat Sink | Body | The first shot each turn is free of heat |
+| Shock Plate | Body | Softens the first hit on the body each turn |
+| Spiked Hubs | Chassis | Hurts everything you pass, once a turn each |
+| Gimbal Drive | Chassis | Turns for nothing |
+| Climbing Claws | Chassis | Rough ground costs no more than open ground |
+
 ## Enemies
 
 | Enemy | Threat | The question it asks |
@@ -69,11 +86,14 @@ Two limits, pulling different ways. Weight is decided in the workshop: heavy wea
 | Husk walker | Swings at the three tiles in front of it | Can you kill it before it lands? |
 | Mortar cart | A tile and its neighbours, from far off | Can you keep moving? |
 | Shield hauler | Shoves. Nothing gets through its front | Can you get round it? |
+| Gun hound | Wherever you are when it lands, if it can see you | What will you turn towards it? |
 | Warden | A mech like yours, whose parts can be wrecked | Do you want its weapon, or do you want to live? |
 
 **Every threat covers ground.** The first version's threats covered a tile or two, and a careful automatic player lost no armour at all, because there was always somewhere to step. So a sentry covers four lanes and a husk its whole front, and there are three or four enemies in a group.
 
 **Dodging can't always work,** or slow mechs would have no place and fast ones no worries. So enemies don't all aim at where you are. Each picks the tiles you'd most like to be on that nobody else has covered yet.
+
+**One gun follows you.** Playing by hand showed that every other threat could be sidestepped, turn after turn, so where the armour was hardly mattered. The gun hound's threat isn't on a tile. It's a dashed line to your mech, and it lands unless you get out of its sight, beat it first, or turn something thick towards it. With hounds about, a careful automatic player loses more than twice the armour, and still wins.
 
 ## Keeping it moving
 
@@ -89,8 +109,46 @@ A map can't be won by waiting. From the turn of the alarm, hunters arrive behind
 
 Later: **Outrun** (something huge closes in from behind), **Escort** (a convoy crosses with you), **Hold out** (survive at a relay halfway) and **Big game hunt** (one giant with parts to shoot off).
 
+**Caches** are off the straight way, on ground that every chassis can get to. Each holds a little scrap, and a map with caches gives you a second pick from the salvage. An arrow points to the nearest one that's out of view.
+
 ## A run
 
-Chapter 1, Overgrown War, is four maps: Cross, Find, Clear, then Clear with the Warden, with a workshop after each of the first three. Between runs, the garage unlocks parts, stores blueprints and builds permanent upgrades.
+Chapter 1, Overgrown War, is four maps: Cross, Find, Clear, then Clear with the Warden. Enemies get tougher as you go. Damage stays with you from map to map until you pay to repair it.
 
-A wrecked part is repaired at the next workshop for scrap. It's never lost, because a part you've tuned is work you've done.
+After each of the first three maps:
+
+1. **Salvage.** You take one thing from what's lying about: a damaged part, a mod, some scrap, or any weapon that was still working on an enemy mech when you beat it.
+2. **Workshop.** You spend scrap on repairs, on one of three parts for sale, or on **honing**: one more point for a part's dials, for the rest of the run. You can rebuild the mech from anything you hold, as often as you like, for nothing.
+
+Repairs, parts and points all cost scrap, and there's never enough for everything. That's the choice a workshop is there to give you.
+
+A wrecked part is repaired at the next workshop. It's never lost, because a part you've tuned is work you've done.
+
+## Home
+
+Every finished map earns **cores**, whether or not the run is won, so no run is wasted. Cores unlock parts and build three things in the garage:
+
+| Upgrade | Each level |
+|---|---|
+| Stores | 10 more scrap at the start of a run |
+| Tool Bench | 1 more point for every part, wherever it's found |
+| Mod Rack | 1 mod to set out with, from those you've brought home |
+
+- A weapon taken off an enemy mech is unlocked for good, if you win the run.
+- Mods you hold when a run ends are known at home from then on.
+- Each part remembers how it was tuned, so trying something else costs nothing.
+- Blueprints keep a whole mech, with its dials and mods.
+- A test drive takes the mech onto any map, with nothing to win or lose.
+
+You can stop at any time. The run is saved after every choice, and waits for you.
+
+## Whom it's balanced for
+
+An automatic player called **ordinary** plays carefully, but every third turn it stops looking at the threats. That's a guess at a person, and it hasn't been checked against any. The target is that it wins 50 to 70% of runs with what you have at the start.
+
+| Player | Runs won, of 600 |
+|---|---|
+| Ordinary | 63% |
+| Ordinary, with every part unlocked and everything built | 76% |
+| Careful, every turn | 91% |
+| Clumsy, who never looks at threats | 6% |

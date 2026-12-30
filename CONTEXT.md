@@ -122,6 +122,30 @@ _Avoid_: Shop, garage, camp
 Home, between runs, where parts are unlocked and permanent upgrades are built.
 _Avoid_: Workshop, base, hub
 
+**Salvage**:
+What can be taken after a map: a part, a mod or some scrap.
+_Avoid_: Loot, reward, drops
+
+**Cache**:
+A box on a map with scrap in it, opened by passing over it.
+_Avoid_: Chest, crate, pickup
+
+**Point**:
+What a step on a dial costs or pays. Each part has its own.
+_Avoid_: Skill point, budget
+
+**Hone**:
+To buy a part one more point in a workshop, for the rest of the run.
+_Avoid_: Upgrade, level up
+
+**Stash**:
+The spare parts and loose mods carried on a run.
+_Avoid_: Inventory, bag, storage
+
+**Core**:
+The currency earned by finishing maps, and spent in the garage.
+_Avoid_: Gem, token, experience
+
 **Blueprint**:
 A saved mech, with its parts, dials and mods.
 _Avoid_: Loadout, preset, build
@@ -135,13 +159,16 @@ _Avoid_: Loadout, preset, build
 - A hit from the front strikes the **Body**, from a side that side's **Weapon**, and from behind the **Chassis**
 - A hit that would strike a **Wrecked** part strikes the **Body** instead
 - Damage beyond a part's **Armour** is lost, and never carries over to another part
-- A **Threat** is aimed at tiles, never at the **Mech**, and strikes whatever is there when it lands, including other **Enemies**
+- A **Threat** is aimed at tiles, not at the **Mech**, and strikes whatever is there when it lands, including other **Enemies**
+- One **Enemy**, the Gun Hound, is the exception: its **Threat** follows the **Mech** for as long as it can see it
 - An **Enemy** attacks first and moves second, so a new **Threat** is always seen before it lands
 - A side with no working **Weapon** can always **Ram**, so no battle is ever past winning
 - Going past the **Heat** limit damages the **Weapon** that was fired
 - Weight beyond what the **Chassis** carries costs **Speed**
 - Height matters: a shot can't pass a **Ledge** from below, and passes over trees and scrub from above
-- **Scrap** lasts for one **Run**. Unlocks and what's built in the **Garage** last for good
+- **Salvage** comes after each **Map** but the last, and then the **Workshop**
+- Damage stays on a **Part** until it's repaired in a **Workshop**
+- **Scrap** and **Honed** points last for one **Run**. **Cores** are kept however a **Run** ends. Unlocks and what's built in the **Garage** last for good
 
 ## Example dialogue
 

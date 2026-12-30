@@ -2,7 +2,7 @@
 
 A turn-based, isometric mech game for tinkerers. You cross a strip of hostile country a tile at a time, beat the machines in the way, and rebuild your mech between maps.
 
-It's a working title, and an early build. You can put a mech together on a test bench and play one map with it, in plain drawn shapes. The run, the garage and the pixel art come next.
+It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to, in plain drawn shapes. The pixel art and sound come next.
 
 ## Play it
 
@@ -22,11 +22,13 @@ Both files must be executable. Then run one of these:
 
 The first start takes a few minutes, because it builds the rules.
 
-To go straight to a battle, name any of its parts. The same seed always gives the same map:
+To go straight to a practice battle, name any of its parts. The same seed always gives the same map:
 
 ```bash
 ./play.sh mission=warden chassis=tracks body=bulwark left=mortar right=harpoon seed=4
 ```
+
+Your garage and any unfinished run are saved in `~/.local/share/godot/app_userdata/MechGame/saves`. A file that can't be read is renamed, never deleted.
 
 ## Find your way around
 
@@ -39,7 +41,7 @@ To go straight to a battle, name any of its parts. The same seed always gives th
 | `rules/` | All the rules, in Rust, with automatic players in `rules/examples` |
 | `bridge/` | Connects the rules to Godot |
 | `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
-| `game/content/` | One Luau script for each chassis, body, weapon, enemy and mission |
+| `game/content/` | One Luau script for each part, mod, enemy, mission and chapter |
 | [docs/writing-content.md](docs/writing-content.md) | How to write them |
 | [docs/bridge.md](docs/bridge.md) | Everything a screen can ask the rules |
 
@@ -50,6 +52,9 @@ These play automatic battles and print what happened. Add `--release`, or they'r
 ```bash
 cargo run --release --example battles -- 600                # many random mechs: how each part does
 cargo run --release --example battles -- 600 clumsy         # the same, by a player who ignores threats
+cargo run --release --example runs -- 400                   # whole runs, by an ordinary player
+cargo run --release --example builds -- 6000                # what each dial and mod is worth
+cargo run --release --example hand -- cross 4 legs hauler shotgun laser "m3,6e end"   # play one yourself, in text
 cargo run --release --example show -- cross 3 legs hauler shotgun laser   # one battle, turn by turn
 ```
 
