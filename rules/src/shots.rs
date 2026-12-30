@@ -43,6 +43,7 @@ pub fn trace(map: &Map, attack: &Attack, from: Cell, aim: Aim, taken: impl Fn(Ce
         (Shape::Next | Shape::Line | Shape::Beam | Shape::Cross, Aim::Way(ahead)) => {
             let ways = if attack.shape == Shape::Cross { &Dir::ALL[..] } else { &[ahead][..] };
             for way in ways {
+                let mut left = if attack.shape == Shape::Beam { i32::MAX } else { attack.through + 1 };
                 for n in 1..=attack.reach {
                     let cell = from.steps(*way, n);
                     let passing = passing(map, high, cell);
@@ -53,7 +54,8 @@ pub fn trace(map: &Map, attack: &Attack, from: Cell, aim: Aim, taken: impl Fn(Ce
                     let tree = matches!(passing, Passing::Tree);
                     if tree || taken(cell) || attack.shape == Shape::Next {
                         strikes.push(Strike { cell, damage: attack.damage, way: Some(*way), push: attack.push });
-                        if attack.shape != Shape::Beam {
+                        left -= 1;
+                        if left == 0 {
                             break;
                         }
                     }

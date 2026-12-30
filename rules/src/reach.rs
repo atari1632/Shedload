@@ -26,6 +26,7 @@ impl Reach {
         let drive = battle.drive_of(unit);
         // An ordinary enemy turns as it likes, whatever it moves on.
         let turns = if battle.rig_of(unit).is_none() { Drive::Legs } else { drive };
+        let turns = if battle.rig_of(unit).is_some_and(|r| r.chassis.free_turns) { Drive::Legs } else { turns };
         let grip = battle.rig_of(unit).map_or(0, |r| r.chassis.grip);
         let place = |c: Cell, d: Dir| map.index(c) * 4 + d as usize;
         let mut reach = Reach { length: map.length, costs: vec![FAR; map.size() * 4], from: vec![0; map.size() * 4], found: Vec::new() };

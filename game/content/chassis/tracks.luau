@@ -8,4 +8,11 @@ return rules.chassis({
 	speed = 3,
 	capacity = 15,
 	armour = 12,
+	dials = {
+		speed = { step = 1, price = 3 },
+		capacity = { step = 1, price = 1 },
+		armour = { step = 2, price = 2 },
+	},
+	slots = 1,
+	price = 28,
 })

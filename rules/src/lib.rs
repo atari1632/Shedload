@@ -16,13 +16,15 @@ mod rng;
 mod script;
 mod session;
 mod shots;
+mod tuning;
 
 pub use battle::{Action, Aim, Battle, Event, MECH, Outcome, Refused, Source, Threat, Unit};
 pub use content::{Content, read_scripts};
 pub use grid::{Cell, Dir};
 pub use map::{Drive, Feature, Ground, Map, Tile};
-pub use parts::{Attack, Body, Chassis, Foe, Goal, Mission, Nature, Part, Rig, Shape, Side, Weapon};
+pub use parts::{Attack, Body, Chapter, Chassis, Foe, Goal, Kind, Make, Mission, Mod, Nature, Part, Rig, Shape, Side, Weapon};
 pub use reach::Reach;
 pub use rng::Rng;
 pub use session::Session;
 pub use shots::Strike;
+pub use tuning::{Bench, Dial, DialSpec, Item, Tinker};

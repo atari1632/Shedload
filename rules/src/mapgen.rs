@@ -13,8 +13,16 @@ pub const WIDTH: i32 = 9;
 /// Tiles at the start with nobody on them.
 const QUIET: i32 = 7;
 
-/// The map, where the mech starts, and each enemy's place in the content, group and tile.
-pub(crate) fn generate(content: &Content, mission: &Mission, rng: &mut Rng) -> (Map, Cell, Vec<(usize, u8, Cell)>) {
+pub(crate) struct Made {
+    pub map: Map,
+    /// Where the mech starts.
+    pub start: Cell,
+    /// Each enemy's place in the content, group and tile.
+    pub placed: Vec<(usize, u8, Cell)>,
+    pub caches: Vec<Cell>,
+}
+
+pub(crate) fn generate(content: &Content, mission: &Mission, rng: &mut Rng) -> Made {
     let mut map = Map::new(mission.length, WIDTH);
     let route = route(&map, rng);
     let on_route = |c: Cell| route.contains(&c);
@@ -66,7 +74,32 @@ pub(crate) fn generate(content: &Content, mission: &Mission, rng: &mut Rng) -> (
 
     let start = route[0];
     let placed = settle(content, mission, &map, start, rng);
-    (map, start, placed)
+    let caches = hide(mission, &map, &route, &placed, rng);
+    Made { map, start, placed, caches }
+}
+
+/// Puts each cache on its own stretch, well off the route, where any chassis can get to it.
+fn hide(mission: &Mission, map: &Map, route: &[Cell], placed: &[(usize, u8, Cell)], rng: &mut Rng) -> Vec<Cell> {
+    let far = everyones(map, route[0]);
+    let mut caches = Vec::new();
+    for i in 0..mission.caches {
+        let long = (map.length - QUIET - 2) / mission.caches;
+        let from = QUIET + long * i;
+        let free = |c: &Cell| map.tile(*c).feature == Feature::Clear && placed.iter().all(|p| p.2 != *c) && !route.contains(c);
+        let mut spots: Vec<Cell> = map.cells().filter(|c| (from + 1..=from + long).contains(&c.x) && far[map.index(*c)] && free(c)).collect();
+        rng.shuffle(&mut spots);
+        spots.truncate(5);
+        // The route is always one way to get there.
+        let away = |c: &Cell| route.iter().map(|r| r.apart(*c)).min();
+        caches.push(spots.into_iter().max_by_key(away).unwrap_or(*route.iter().find(|c| c.x == from + long).expect("the route goes everywhere")));
+    }
+    caches
+}
+
+/// Whether every kind of chassis could get to each tile.
+fn everyones(map: &Map, start: Cell) -> Vec<bool> {
+    let far = [Drive::Wheels, Drive::Tracks, Drive::Legs].map(|d| map.distances(d, [start]));
+    (0..map.size()).map(|i| far.iter().all(|f| f[i] != u16::MAX)).collect()
 }
 
 /// Every tile of a wandering way from one end to the other.
@@ -146,13 +179,13 @@ fn hill(map: &mut Map, route: &[Cell], rng: &mut Rng) {
 /// Puts each group on its own stretch, only on tiles that any chassis could get to, so
 /// that nobody is out of everyone's reach.
 fn settle(content: &Content, mission: &Mission, map: &Map, start: Cell, rng: &mut Rng) -> Vec<(usize, u8, Cell)> {
-    let far: Vec<Vec<u16>> = [Drive::Wheels, Drive::Tracks, Drive::Legs].iter().map(|d| map.distances(*d, [start])).collect();
+    let far = everyones(map, start);
     let mut placed: Vec<(usize, u8, Cell)> = Vec::new();
     let groups = mission.groups.len() as i32;
     for (g, group) in mission.groups.iter().enumerate() {
         let long = (map.length - QUIET - 1) / groups;
         let from = QUIET + long * g as i32;
-        let good = |c: &Cell| far.iter().all(|f| f[map.index(*c)] != u16::MAX) && map.tile(*c).feature == Feature::Clear;
+        let good = |c: &Cell| far[map.index(*c)] && map.tile(*c).feature == Feature::Clear;
         let mut spots: Vec<Cell> = map.cells().filter(|c| (from + 1..=from + long).contains(&c.x) && good(c)).collect();
         for foe in group {
             spots.retain(|c| placed.iter().all(|p| p.2 != *c));

@@ -17,6 +17,8 @@ pub const MECH: u32 = 0;
 pub const HUNTER_EVERY: i32 = 3;
 /// Damage to both when something is shoved into something else.
 pub const COLLISION: i32 = 1;
+/// What's in a cache, besides what it adds to the salvage.
+pub const CACHE_SCRAP: i32 = 3;
 /// How close the mech can come before a group notices it.
 pub const SIGHT: i32 = 9;
 
@@ -110,6 +112,8 @@ pub enum Event {
     Drowned { unit: u32, cell: Cell },
     Destroyed { unit: u32, cell: Cell, scrap: i32 },
     Burst { cell: Cell, cells: Vec<Cell> },
+    /// The mech opened a cache.
+    Opened { cell: Cell, scrap: i32 },
     Woke { unit: u32 },
     Threatened { unit: u32 },
     Arrived { unit: u32, cell: Cell },
@@ -131,6 +135,18 @@ pub struct Battle {
     pub full_moves: i32,
     pub scrap: i32,
     pub alarm: i32,
+    /// The ones that haven't been opened.
+    pub caches: Vec<Cell>,
+    /// Weapons that were still working on enemy mechs when they fell, by id.
+    pub spoils: Vec<String>,
+    /// Shots each side has taken this turn.
+    fired: [i32; 2],
+    /// Whether a shot has been let off its heat this turn.
+    cooled: bool,
+    /// What the body's plate still takes off the next hit.
+    plate: i32,
+    /// Who the mech's spikes have caught this turn.
+    spiked: Vec<u32>,
     hunters: Arc<Vec<usize>>,
     next_hunter: usize,
     next_id: u32,
@@ -146,6 +162,7 @@ impl PartialEq for Battle {
     fn eq(&self, other: &Self) -> bool {
         self.map == other.map
             && self.units == other.units
+            && (&self.caches, &self.spoils, self.fired, self.plate) == (&other.caches, &other.spoils, other.fired, other.plate)
             && (self.turn, self.moves, self.scrap, self.ended, self.next_hunter, self.next_id)
                 == (other.turn, other.moves, other.scrap, other.ended, other.next_hunter, other.next_id)
     }
@@ -154,9 +171,19 @@ impl PartialEq for Battle {
 impl Battle {
     /// Starts on a new map for this mission. The same seed always gives the same battle.
     pub fn new(content: &Arc<Content>, mission: &Mission, rig: Rig, seed: u64) -> Self {
+        let whole = rig.armour();
+        Self::damaged(content, mission, rig, whole, seed)
+    }
+
+    /// The same, with a mech that has only this much armour left.
+    pub fn damaged(content: &Arc<Content>, mission: &Mission, rig: Rig, armour: [i32; 4], seed: u64) -> Self {
         let mut rng = Rng::new(seed);
-        let (map, start, placed) = crate::mapgen::generate(content, mission, &mut rng);
-        Self::on(content, map, rig, start, placed, mission, rng)
+        let made = crate::mapgen::generate(content, mission, &mut rng);
+        let mut battle = Self::on(content, made.map, rig, made.start, made.placed, mission, rng);
+        battle.units[0].armour = armour;
+        battle.caches = made.caches;
+        battle.set_moves();
+        battle
     }
 
     pub(crate) fn on(content: &Arc<Content>, map: Map, rig: Rig, start: Cell, placed: Vec<(usize, u8, Cell)>, mission: &Mission, rng: Rng) -> Self {
@@ -183,6 +210,12 @@ impl Battle {
             full_moves: 0,
             scrap: 0,
             alarm: mission.alarm,
+            caches: Vec::new(),
+            spoils: Vec::new(),
+            fired: [0; 2],
+            cooled: false,
+            plate: 0,
+            spiked: Vec::new(),
             hunters: Arc::new(mission.hunters.clone()),
             next_hunter: 0,
             next_id: 1,
@@ -317,10 +350,18 @@ impl Battle {
         }
     }
 
+    /// The directions one side of a mech can fire in, when it faces one way.
+    pub(crate) fn ways(&self, unit: &Unit, facing: Dir, side: Side) -> Vec<Dir> {
+        match self.working(unit, side) {
+            Some(w) if w.swivel => Dir::ALL.to_vec(),
+            _ => arc(facing, side).to_vec(),
+        }
+    }
+
     /// Every way a weapon can be pointed from here. Ahead, and to its own side.
     pub fn aims(&self, side: Side) -> Vec<Aim> {
         match (self.mech(), self.ready(side)) {
-            (Some(mech), Ok(attack)) => crate::shots::aims(&self.map, &attack, mech.cell, &arc(mech.facing, side)),
+            (Some(mech), Ok(attack)) => crate::shots::aims(&self.map, &attack, mech.cell, &self.ways(mech, mech.facing, side)),
             _ => Vec::new(),
         }
     }
@@ -395,11 +436,34 @@ impl Battle {
         self.units[0].facing = facing;
         self.tell(|| Event::Moved { unit: MECH, path: path.clone(), facing });
         if drive == Drive::Tracks {
-            for cell in path {
-                self.crush(cell);
+            for cell in &path {
+                self.crush(*cell);
             }
         }
+        for cell in &path {
+            if let Some(at) = self.caches.iter().position(|c| c == cell) {
+                self.caches.remove(at);
+                self.scrap += CACHE_SCRAP;
+                self.tell(|| Event::Opened { cell: *cell, scrap: CACHE_SCRAP });
+            }
+        }
+        self.spike(&path);
         Ok(())
+    }
+
+    /// Spikes catch every enemy beside the way it went, once a turn each.
+    fn spike(&mut self, path: &[Cell]) {
+        let spikes = self.rig.chassis.spikes;
+        if spikes == 0 || path.len() < 2 {
+            return;
+        }
+        for cell in &path[1..] {
+            for way in Dir::ALL {
+                let Some(id) = self.unit_at(cell.step(way)).map(|u| u.id).filter(|id| *id != MECH && !self.spiked.contains(id)) else { continue };
+                self.spiked.push(id);
+                self.hurt(id, spikes, Some(way.back()));
+            }
+        }
     }
 
     fn crush(&mut self, cell: Cell) {
@@ -415,8 +479,15 @@ impl Battle {
             return Err(Refused::OutOfReach);
         }
         let mech = self.mech().ok_or(Refused::Over)?;
-        let (reload, heat) = self.working(mech, side).map_or((0, 0), |w| (w.reload, w.heat));
-        self.units[0].waits[side as usize] = reload + 1;
+        let (reload, mut heat, double) = self.working(mech, side).map_or((0, 0, false), |w| (w.reload, w.heat, w.double));
+        self.fired[side as usize] += 1;
+        if !double || self.fired[side as usize] > 1 {
+            self.units[0].waits[side as usize] = reload + 1;
+        }
+        if heat > 0 && self.rig.body.cool_first && !self.cooled {
+            self.cooled = true;
+            heat = 0;
+        }
         self.perform(MECH, Source::Arm(side), attack, aim);
         let limit = self.rig.body.heat_limit;
         if let Some(mech) = self.unit_mut(MECH) {
@@ -452,14 +523,26 @@ impl Battle {
     fn start_turn(&mut self) {
         self.turn += 1;
         let Some(mech) = self.mech().copied() else { return };
-        for wait in &mut self.units[0].waits {
-            *wait = (*wait - 1).max(0);
+        for side in Side::BOTH {
+            // One that could have fired twice, and didn't, still has to reload.
+            let once = self.fired[side as usize] == 1 && mech.waits[side as usize] == 0;
+            let wait = if once { self.working(&mech, side).map_or(0, |w| w.reload) } else { (mech.waits[side as usize] - 1).max(0) };
+            self.units[0].waits[side as usize] = wait;
         }
+        self.fired = [0; 2];
+        self.cooled = false;
+        self.plate = self.rig.body.plate;
+        self.spiked.clear();
+        self.set_moves();
+        let turn = self.turn;
+        self.tell(|| Event::TurnStarted { turn });
+    }
+
+    fn set_moves(&mut self) {
+        let Some(mech) = self.mech().copied() else { return };
         let road = self.map.tile(mech.cell).ground == Ground::Road && self.rig.chassis.drive == Drive::Wheels;
         self.full_moves = if mech.left_of(Part::Chassis) > 0 { self.rig.speed() + if road { ROAD_BONUS } else { 0 } } else { 1 };
         self.moves = self.full_moves;
-        let turn = self.turn;
-        self.tell(|| Event::TurnStarted { turn });
     }
 
     /// Every threat lands, in the order the enemies stand in the list.
@@ -557,6 +640,7 @@ impl Battle {
         let outcome = match (self.mech(), self.goal) {
             (None, _) => Outcome::Lost,
             (Some(mech), Goal::Cross) if mech.cell.x == self.map.length - 1 => Outcome::Won,
+            (Some(mech), Goal::Find) if mech.cell.x == self.map.length - 1 && self.caches.is_empty() => Outcome::Won,
             (Some(_), Goal::Clear) if self.enemies().next().is_none() => Outcome::Won,
             _ => return,
         };
@@ -614,8 +698,16 @@ impl Battle {
             self.tell(|| Event::Blocked { unit: id, cell: unit.cell });
             return;
         }
+        let part = self.struck(&unit, from);
+        let mut amount = amount;
+        if id == MECH && part == Part::Body && amount > 0 {
+            amount -= std::mem::take(&mut self.plate);
+            if amount <= 0 {
+                self.tell(|| Event::Blocked { unit: id, cell: unit.cell });
+            }
+        }
         if amount > 0 {
-            self.damage(id, self.struck(&unit, from), amount);
+            self.damage(id, part, amount);
         }
     }
 
@@ -650,7 +742,10 @@ impl Battle {
         let foe = self.foe_of(&unit);
         let scrap = foe.map_or(0, |f| f.scrap);
         let burst = foe.filter(|f| f.nature.bursts && !drowned).and_then(|f| f.attack);
+        let working = foe.and_then(|f| f.rig.as_ref()).into_iter().flat_map(|r| Side::BOTH.map(|s| (s, r.weapon(s))));
+        let whole: Vec<String> = working.filter_map(|(s, w)| w.filter(|_| unit.left_of(s.part()) > 0)).map(|w| w.id.clone()).collect();
         self.scrap += scrap;
+        self.spoils.extend(whole);
         if drowned {
             self.tell(|| Event::Drowned { unit: id, cell });
         }

@@ -10,4 +10,11 @@ return rules.weapon({
 	heat = 1,
 	weight = 3,
 	armour = 8,
+	dials = {
+		firepower = { step = 1, price = 2 },
+		heat = { step = 1, price = 1 },
+		weight = { step = 1, price = 1 },
+	},
+	slots = 2,
+	price = 18,
 })

@@ -54,7 +54,7 @@ pub fn play(mut battle: Battle, player: Player, mut see: impl FnMut(&Battle, Act
         let far = distances(&battle);
         let near = battle.mech().map_or(0, |m| i64::from(far[battle.map.index(m.cell)]));
         let left = battle.enemies().filter(|u| u.awake).map(|u| i64::from(u.armour.iter().sum::<i32>())).sum::<i64>();
-        let to_do = near + 5 * left;
+        let to_do = near + 5 * left + 100 * battle.caches.len() as i64;
         if to_do < best.0 {
             best = (to_do, battle.turn);
         }
@@ -84,12 +84,14 @@ pub fn play(mut battle: Battle, player: Player, mut see: impl FnMut(&Battle, Act
     report
 }
 
-/// How far every tile is from where the mech wants to be: the far edge, or the nearest enemy.
+/// How far every tile is from where the mech wants to be: the nearest cache or enemy, or
+/// the far edge.
 pub fn distances(battle: &Battle) -> Vec<u16> {
     let map = &battle.map;
     let drive = battle.rig.chassis.drive;
     match battle.goal {
-        Goal::Cross => map.distances(drive, (0..map.width).map(|y| Cell::new(map.length - 1, y))),
+        Goal::Find if !battle.caches.is_empty() => map.distances(drive, battle.caches.iter().copied()),
+        Goal::Cross | Goal::Find => map.distances(drive, (0..map.width).map(|y| Cell::new(map.length - 1, y))),
         Goal::Clear => map.distances(drive, battle.enemies().map(|u| u.cell)),
     }
 }
@@ -230,7 +232,8 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     total -= 0.7 * f64::from(mech.heat) + f64::from(mech.waits.iter().sum::<i32>());
     let armour = |u: &crate::Unit| f64::from(u.armour.iter().sum::<i32>());
     match battle.goal {
-        Goal::Cross => {
+        Goal::Cross | Goal::Find => {
+            total -= 100.0 * battle.caches.len() as f64;
             total -= 5.0 * f64::from(far[battle.map.index(mech.cell)].min(500));
             // Asleep or not, or it would never dare to wake anyone.
             total -= battle.enemies().map(|u| 1.5 * armour(u) + 4.0).sum::<f64>();

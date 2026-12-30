@@ -4,7 +4,7 @@
 //! at the tiles the mech would most like to be on next turn, and counts one that somebody
 //! already covers for much less. There's no chance in it.
 
-use crate::battle::{Aim, Battle, Source, Threat, Unit, arc};
+use crate::battle::{Aim, Battle, Source, Threat, Unit};
 use crate::grid::{Cell, Dir};
 use crate::parts::{Attack, Shape, Side};
 use crate::reach::Reach;
@@ -140,7 +140,7 @@ pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
                 for side in Side::BOTH {
                     let source = Source::Arm(side);
                     let Some(attack) = battle.attack_of(&mind.me, source).filter(|_| me.waits[side as usize] == 0) else { continue };
-                    if let Some((w, aim, hits)) = mind.best(&attack, cell, &arc(facing, side), covered) {
+                    if let Some((w, aim, hits)) = mind.best(&attack, cell, &battle.ways(&me, facing, side), covered) {
                         worth += w;
                         threats[side as usize] = Some((Threat { source, aim }, hits));
                     }

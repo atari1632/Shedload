@@ -1,6 +1,7 @@
 --!strict
 -- What each script can hold. The game never runs this file: it's here so Luau's checker
--- knows what belongs where, and as a reference. Every number is whole and not negative.
+-- knows what belongs where, and as a reference. Every number is whole, and
+-- not negative except in a mod.
 
 export type Drive = "wheels" | "tracks" | "legs"
 
@@ -26,33 +27,79 @@ type Attack = {
 	splash: number?, -- For "lob": damage to the tiles beside it.
 	push: number?, -- Tiles it shoves what it hits. In a cone, only what's closest.
 	pull: number?, -- For "line": tiles it drags what it hits.
+	through: number?, -- For "line": how many more things it hits after the first.
 }
 
-export type Chassis = {
+-- One dial. Turning it a step up costs `price` points, and a step down gives them back.
+-- Up is always better for the mech, so a step up in weight, heat or reload is a step less.
+export type Dial = {
+	step: number, -- What each step changes the stat by.
+	price: number,
+	up: number?, -- How far it turns each way. 3 if it's left out.
+	down: number?,
+}
+
+-- What every part has besides its own numbers.
+type Make = {
+	slots: number, -- For mods.
+	price: number, -- In a workshop, in scrap.
+	unlock: number?, -- In the garage, in cores. Left out, it's there from the start.
+}
+
+export type Chassis = Make & {
 	name: string,
 	text: string,
 	drive: Drive,
 	speed: number, -- Moves each turn.
 	capacity: number, -- Weight it carries before it slows down.
 	armour: number,
+	dials: { speed: Dial?, capacity: Dial?, grip: Dial?, armour: Dial? },
 }
 
-export type Body = {
+export type Body = Make & {
 	name: string,
 	text: string,
 	armour: number, -- Losing it ends the run.
 	cooling: number, -- Heat lost at the end of each turn.
 	heat_limit: number,
 	weight: number,
+	dials: { armour: Dial?, cooling: Dial?, heat_limit: Dial?, weight: Dial? },
 }
 
-export type Weapon = Attack & {
+export type Weapon = Attack & Make & {
 	name: string,
 	text: string,
 	reload: number, -- Turns it waits after firing. 0 fires every turn.
 	heat: number,
 	weight: number,
 	armour: number,
+	dials: { firepower: Dial?, reload: Dial?, range: Dial?, heat: Dial?, weight: Dial? },
+}
+
+-- The numbers are added to the part's own, and can be negative.
+export type Mod = {
+	name: string,
+	text: string,
+	fits: "chassis" | "body" | "weapon",
+	-- For a chassis:
+	drives: { Drive }?, -- Which it fits. Left out, all of them.
+	grip: number?, -- Makes mud, scrub and ledges cost this much less.
+	spikes: number?, -- Damage to each enemy it moves past, once a turn.
+	free_turns: boolean?,
+	-- For a body:
+	plate: number?, -- Taken off the first hit on the body each turn.
+	cool_first: boolean?, -- The first shot of each turn adds no heat.
+	-- For a weapon:
+	shapes: { Shape }?, -- Which it fits. Left out, all of them.
+	damage: number?,
+	reach: number?,
+	push: number?,
+	through: number?, -- Only does anything for a "line".
+	reload: number?,
+	heat: number?,
+	weight: number?,
+	double: boolean?, -- Can fire twice in a turn before it reloads.
+	swivel: boolean?, -- Can fire in every direction.
 }
 
 export type Enemy = Attack & {
@@ -81,11 +128,21 @@ export type Rival = {
 export type Mission = {
 	name: string,
 	text: string,
-	goal: "cross" | "clear",
+	goal: "cross" | "find" | "clear",
 	length: number, -- Tiles from the start to the far edge.
 	groups: { { string } }, -- Names of enemies, in the order they're met.
 	alarm: number, -- The turn from which hunters arrive.
 	hunters: { string }, -- They arrive in this order, over and over.
+	caches: number?, -- For "find".
+	pay: number, -- Scrap for finishing it.
+	picks: number?, -- How much of the salvage can be taken afterwards. 1 if it's left out.
+}
+
+export type Chapter = {
+	name: string,
+	text: string,
+	maps: { string }, -- Names of missions, in order.
+	cores: { number }, -- For finishing each map.
 }
 
 local rules = {}
@@ -102,6 +159,10 @@ function rules.weapon(t: Weapon): Weapon
 	return t
 end
 
+function rules.mod(t: Mod): Mod
+	return t
+end
+
 function rules.enemy(t: Enemy): Enemy
 	return t
 end
@@ -111,6 +172,10 @@ function rules.rival(t: Rival): Rival
 end
 
 function rules.mission(t: Mission): Mission
+	return t
+end
+
+function rules.chapter(t: Chapter): Chapter
 	return t
 end
 

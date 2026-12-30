@@ -14,12 +14,14 @@ const PATIENCE: u32 = 10_000;
 const MEMORY: usize = 32 << 20;
 
 /// Each folder of scripts, and the functions a script in it can call to make something.
-pub(crate) const MAKERS: [(&str, &[&str]); 5] = [
+pub(crate) const MAKERS: [(&str, &[&str]); 7] = [
     ("chassis", &["chassis"]),
     ("bodies", &["body"]),
     ("weapons", &["weapon"]),
+    ("mods", &["mod"]),
     ("enemies", &["enemy", "rival"]),
     ("missions", &["mission"]),
+    ("chapters", &["chapter"]),
 ];
 
 pub(crate) struct Sandbox {
@@ -114,6 +116,12 @@ pub(crate) fn amount_or_none(t: &Table, key: &str) -> mlua::Result<i32> {
     if t.contains_key(key)? { amount(t, key, 0) } else { Ok(0) }
 }
 
+/// A whole number that can be below 0, or 0 if it's left out.
+pub(crate) fn change(t: &Table, key: &str) -> mlua::Result<i32> {
+    let n: f64 = maybe(t, key)?.unwrap_or(0.0);
+    if n.fract() != 0.0 || n.abs() > 1e6 { wrong(format!("\"{key}\" should be a whole number")) } else { Ok(n as i32) }
+}
+
 /// Complains about anything that isn't one of the `known` names.
 pub(crate) fn only(t: &Table, what: &str, known: &[&str]) -> mlua::Result<()> {
     for pair in t.pairs::<String, Value>() {
@@ -128,6 +136,15 @@ pub(crate) fn only(t: &Table, what: &str, known: &[&str]) -> mlua::Result<()> {
 /// One of a few words.
 pub(crate) fn choice<T: Copy>(t: &Table, key: &str, choices: &[(&str, T)]) -> mlua::Result<T> {
     let word: String = need(t, key)?;
+    pick(key, &word, choices)
+}
+
+/// A list of words, each one of a few. Empty if it's left out.
+pub(crate) fn choices<T: Copy>(t: &Table, key: &str, choices: &[(&str, T)]) -> mlua::Result<Vec<T>> {
+    maybe::<Vec<String>>(t, key)?.unwrap_or_default().iter().map(|word| pick(key, word, choices)).collect()
+}
+
+pub(crate) fn pick<T: Copy>(key: &str, word: &str, choices: &[(&str, T)]) -> mlua::Result<T> {
     choices.iter().find(|c| c.0 == word).map(|c| c.1).map_or_else(
         || wrong(format!("\"{key}\" can't be \"{word}\". It can be {}", choices.iter().map(|c| c.0).collect::<Vec<_>>().join(", "))),
         Ok,

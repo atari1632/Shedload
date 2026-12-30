@@ -436,12 +436,14 @@ fn every_chassis_can_cross_and_reach_everyone_on_ten_thousand_maps() {
             scope.spawn(move || {
                 for seed in (t..seeds).step_by(threads as usize) {
                     let mission = &CONTENT.missions[seed as usize % CONTENT.missions.len()];
-                    let (map, start, placed) = crate::mapgen::generate(&CONTENT, mission, &mut Rng::new(seed));
+                    let crate::mapgen::Made { map, start, placed, caches } = crate::mapgen::generate(&CONTENT, mission, &mut Rng::new(seed));
+                    assert!(caches.len() as i32 == mission.caches && caches.iter().all(|c| placed.iter().all(|p| p.2 != *c)), "seed {seed}");
                     assert_eq!(placed.len(), mission.groups.iter().map(Vec::len).sum::<usize>(), "seed {seed}");
                     for drive in [Drive::Wheels, Drive::Tracks, Drive::Legs] {
                         let far = map.distances(drive, [start]);
                         assert!((0..map.width).any(|y| far[map.index(at(map.length - 1, y))] != u16::MAX), "{drive:?} can't cross map {seed}");
                         assert!(placed.iter().all(|p| far[map.index(p.2)] != u16::MAX), "{drive:?} can't reach everyone on map {seed}");
+                        assert!(caches.iter().all(|c| far[map.index(*c)] != u16::MAX), "{drive:?} can't reach every cache on map {seed}");
                     }
                 }
             });
@@ -499,4 +501,128 @@ fn a_gun_hound_follows_the_mech_until_something_is_in_the_way() {
     for (to, facing) in b.reach().unwrap().places() {
         assert_eq!(danger.contains(&to), lost(&b, to, facing) != [0; 4], "at {to:?}");
     }
+}
+
+// ---- Mods ----
+
+/// The same, with a mech tinkered with first.
+fn tinkered(rows: &[&str], rig: [&str; 4], mods: &[(Part, &str)], start: Cell, foes: &[(&str, Cell)]) -> Battle {
+    let mut bench = crate::Bench::new(rig[0], rig[1], rig[2], rig[3]);
+    for (part, id) in mods {
+        bench.mods = vec![(*id).into()];
+        bench.tinker(&CONTENT, crate::Tinker::AddMod { part: *part, from: 0 }).expect("it fits");
+    }
+    let mut b = battle(rows, rig, start, foes);
+    b.rig = Arc::new(bench.rig(&CONTENT));
+    b.start_turn();
+    b
+}
+
+fn fire(b: &mut Battle, side: Side, d: Dir) -> Result<Vec<Event>, Refused> {
+    b.act(Action::Fire { side, aim: way(d) })
+}
+
+#[test]
+fn an_autoloader_fires_twice_and_then_waits_longer() {
+    let mut b = tinkered(&OPEN, ["legs", "hauler", "autocannon", "laser"], &[(Part::Left, "autoloader")], at(1, 2), &[("sentry_gun", at(11, 4))]);
+    let mut once = b.clone();
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    assert!(fire(&mut b, LEFT, Dir::East).is_err());
+    fire(&mut once, LEFT, Dir::East).unwrap();
+    for b in [&mut b, &mut once] {
+        b.act(Action::EndTurn).unwrap();
+        assert_eq!(b.ready(LEFT), Err(Refused::Reloading(1)), "a plain one would be ready");
+        b.act(Action::EndTurn).unwrap();
+        assert!(b.ready(LEFT).is_ok());
+    }
+}
+
+#[test]
+fn piercing_rounds_go_through_one_thing() {
+    let foes = [("husk_walker", at(3, 2)), ("husk_walker", at(5, 2)), ("husk_walker", at(6, 2))];
+    let hits = |mods: &[(Part, &str)]| {
+        let mut b = tinkered(&OPEN, ["legs", "hauler", "autocannon", "laser"], mods, at(1, 2), &foes);
+        fire(&mut b, LEFT, Dir::East).unwrap().iter().filter(|e| matches!(e, Event::Hit { .. })).count()
+    };
+    assert_eq!((hits(&[]), hits(&[(Part::Left, "piercing_rounds")])), (1, 2));
+}
+
+#[test]
+fn a_swivel_mount_fires_every_way() {
+    let mut b = tinkered(&OPEN, ["legs", "hauler", "autocannon", "laser"], &[(Part::Left, "swivel_mount")], at(4, 2), &[]);
+    for d in Dir::ALL {
+        assert!(fire(&mut b.clone(), LEFT, d).is_ok(), "{d:?}");
+    }
+    assert!(fire(&mut b, RIGHT, Dir::North).is_err());
+}
+
+#[test]
+fn a_heat_sink_lets_off_one_shot_a_turn() {
+    let mut b = tinkered(&OPEN, ["legs", "hauler", "laser", "laser"], &[(Part::Body, "heat_sink")], at(1, 2), &[("sentry_gun", at(11, 4))]);
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    assert_eq!(b.mech().unwrap().heat, 0);
+    fire(&mut b, RIGHT, Dir::East).unwrap();
+    assert_eq!(b.mech().unwrap().heat, 5);
+    b.act(Action::EndTurn).unwrap();
+    let heat = b.mech().unwrap().heat;
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    assert_eq!(b.mech().unwrap().heat, heat);
+}
+
+#[test]
+fn a_shock_plate_takes_the_edge_off_one_hit() {
+    let foes = [("gun_hound", at(5, 2)), ("gun_hound", at(4, 1)), ("gun_hound", at(3, 4))];
+    let lost = |mods: &[(Part, &str)]| {
+        let mut b = tinkered(&OPEN, ["legs", "hauler", "chainsaw", "chainsaw"], mods, at(1, 2), &foes);
+        for id in 1..4 {
+            threaten(&mut b, id, Source::Own, way(Dir::West));
+        }
+        14 - b.forecast().0.mech().unwrap().armour[0]
+    };
+    let plain = lost(&[]);
+    assert!(plain >= 4);
+    assert_eq!(lost(&[(Part::Body, "shock_plate")]), plain - 2);
+}
+
+#[test]
+fn spiked_hubs_catch_whoever_it_passes_once() {
+    let mut b = tinkered(&OPEN, ["wheels", "hauler", "chainsaw", "chainsaw"], &[(Part::Chassis, "spiked_hubs")], at(1, 2), &[("husk_walker", at(3, 1)), ("shield_hauler", at(5, 3))]);
+    b.act(Action::Move { to: at(4, 2), facing: Dir::East }).unwrap();
+    assert_eq!(b.unit(1).unwrap().armour[0], 3);
+    assert_eq!(b.unit(2).unwrap().armour[0], 6, "not beside it yet");
+    b.act(Action::Move { to: at(5, 2), facing: Dir::East }).unwrap();
+    assert_eq!(b.unit(1).unwrap().armour[0], 3, "once a turn");
+    assert_eq!(b.unit(2).unwrap().armour[0], 4, "it faces west, so its side is open");
+    // And taking a move back takes back what it did.
+    assert_eq!(tinkered(&OPEN, ["legs", "hauler", "chainsaw", "chainsaw"], &[], at(1, 2), &[]).rig.chassis.spikes, 0);
+}
+
+#[test]
+fn a_gimbal_turns_for_nothing() {
+    let turn = |mods: &[(Part, &str)]| {
+        let b = tinkered(&OPEN, ["tracks", "hauler", "chainsaw", "chainsaw"], mods, at(4, 2), &[]);
+        b.reach().unwrap().cost(at(4, 2), Dir::West)
+    };
+    assert_eq!((turn(&[]), turn(&[(Part::Chassis, "gimbal_drive")])), (Some(2), Some(0)));
+}
+
+// ---- Finding ----
+
+#[test]
+fn every_cache_must_be_opened_before_leaving() {
+    let mission = CONTENT.find_mission("find").unwrap();
+    let rig = CONTENT.rig("legs", "hauler", "shotgun", "laser").unwrap();
+    let mut b = Battle::on(&CONTENT, map(&OPEN), rig, at(8, 2), Vec::new(), mission, Rng::new(1));
+    b.alarm = 1000;
+    b.caches = vec![at(9, 2), at(10, 0)];
+    let happened = b.act(Action::Move { to: at(11, 2), facing: Dir::East }).unwrap();
+    assert!(happened.contains(&Event::Opened { cell: at(9, 2), scrap: CACHE_SCRAP }), "it only has to pass over it");
+    assert_eq!(b.ended, None);
+    b.act(Action::EndTurn).unwrap();
+    b.act(Action::Move { to: at(10, 0), facing: Dir::North }).unwrap();
+    assert_eq!(b.ended, None);
+    b.act(Action::Move { to: at(11, 0), facing: Dir::East }).unwrap();
+    assert_eq!(b.ended, Some(Outcome::Won));
+    assert_eq!(b.scrap, 2 * CACHE_SCRAP);
 }
