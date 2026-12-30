@@ -1,0 +1,80 @@
+class_name Tags
+extends Control
+## Everything written over the field, at full size so that it's easy to read: each
+## enemy's armour, what a shot would do, and numbers that float up as things are hit.
+
+var field: Field
+## What the choice being looked at would do: {at (a tile), words, colour}.
+var previews: Array[Dictionary] = []
+## Arrows from one tile to another, for shoves.
+var arrows: Array[Dictionary] = []
+
+var _floats: Array[Dictionary] = []
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _process(delta: float) -> void:
+	for each in _floats:
+		each.age += delta
+	_floats = _floats.filter(func(f: Dictionary) -> bool: return f.age < f.life)
+	queue_redraw()
+
+
+func clear() -> void:
+	previews.clear()
+	arrows.clear()
+
+
+## Words that rise from a tile and fade.
+func rise(cell: Vector2i, words: String, colour: Color, size := 24) -> void:
+	# Later ones at the same place start lower, so that none hides another.
+	var together := _floats.filter(func(f: Dictionary) -> bool: return f.cell == cell and f.age < 0.5).size()
+	_floats.append({"cell": cell, "words": words, "colour": colour, "size": size, "age": 0.0, "life": maxf(Motion.time(1.3), 0.7), "down": together * 24})
+
+
+func _draw() -> void:
+	if field == null:
+		return
+	for id: int in field.units:
+		_badge(field.units[id])
+	for arrow in arrows:
+		var a := _over(arrow.from, 6)
+		var b := _over(arrow.to, 6)
+		draw_line(a, b, Look.OUTLINE, 8)
+		draw_line(a, b, arrow.colour, 4)
+		var back := (a - b).normalized() * 14
+		for turn: float in [-0.5, 0.5]:
+			draw_line(b, b + back.rotated(turn), arrow.colour, 4)
+	var rows := {}
+	for each in previews:
+		var row: int = rows.get(each.at, 0)
+		rows[each.at] = row + 1
+		Look.text_edged(self, _over(each.at, 62) - Vector2(0, row * 22), each.words, 20, each.colour, 1, Look.BOLD, 7)
+	for each in _floats:
+		var t: float = each.age / each.life
+		var at := _over(each.cell, 44) + Vector2(0, each.down - 46 * (1 - pow(1 - t, 3)))
+		Look.text_edged(self, at, each.words, each.size, Color(each.colour, 1 - pow(t, 4)), 1, Look.BOLD, 7)
+
+
+## A point above a tile, in this control's pixels.
+func _over(cell: Vector2i, up: float) -> Vector2:
+	return field.to_screen(Iso.middle(cell, maxf(field.height(cell), 0.0))) - Vector2(0, up)
+
+
+## What's left of an enemy's body. Your own mech has a panel instead.
+func _badge(shown: UnitView) -> void:
+	if shown.id == 0 or shown.ghost:
+		return
+	var at := field.to_screen(shown.top())
+	var words := str(shown.unit.armour.body)
+	var area := Rect2(at - Vector2(14, 20), Vector2(28, 21))
+	draw_rect(area.grow(1), Look.OUTLINE)
+	draw_rect(area, Color("7d2f1e") if shown.unit.awake else Color("4a4d40"))
+	var full: float = shown.unit.full.body
+	draw_rect(Rect2(area.position + Vector2(0, 17), Vector2(28 * shown.unit.armour.body / maxf(full, 1), 4)), Look.HARM if shown.unit.awake else Look.FAINT)
+	Look.text(self, at - Vector2(0, 6), words, 16, Look.BONE, 1, Look.BOLD)
+	if not shown.unit.awake:
+		Look.text_edged(self, at - Vector2(-18, 14), "z", 16, Look.FAINT, 0, Look.BOLD)

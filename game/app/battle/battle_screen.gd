@@ -1,0 +1,627 @@
+class_name BattleScreen
+extends Screen
+## One battle. It shows how things stand, offers what the rules allow, and plays out
+## what they say happened. It never works out a result for itself.
+
+const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nClick a lit tile to move there. Hold and drag, or press Q and E, to choose which way to face.\n1 and 2 aim a weapon. Click to fire, right-click to stop aiming.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nV flips the view."
+
+var field := Field.new()
+var tags := Tags.new()
+var hud := Hud.new()
+var view := {}
+## True while something is playing out.
+var busy := false
+## The weapon being aimed, or -1 while moving.
+var arm := -1
+## Anything the screen got wrong while playing events. Tests look at it.
+var mistakes: Array[String] = []
+
+var _places := {}         ## Tile to {facing, cost}, for everywhere the mech can go.
+var _aims: Array = []
+var _aim := {}            ## The aim being looked at.
+var _hover := Vector2i(-1, -1)
+var _wanted := -1         ## The facing asked for, or -1 for whatever is cheapest.
+var _going := -1          ## The facing a click would give.
+var _held := Vector2i(-1, -1)
+var _panning := false
+var _guard := PressGuard.new()
+var _over: Control
+
+
+func _ready() -> void:
+	field.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tags.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tags.field = field
+	add_child(field)
+	add_child(tags)
+	add_child(hud)
+	hud.weapon_picked.connect(aim)
+	hud.end_turn_pressed.connect(end_turn)
+	hud.undo_pressed.connect(undo)
+	hud.flip_pressed.connect(flip)
+	hud.help_pressed.connect(help)
+	hud.leave_pressed.connect(func() -> void: app.go(BenchScreen.new()))
+	if not game.start(details.mission, details.chassis, details.body, details.left, details.right, details.seed):
+		mistakes.append(game.last_problem())
+		push_error(game.last_problem())
+		return
+	_build()
+
+
+func _build() -> void:
+	field.build(game.map_size(), game.tiles())
+	refresh()
+	field.far_edge = view.goal == "cross"
+	field.look(_mech().cell, true)
+
+
+func _mech() -> Dictionary:
+	return view.units[0] if not view.units.is_empty() and view.units[0].id == 0 else {}
+
+
+# ---- Showing how things stand ----
+
+func refresh() -> void:
+	view = game.view()
+	field.change_tiles(game.tiles())
+	field.sync(view.units)
+	field.danger = {}
+	for unit: Dictionary in view.units:
+		for each: Dictionary in unit.danger:
+			field.danger[each.cell] = field.danger.get(each.cell, 0) + each.damage
+	_places = {}
+	if view.ended == "":
+		for place: Dictionary in game.reach():
+			_places[place.cell] = place
+	hud.lock(false)
+	hud.show_view(view, game.forecast() if view.ended == "" else {})
+	stop_aiming()
+
+
+## Works out everything that depends on where the pointer is.
+func _look() -> void:
+	field.path = []
+	field.picked_out = {}
+	field.covered = {}
+	field.ghost.hide()
+	tags.clear()
+	_aim = {}
+	_going = -1
+	field.hover = _hover
+	field.thin_out(field.units.values().map(func(u: UnitView) -> Vector2i: return u.cell) + [_hover])
+	if busy or view.is_empty() or view.ended != "":
+		hud.about("", "")
+		field.mark()
+		return
+	hud.show_losses(view, game.forecast())
+	hud.mech.adding = 0
+	_describe(_hover)
+	if arm >= 0:
+		_look_at_shot()
+	elif _places.has(_hover):
+		_look_at_move()
+	field.mark()
+
+
+func _look_at_move() -> void:
+	var there := {}
+	if _wanted >= 0:
+		there = game.look_at_move(_hover, _wanted)
+	_going = _wanted
+	if there.is_empty():
+		_going = _places[_hover].facing
+		there = game.look_at_move(_hover, _going)
+	var mech := _mech()
+	if there.is_empty() or _hover == mech.cell and _going == mech.facing:
+		return
+	field.path = there.path
+	var unit := mech.duplicate()
+	unit.cell = _hover
+	unit.facing = _going
+	field.ghost.show_as(unit, field.height(_hover))
+	field.ghost.show()
+	hud.show_losses(view, there.losses, true)
+	tags.previews.append({"at": _hover, "words": Words.count(there.cost, "move"), "colour": Look.GUARD})
+
+
+func _look_at_shot() -> void:
+	hud.mech.adding = view.arms[arm].weapon.get("heat", 0)
+	hud.mech.queue_redraw()
+	_aim = _aim_at(_hover)
+	if _aim.is_empty():
+		return
+	for cell: Vector2i in _aim.cells:
+		field.covered[cell] = true
+	for e: Dictionary in game.look_at_shot(arm, _aim.way, _aim.spot):
+		_preview(e)
+
+
+## The aim that covers a tile, or that points its way.
+func _aim_at(cell: Vector2i) -> Dictionary:
+	if not field.has(cell):
+		return {}
+	var way := Iso.way(Vector2(cell - _mech().cell))
+	var nearest := {}
+	for each: Dictionary in _aims:
+		if each.way < 0:
+			if each.spot == cell:
+				return each
+		elif cell != _mech().cell and each.way == way:
+			nearest = each
+	return nearest
+
+
+## Writes on the field what one event of a shot would do.
+func _preview(e: Dictionary) -> void:
+	match e.type:
+		"hit":
+			var part: String = "" if field.units[e.unit].unit.rig.is_empty() else " " + Words.PARTS[e.part].to_lower()
+			tags.previews.append({"at": e.cell, "words": "-%d%s" % [e.amount, part], "colour": Look.LAMP if e.unit != 0 else Look.HARM})
+		"blocked": tags.previews.append({"at": e.cell, "words": "Blocked", "colour": Look.FAINT})
+		"destroyed": tags.previews.append({"at": e.cell, "words": "Destroyed", "colour": Look.MEND})
+		"drowned": tags.previews.append({"at": e.cell, "words": "Drowned", "colour": Look.MEND})
+		"wrecked": tags.previews.append({"at": field.units[e.unit].cell, "words": "%s wrecked" % Words.PARTS[e.part], "colour": Look.MEND if e.unit != 0 else Look.HARM})
+		"felled": tags.previews.append({"at": e.cell, "words": "Tree falls", "colour": Look.FAINT})
+		"shoved": tags.arrows.append({"from": e.from, "to": e.to, "colour": Look.LAMP})
+
+
+## Says what's on a tile, and marks what it threatens.
+func _describe(cell: Vector2i) -> void:
+	if not field.has(cell):
+		hud.about("", "")
+		return
+	for unit: Dictionary in view.units:
+		if unit.cell == cell and unit.id != 0:
+			for each: Dictionary in unit.danger:
+				field.picked_out[each.cell] = each.damage
+			hud.about(unit.name, _about(unit))
+			return
+	var words: Array[String] = []
+	if field.high(cell):
+		words.append("A ledge. Only legs can climb it, but a ramp takes anything.")
+	elif field.ramp(cell):
+		words.append("A ramp, up to the ledge beside it.")
+	match field.ground(cell):
+		1: words.append("Wheels that start a turn here get 2 more moves.")
+		2: words.append("Slow for wheels and legs. Tracks don't mind it.")
+		3: words.append("Nothing can cross it. Enemies shoved in are lost.")
+	match field.feature(cell):
+		1: words.append("Scrub stops wheels and slows legs. Tracks crush it.")
+		2: words.append("The tree stops a shot, and falls to it.")
+		3: words.append("The wall stops everything, for good.")
+	if field.danger.has(cell):
+		words.append("%d damage is aimed here." % field.danger[cell])
+	var title: String = ["Grass", "Road", "Mud", "Water"][field.ground(cell)]
+	title = {1: "Scrub", 2: "Tree", 3: "Ruin"}.get(field.feature(cell), title)
+	hud.about(title if not words.is_empty() else "", "\n".join(words))
+
+
+func _about(unit: Dictionary) -> String:
+	var words: Array[String] = [unit.text]
+	if not unit.attack.is_empty():
+		words.append(Words.attack(unit.attack) + ".")
+	if unit.rig.is_empty():
+		words.append("%d of %d armour." % [unit.armour.body, unit.full.body])
+	else:
+		for part: String in Words.PARTS:
+			if unit.full[part] > 0:
+				words.append("%s %d of %d" % [Words.PARTS[part], unit.armour[part], unit.full[part]])
+	if not unit.awake:
+		words.append("Asleep. It wakes when you come within 9 tiles, or hit it.")
+	return "\n".join(words)
+
+
+# ---- Choosing ----
+
+func aim(side: int) -> void:
+	if busy or view.ended != "":
+		return
+	if arm == side or not view.arms[side].ready:
+		if arm != side:
+			hud.note("%s isn't ready." % view.arms[side].weapon.get("name", "That side"), Look.HARM)
+		stop_aiming()
+		return
+	arm = side
+	_aims = game.aims(side)
+	field.reach = {}
+	field.aims = {}
+	for each: Dictionary in _aims:
+		for cell: Vector2i in each.cells:
+			field.aims[cell] = true
+	hud.show_arm(side)
+	hud.note("Pick a target. Right-click to stop aiming.")
+	_look()
+
+
+## Back to moving.
+func stop_aiming() -> void:
+	arm = -1
+	_aims = []
+	field.aims = {}
+	field.reach = _places
+	hud.show_arm(-1)
+	hud.note("")
+	_look()
+
+
+func point_at(cell: Vector2i) -> void:
+	if cell != _hover:
+		_hover = cell
+		_wanted = -1
+		_look()
+
+
+## Faces another way at the tile being looked at, if there are moves enough.
+func turn(by: int) -> void:
+	if busy or arm >= 0 or not _places.has(_hover):
+		return
+	var from := _going if _going >= 0 else int(_places[_hover].facing)
+	for i in range(1, 4):
+		var way := posmod(from + by * i, 4)
+		if not game.look_at_move(_hover, way).is_empty():
+			_wanted = way
+			_look()
+			return
+
+
+## Does what a click on the tile being looked at means.
+func press() -> void:
+	if busy:
+		return
+	if arm >= 0:
+		if not _aim.is_empty():
+			var a := _aim
+			await _perform(game.fire(arm, a.way, a.spot))
+	elif not field.path.is_empty():
+		await _perform(game.move_to(_hover, _going))
+
+
+func end_turn() -> void:
+	if not busy and view.ended == "" and _guard.lets():
+		await _perform(game.end_turn())
+		_guard.hold(250)
+
+
+func undo() -> void:
+	if not busy and game.undo():
+		refresh()
+		field.look(_mech().cell)
+
+
+func flip() -> void:
+	if busy:
+		return
+	Iso.down = not Iso.down
+	_build()
+
+
+func help() -> void:
+	if _over != null:
+		return
+	_ask("Controls", HELP, [["Carry on", func() -> void: pass]])
+
+
+# ---- Input ----
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _over != null:
+		return
+	if event is InputEventMouseMotion:
+		if _panning:
+			field.goal -= event.relative / field.stretch_shrink
+			field.looking_at = field.goal
+		elif _held.x >= 0:
+			_face(event.position)
+		else:
+			point_at(field.tile_at(event.position))
+	elif event is InputEventMouseButton:
+		_button(event)
+	elif event is InputEventKey and event.pressed:
+		_key(event)
+
+
+func _button(event: InputEventMouseButton) -> void:
+	match event.button_index:
+		MOUSE_BUTTON_LEFT:
+			if busy:
+				if event.pressed:
+					Motion.speed = 4.0      # Hurry it along. `_perform` puts it back.
+			elif event.pressed:
+				point_at(field.tile_at(event.position))
+				if arm >= 0:
+					press()
+				elif _places.has(_hover):
+					_held = _hover
+			elif _held.x >= 0:
+				_held = Vector2i(-1, -1)
+				press()
+		MOUSE_BUTTON_RIGHT:
+			_panning = event.pressed
+			if event.pressed and (arm >= 0 or _held.x >= 0):
+				_held = Vector2i(-1, -1)
+				stop_aiming()
+		MOUSE_BUTTON_MIDDLE: _panning = event.pressed
+		MOUSE_BUTTON_WHEEL_UP: if event.pressed: field.zoom(1)
+		MOUSE_BUTTON_WHEEL_DOWN: if event.pressed: field.zoom(-1)
+
+
+## Dragging from a tile chooses the way to face there.
+func _face(at: Vector2) -> void:
+	var way := Iso.back(field.from_screen(at)) - Vector2(_held) - Vector2(0.5, 0.5)
+	var wanted := Iso.way(way) if way.length() > 0.7 else -1
+	if wanted != _wanted:
+		_wanted = wanted
+		_look()
+
+
+func _key(event: InputEventKey) -> void:
+	var step := 48.0
+	match event.keycode:
+		KEY_LEFT, KEY_A: field.aim_at(field.goal + Vector2(-step, 0))
+		KEY_RIGHT, KEY_D: field.aim_at(field.goal + Vector2(step, 0))
+		KEY_UP, KEY_W: field.aim_at(field.goal + Vector2(0, -step))
+		KEY_DOWN, KEY_S: field.aim_at(field.goal + Vector2(0, step))
+	if event.echo:
+		return
+	match event.keycode:
+		KEY_1: aim(0)
+		KEY_2: aim(1)
+		KEY_Q: turn(-1)
+		KEY_E: turn(1)
+		KEY_Z: undo()
+		KEY_V: flip()
+		KEY_H, KEY_F1: help()
+		KEY_C: if not _mech().is_empty(): field.look(_mech().cell)
+		KEY_ESCAPE: stop_aiming()
+		KEY_SPACE, KEY_ENTER: end_turn()
+
+
+# ---- Playing out what happened ----
+
+func _perform(events: Array) -> void:
+	if events.is_empty():
+		hud.note(game.last_problem(), Look.HARM)
+		return
+	busy = true
+	hud.lock(true)
+	hud.note("")
+	field.reach = {}
+	field.aims = {}
+	_look()
+	var pace := Motion.speed
+	await _play(events)
+	Motion.speed = pace
+	if not is_inside_tree():
+		return
+	busy = false
+	mistakes.append_array(field.drift(game.view().units))
+	refresh()
+	if view.ended != "":
+		_finish()
+
+
+func _play(events: Array) -> void:
+	# These only matter once everything has settled.
+	var left := events.filter(func(e: Dictionary) -> bool: return e.type != "threatened")
+	var i := 0
+	while i < left.size():
+		var together: Array = []
+		while i < left.size() and left[i].type == "moved":
+			together.append(left[i])
+			i += 1
+		if not together.is_empty():
+			await _play_moves(together)
+		else:
+			await _play_one(left[i])
+			i += 1
+		if not is_inside_tree():
+			return
+
+
+## Everyone who moves one after another sets off together, a moment apart.
+func _play_moves(moves: Array) -> void:
+	var longest := 0.0
+	for i in moves.size():
+		var e: Dictionary = moves[i]
+		var shown: UnitView = field.units[e.unit]
+		var each := 0.12 if e.unit == 0 else 0.085
+		var late := i * 0.05
+		longest = maxf(longest, late + each * (e.path.size() - 1))
+		if e.unit == 0:
+			field.look(e.path[-1])
+		if Motion.off() or e.path.size() < 2:
+			continue
+		var walk := shown.create_tween()
+		walk.tween_interval(Motion.time(late) + 0.001)
+		for n in range(1, e.path.size()):
+			var from: Vector2i = e.path[n - 1]
+			var to: Vector2i = e.path[n]
+			walk.tween_callback(func() -> void:
+				shown.stand_at(from if Iso.depth(from) > Iso.depth(to) else to)
+				# Legs can step sideways, so they face where they'll end up.
+				var strides: bool = not shown.unit.rig.is_empty() and shown.unit.rig.chassis.drive == "legs"
+				shown.turn(e.facing if strides else Iso.way(Vector2(to - from))))
+			walk.tween_property(shown, "place", Vector2(to) + Vector2(0.5, 0.5), Motion.time(each))
+			walk.parallel().tween_property(shown, "up", field.height(to), Motion.time(each))
+		shown.set_meta("walk", walk)
+	await Motion.wait(self, longest + 0.03)
+	for e: Dictionary in moves:
+		if field.units.has(e.unit):
+			_settle(field.units[e.unit], e.path[-1], e.facing)
+
+
+func _settle(shown: UnitView, cell: Vector2i, facing: int) -> void:
+	if shown.has_meta("walk"):
+		(shown.get_meta("walk") as Tween).kill()
+		shown.remove_meta("walk")
+	shown.cell = cell
+	shown.unit.cell = cell
+	shown.place = Vector2(cell) + Vector2(0.5, 0.5)
+	shown.up = field.height(cell)
+	shown.stand_at(cell)
+	shown.turn(facing)
+
+
+func _play_one(e: Dictionary) -> void:
+	match e.type:
+		"fired": await _play_shot(e)
+		"hit":
+			var shown: UnitView = field.units[e.unit]
+			shown.unit.armour[e.part] = e.left
+			var mech: bool = e.unit == 0
+			var part: String = "" if shown.unit.rig.is_empty() else " " + Words.PARTS[e.part].to_lower()
+			tags.rise(e.cell, "-%d%s" % [e.amount, part], Look.HARM if mech else Look.LAMP, 26 if e.amount > 0 else 18)
+			_flash(shown)
+			if mech:
+				view.units[0].armour[e.part] = e.left
+				hud.mech.show_view(view, {})
+				_shake(2.0 + e.amount)
+			await Motion.wait(self, 0.16)
+		"blocked":
+			tags.rise(e.cell, "Blocked", Look.FAINT)
+			await Motion.wait(self, 0.16)
+		"wrecked":
+			var shown: UnitView = field.units[e.unit]
+			tags.rise(shown.cell, "%s wrecked" % Words.PARTS[e.part], Look.HARM if e.unit == 0 else Look.MEND)
+			field.effect("burst", 0.5, [shown.top()], Look.HEAT)
+			shown.rebuild()
+			await Motion.wait(self, 0.35)
+		"overheated":
+			tags.rise(_mech().cell, "Too hot", Look.HEAT)
+			await Motion.wait(self, 0.2)
+		"crushed", "felled": field.change_tiles(game.tiles())
+		"shoved":
+			var shown: UnitView = field.units[e.unit]
+			if not Motion.off():
+				shown.stand_at(e.from if Iso.depth(e.from) > Iso.depth(e.to) else e.to)
+				var slide := shown.create_tween().set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+				slide.tween_property(shown, "place", Vector2(e.to) + Vector2(0.5, 0.5), Motion.time(0.13))
+				slide.parallel().tween_property(shown, "up", field.height(e.to), Motion.time(0.13))
+				shown.set_meta("walk", slide)
+				await Motion.wait(self, 0.15)
+			_settle(shown, e.to, shown.facing)
+		"collided":
+			field.effect("burst", 0.3, [Iso.middle(e.cell, 14)], Look.BONE)
+			_shake(3.0)
+		"drowned": field.effect("splash", 0.6, [Iso.middle(e.cell)], Color("a9d8df"))
+		"destroyed":
+			field.effect("burst", 0.6, [Iso.middle(e.cell, 14)], Look.HEAT)
+			if e.scrap > 0:
+				tags.rise(e.cell, "+%d scrap" % e.scrap, Look.MEND, 20)
+			field.remove_unit(e.unit)
+			await Motion.wait(self, 0.25)
+		"burst":
+			field.effect("tiles", 0.5, e.cells, Look.HEAT)
+			field.effect("burst", 0.6, [Iso.middle(e.cell, 8)], Look.LAMP)
+			_shake(5.0)
+			await Motion.wait(self, 0.25)
+		"woke":
+			var shown: UnitView = field.units[e.unit]
+			shown.unit.awake = true
+			shown.queue_redraw()
+			tags.rise(shown.cell, "!", Look.HARM, 34)
+			await Motion.wait(self, 0.08)
+		"arrived":
+			for unit: Dictionary in game.view().units:
+				if unit.id == e.unit:
+					var shown := field.add_unit(unit)
+					_settle(shown, e.cell, unit.facing)
+					tags.rise(e.cell, unit.name, Look.HARM, 20)
+			await Motion.wait(self, 0.3)
+		"turn_started": await Motion.wait(self, 0.05)
+
+
+func _play_shot(e: Dictionary) -> void:
+	var from := Iso.middle(e.from, field.height(e.from) + 24)
+	var colour := Look.LAMP if e.unit == 0 else Look.HARM
+	var shown: UnitView = field.units.get(e.unit)
+	if shown != null and e.way >= 0 and e.shape != "cross" and not Motion.off():
+		# It kicks back.
+		var back := Vector2(Iso.ahead(e.way)) * -0.12
+		var kick := shown.create_tween()
+		kick.tween_property(shown, "place", Vector2(shown.cell) + Vector2(0.5, 0.5) + back, Motion.time(0.04))
+		kick.tween_property(shown, "place", Vector2(shown.cell) + Vector2(0.5, 0.5), Motion.time(0.1))
+		shown.set_meta("walk", kick)
+	match e.shape:
+		"line", "beam", "cross":
+			for way: Vector2i in _ends(e.from, e.cells):
+				field.effect("beam" if e.shape == "beam" else "line", 0.24, [from, Iso.middle(way, field.height(way) + 16)], Look.HARM if e.shape == "beam" else colour)
+			await Motion.wait(self, 0.2)
+		"lob":
+			field.effect("lob", 0.5, [from + Vector2(0, -10), Iso.middle(e.spot, field.height(e.spot))], colour)
+			await Motion.wait(self, 0.5)
+			field.effect("tiles", 0.35, e.cells, Look.HEAT)
+			field.effect("burst", 0.45, [Iso.middle(e.spot, field.height(e.spot) + 4)], Look.HEAT)
+		"burst": pass
+		_:
+			field.effect("tiles", 0.3, e.cells, colour)
+			await Motion.wait(self, 0.14)
+	if shown != null and field.units.has(e.unit):
+		_settle(shown, shown.cell, shown.facing)
+
+
+## The last tile a shot reaches in each direction.
+func _ends(from: Vector2i, cells: Array) -> Array:
+	var ends := {}
+	for cell: Vector2i in cells:
+		ends[(cell - from).sign()] = cell
+	return ends.values()
+
+
+func _flash(shown: UnitView) -> void:
+	if Motion.off():
+		return
+	shown.flash = 0.9
+	shown.create_tween().tween_property(shown, "flash", 0.0, 0.25)
+
+
+func _shake(by: float) -> void:
+	if Motion.idles():
+		field.looking_at += Vector2(randf_range(-1, 1), randf_range(-1, 1)).normalized() * by
+
+
+# ---- The end ----
+
+func _finish() -> void:
+	hud.lock(true)
+	var won: bool = view.ended == "won"
+	var words := "%s, in %s. %d scrap picked up." % ["Reached the far edge" if view.goal == "cross" else "Nothing left standing", Words.count(view.turn, "turn"), view.scrap] if won else "The body gave out on turn %d." % view.turn
+	_ask("Mission done" if won else "Mech lost", words, [
+		["New map", func() -> void: app.fight()],
+		["Same map again", func() -> void: app.fight(true)],
+		["Change mech", func() -> void: app.go(BenchScreen.new())],
+	])
+
+
+## A panel in the middle with a choice of buttons. Each is [words, what it does].
+func _ask(title: String, words: String, choices: Array) -> void:
+	_over = CenterContainer.new()
+	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_over.mouse_filter = Control.MOUSE_FILTER_STOP
+	var panel := PanelContainer.new()
+	panel.theme_type_variation = "HazardPanel"
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 16)
+	var heading := Label.new()
+	heading.theme_type_variation = "TitleLabel"
+	heading.text = title
+	var body := Label.new()
+	body.text = words
+	body.custom_minimum_size.x = 520
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var row := HBoxContainer.new()
+	for choice: Array in choices:
+		var button := Button.new()
+		button.text = choice[0]
+		button.theme_type_variation = "PrimaryButton" if row.get_child_count() == 0 else "Button"
+		button.pressed.connect(func() -> void:
+			_over.queue_free()
+			_over = null
+			(choice[1] as Callable).call())
+		row.add_child(button)
+	for each: Control in [heading, body, row]:
+		column.add_child(each)
+	panel.add_child(column)
+	_over.add_child(panel)
+	add_child(_over)
+	(row.get_child(0) as Button).grab_focus()

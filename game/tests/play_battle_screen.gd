@@ -1,0 +1,269 @@
+extends SceneTree
+## Plays whole battles through the real screen, without a window, by pointing and
+## pressing as a player would. After every choice, what's shown must match the rules.
+##
+##     <godot> --headless --path game --script res://tests/play_battle_screen.gd -- [battles=12] [first=1]
+
+## How many turns to give one battle. Some mechs can't finish, and that's fine here.
+const LONGEST := 40
+
+var _rng := RandomNumberGenerator.new()
+var _shots := 0
+var _moves := 0
+var _undone := 0
+var _ends := {"won": 0, "lost": 0, "": 0}
+
+
+func _initialize() -> void:
+	var battles := 12
+	var first := 1
+	for word in OS.get_cmdline_user_args():
+		if word.begins_with("battles="):
+			battles = int(word.get_slice("=", 1))
+		elif word.begins_with("first="):
+			first = int(word.get_slice("=", 1))
+	# The app reads these words too, but neither is one it knows.
+	var app: App = load("res://app/app.tscn").instantiate()
+	root.add_child(app)
+	await process_frame
+	var wrong: Array[String] = []
+	if not app.screen is BenchScreen:
+		wrong.append("The bench didn't open.")
+	else:
+		wrong.append_array(await _use_mouse_and_keys(app))
+		var catalogue := app.game.catalogue()
+		for i in battles:
+			_rng.seed = first + i
+			# A few at a watchable pace, so that the moving itself is checked as well.
+			Motion.speed = 30.0 if i % 3 == 0 else 0.0
+			Iso.down = i % 2 == 0
+			for slot: String in ["chassis", "body", "left", "right", "mission"]:
+				var choices: Array = catalogue[{"chassis": "chassis", "body": "bodies", "mission": "missions"}.get(slot, "weapons")]
+				app.picked[slot] = choices[_rng.randi() % choices.size()].id
+			# Some just run for it, because a player who acts at random never wins.
+			var runs := i % 4 == 1
+			if runs:
+				app.picked.merge({"mission": "cross", "chassis": "wheels", "body": "scout"}, true)
+			app.picked.seed = first + i
+			app.fight(true)
+			var screen: BattleScreen = app.screen
+			await _play(screen, runs)
+			for each in screen.mistakes:
+				wrong.append("Battle %d %s, turn %d: %s" % [first + i, app.picked, screen.view.turn, each])
+	print("%d battles: %s. %d moves, %d taken back, %d shots." % [battles, _ends, _moves, _undone, _shots])
+	if battles >= 12 and (_ends.won == 0 or _ends.lost == 0):
+		wrong.append("Only one way for a battle to end was tried.")
+	if _shots < battles * 2 or _moves < battles * 3:
+		wrong.append("Hardly anything was played.")
+	for each in wrong:
+		printerr(each)
+	quit(1 if not wrong.is_empty() else 0)
+
+
+## The same things done with a real pointer and real keys, on the way through the window.
+func _use_mouse_and_keys(app: App) -> Array[String]:
+	var wrong: Array[String] = []
+	Motion.speed = 0.0
+	app.picked = {"mission": "cross", "chassis": "legs", "body": "hauler", "left": "shotgun", "right": "laser", "seed": 3}
+	app.fight(true)
+	var screen: BattleScreen = app.screen
+	await process_frame
+	await process_frame
+	var check := func(ok: bool, what: String) -> void:
+		if not ok:
+			wrong.append("With the mouse and keys: " + what)
+	var start: Dictionary = screen._mech().duplicate(true)
+	var to: Vector2i = start.cell + Vector2i(1, 1)
+
+	_move_to(_over(screen, to))
+	check.call(screen._hover == to, "pointing at %s found %s." % [to, screen._hover])
+	check.call(screen.field.ghost.visible, "no ghost shows where the mech would go.")
+	_click(MOUSE_BUTTON_LEFT, true)
+	_move_to(_over(screen, to + Vector2i(0, 2)))
+	check.call(screen._going == 1, "dragging south faced %d." % screen._going)
+	_click(MOUSE_BUTTON_LEFT, false)
+	await process_frame
+	check.call(screen._mech().cell == to and screen._mech().facing == 1, "the drag ended at %s facing %d." % [screen._mech().cell, screen._mech().facing])
+	_type(KEY_Z)
+	check.call(screen._mech() == start, "Z didn't take the move back.")
+
+	# What's under a panel can't be clicked by accident.
+	_move_to(screen.hud.mech.get_global_rect().get_center())
+	_click(MOUSE_BUTTON_LEFT, true)
+	_click(MOUSE_BUTTON_LEFT, false)
+	await process_frame
+	check.call(screen._mech() == start, "a click on a panel moved the mech.")
+
+	_type(KEY_1)
+	check.call(screen.arm == 0 and not screen.field.aims.is_empty(), "1 didn't aim the left weapon.")
+	_move_to(_over(screen, to))
+	_click(MOUSE_BUTTON_RIGHT, true)
+	_click(MOUSE_BUTTON_RIGHT, false)
+	check.call(screen.arm == -1, "a right-click didn't stop aiming.")
+	_press_button(screen.hud.weapons[1])
+	check.call(screen.arm == 1, "its button didn't aim the right weapon.")
+	_type(KEY_ESCAPE)
+	_click(MOUSE_BUTTON_WHEEL_DOWN, true)
+	_click(MOUSE_BUTTON_WHEEL_DOWN, false)
+	check.call(screen.field.stretch_shrink == 1, "the wheel didn't zoom out.")
+	await process_frame
+	_move_to(_over(screen, to))
+	check.call(screen._hover == to, "zoomed out, pointing at %s found %s." % [to, screen._hover])
+	_click(MOUSE_BUTTON_WHEEL_UP, true)
+	_click(MOUSE_BUTTON_WHEEL_UP, false)
+	_type(KEY_V)
+	check.call(not Iso.down and screen._mech() == start, "V didn't flip the view.")
+	await process_frame
+	await process_frame
+	_move_to(_over(screen, to))
+	check.call(screen._hover == to, "flipped, pointing at %s found %s." % [to, screen._hover])
+	_type(KEY_V)
+	_type(KEY_SPACE)
+	await process_frame
+	check.call(screen.view.turn == 2, "Space didn't end the turn.")
+	_press_button(screen.hud.end_turn)
+	await process_frame
+	check.call(screen.view.turn == 2, "a press straight after a turn ended another.")
+	await create_timer(0.7).timeout
+	_press_button(screen.hud.end_turn)
+	await process_frame
+	check.call(screen.view.turn == 3, "End turn didn't end the turn.")
+	_type(KEY_H)
+	check.call(screen._over != null, "H didn't show the controls.")
+	_type(KEY_SPACE)
+	await process_frame
+	check.call(screen._over == null, "Space didn't close the controls.")
+
+	# Pointing has to feel instant, even in this unoptimised build.
+	var began := Time.get_ticks_usec()
+	var looks := 0
+	for cell: Vector2i in screen._places:
+		screen.point_at(cell)
+		looks += 1
+	var each := (Time.get_ticks_usec() - began) / 1000.0 / maxi(looks, 1)
+	print("Pointing at a tile takes %.1f ms." % each)
+	check.call(each < 16.0, "pointing at a tile takes %.1f ms." % each)
+	return wrong
+
+
+var _pointer := Vector2.ZERO
+
+
+func _over(screen: BattleScreen, cell: Vector2i) -> Vector2:
+	return screen.field.to_screen(Iso.middle(cell, screen.field.height(cell)))
+
+
+func _move_to(at: Vector2) -> void:
+	var event := InputEventMouseMotion.new()
+	event.position = at
+	event.global_position = at
+	event.relative = at - _pointer
+	_pointer = at
+	root.push_input(event, true)
+
+
+func _click(button: MouseButton, down: bool) -> void:
+	var event := InputEventMouseButton.new()
+	event.position = _pointer
+	event.global_position = _pointer
+	event.button_index = button
+	event.pressed = down
+	root.push_input(event, true)
+
+
+func _press_button(button: Button) -> void:
+	_move_to(button.get_global_rect().get_center())
+	_click(MOUSE_BUTTON_LEFT, true)
+	_click(MOUSE_BUTTON_LEFT, false)
+
+
+func _type(key: Key) -> void:
+	for down: bool in [true, false]:
+		var event := InputEventKey.new()
+		event.keycode = key
+		event.pressed = down
+		root.push_input(event, true)
+
+
+func _play(screen: BattleScreen, runs: bool) -> void:
+	while screen.view.ended == "" and screen.view.turn < LONGEST and screen.mistakes.is_empty():
+		for tries in 1 if runs else _rng.randi_range(1, 4):
+			if screen.view.ended != "":
+				break
+			if runs:
+				await _run(screen)
+			elif _rng.randf() < 0.5:
+				await _shoot(screen, _rng.randi() % 2)
+			else:
+				await _move(screen)
+		if screen.view.ended == "":
+			screen._guard = PressGuard.new()
+			var turn: int = screen.view.turn
+			await screen.end_turn()
+			if screen.view.ended == "" and screen.view.turn != turn + 1:
+				screen.mistakes.append("Ending the turn did nothing.")
+	_ends[screen.view.ended] += 1
+
+
+## As far east as it can get, out of the way of whatever is aimed there.
+func _run(screen: BattleScreen) -> void:
+	var best: Vector2i = screen._mech().cell
+	var most := -INF
+	for cell: Vector2i in screen._places:
+		var worth: float = cell.x - 1.5 * screen.field.danger.get(cell, 0)
+		if worth > most:
+			most = worth
+			best = cell
+	screen.point_at(best)
+	if not screen.field.path.is_empty():
+		_moves += 1
+		await screen.press()
+
+
+func _shoot(screen: BattleScreen, side: int) -> void:
+	if not screen.view.arms[side].ready:
+		return
+	screen.aim(side)
+	if screen.arm != side:
+		screen.mistakes.append("A ready weapon couldn't be aimed.")
+		return
+	var targets: Array = screen.view.units.filter(func(u: Dictionary) -> bool: return u.id != 0 and screen.field.aims.has(u.cell))
+	if targets.is_empty() and _rng.randf() < 0.9 or screen.field.aims.is_empty():
+		screen.stop_aiming()
+		return
+	var cells: Array = targets.map(func(u: Dictionary) -> Vector2i: return u.cell) if not targets.is_empty() else screen.field.aims.keys()
+	screen.point_at(cells[_rng.randi() % cells.size()])
+	if screen._aim.is_empty():
+		screen.stop_aiming()
+		return
+	_shots += 1
+	await screen.press()
+	if screen.view.ended == "" and screen.view.arms[side].ready:
+		screen.mistakes.append("A shot left the weapon ready.")
+
+
+func _move(screen: BattleScreen) -> void:
+	var cells: Array = screen._places.keys()
+	if cells.is_empty():
+		return
+	# Mostly towards the far edge, or nothing would ever happen.
+	cells.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.x > b.x)
+	screen.point_at(cells[int(cells.size() * pow(_rng.randf(), 3))])
+	if _rng.randf() < 0.5:
+		screen.turn([-1, 1][_rng.randi() % 2])
+	if screen.field.path.is_empty():
+		return
+	var before: Dictionary = screen._mech().duplicate(true)
+	var cell: Vector2i = screen._hover
+	var facing: int = screen._going
+	_moves += 1
+	await screen.press()
+	if screen.view.ended != "":
+		return
+	if screen._mech().cell != cell or screen._mech().facing != facing:
+		screen.mistakes.append("The mech didn't go where it was sent.")
+	if _rng.randf() < 0.2:
+		_undone += 1
+		screen.undo()
+		if screen._mech() != before:
+			screen.mistakes.append("Undo didn't put the mech back.")

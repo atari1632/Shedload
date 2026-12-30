@@ -1,0 +1,163 @@
+class_name Hud
+extends Control
+## The panels around the battle.
+
+signal weapon_picked(side: int)
+signal end_turn_pressed
+signal undo_pressed
+signal flip_pressed
+signal help_pressed
+signal leave_pressed
+
+var mech := MechPanel.new()
+var weapons: Array[WeaponButton] = [WeaponButton.new(0), WeaponButton.new(1)]
+var end_turn := Button.new()
+var undo := Button.new()
+
+var _title := Label.new()
+var _goal := Label.new()
+var _turn := Label.new()
+var _forecast := Label.new()
+var _about := PanelContainer.new()
+var _about_title := Label.new()
+var _about_words := Label.new()
+var _note := Label.new()
+
+
+func _init() -> void:
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_corner(mech, Vector2(16, 800 - 16 - 172), Vector2(376, 172))
+	for button in weapons:
+		_corner(button, Vector2(408 + button.side * 250, 800 - 16 - 104), Vector2(240, 104))
+		button.pressed.connect(func() -> void: weapon_picked.emit(button.side))
+
+	end_turn.text = "End turn"
+	end_turn.theme_type_variation = "PrimaryButton"
+	end_turn.focus_mode = Control.FOCUS_NONE
+	end_turn.tooltip_text = "Space"
+	end_turn.pressed.connect(end_turn_pressed.emit)
+	_corner(end_turn, Vector2(1280 - 16 - 200, 800 - 16 - 62), Vector2(200, 62))
+	undo.text = "Undo"
+	undo.focus_mode = Control.FOCUS_NONE
+	undo.tooltip_text = "Z. Takes back a move, if nothing has been fired since."
+	undo.pressed.connect(undo_pressed.emit)
+	_corner(undo, Vector2(1280 - 16 - 200 - 108, 800 - 16 - 62), Vector2(98, 62))
+	_forecast.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_forecast.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	_forecast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_shadowed(_forecast, 17)
+	_corner(_forecast, Vector2(1280 - 16 - 340, 800 - 16 - 62 - 56), Vector2(340, 50))
+
+	var top := PanelContainer.new()
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 2)
+	_title.theme_type_variation = "HeadingLabel"
+	_turn.theme_type_variation = "FaintLabel"
+	for label: Label in [_title, _goal, _turn]:
+		column.add_child(label)
+	top.add_child(column)
+	_corner(top, Vector2(16, 16), Vector2(300, 0))
+
+	var buttons := HBoxContainer.new()
+	for each: Array in [["Flip view", "V. Runs the strip the other way across the screen.", flip_pressed], ["Controls", "H", help_pressed], ["Leave", "Back to choosing a mech.", leave_pressed]]:
+		var button := Button.new()
+		button.text = each[0]
+		button.tooltip_text = each[1]
+		button.theme_type_variation = "TagButton"
+		button.focus_mode = Control.FOCUS_NONE
+		button.pressed.connect((each[2] as Signal).emit)
+		buttons.add_child(button)
+	_corner(buttons, Vector2(1280 - 16 - 300, 16), Vector2(300, 0))
+	buttons.alignment = BoxContainer.ALIGNMENT_END
+
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 4)
+	_about_title.theme_type_variation = "StencilLabel"
+	_about_words.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_about_words.custom_minimum_size.x = 264
+	words.add_child(_about_title)
+	words.add_child(_about_words)
+	_about.add_child(words)
+	_about.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_corner(_about, Vector2(1280 - 16 - 300, 68), Vector2(300, 0))
+	_about.hide()
+
+	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_shadowed(_note, 19)
+	_corner(_note, Vector2(408, 800 - 16 - 104 - 38), Vector2(490, 28))
+
+
+func _corner(what: Control, at: Vector2, area: Vector2) -> void:
+	what.position = at
+	what.size = area
+	add_child(what)
+
+
+static func _shadowed(label: Label, letters: int) -> void:
+	label.add_theme_font_size_override("font_size", letters)
+	label.add_theme_font_override("font", Look.BOLD)
+	label.add_theme_color_override("font_outline_color", Look.OUTLINE)
+	label.add_theme_constant_override("outline_size", 7)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+func show_view(view: Dictionary, losses: Dictionary) -> void:
+	_title.text = view.mission
+	_goal.text = view.goal_text
+	var turns: int = view.alarm - view.turn
+	var alarm := "more are coming" if turns <= 0 else "more come in %s" % Words.count(turns, "turn")
+	_turn.text = "Turn %d, %s" % [view.turn, alarm]
+	if view.goal == "clear":
+		_goal.text += " %d left." % view.enemies
+	for side in 2:
+		if not view.arms[side].is_empty():
+			weapons[side].show_arm(view.arms[side])
+	undo.disabled = not view.can_undo
+	show_losses(view, losses)
+
+
+## What ending the turn would cost, here or on the tile being looked at.
+func show_losses(view: Dictionary, losses: Dictionary, there := false) -> void:
+	mech.show_view(view, losses)
+	var words := Words.losses(losses)
+	var where := "there" if there else "here"
+	if view.ended != "":
+		_forecast.text = ""
+	elif losses.get("dies", false):
+		_forecast.text = "Ending %s would finish you" % where
+	elif words != "":
+		_forecast.text = "Ending %s costs %s" % [where, words]
+	else:
+		_forecast.text = "Nothing will hit you %s" % where
+	_forecast.add_theme_color_override("font_color", Look.MEND if words == "" else Look.HARM)
+
+
+func show_arm(side: int) -> void:
+	for button in weapons:
+		button.set_pressed_no_signal(button.side == side)
+
+
+## A line above the weapons, for what to do or what went wrong.
+func note(words: String, colour := Look.BONE) -> void:
+	_note.text = words
+	_note.add_theme_color_override("font_color", colour)
+
+
+func about(title: String, words: String) -> void:
+	_about.visible = title != ""
+	_about_title.text = title.to_upper()
+	_about_words.text = words
+	_about.reset_size()
+	_about.size.x = 300
+
+
+func lock(on: bool) -> void:
+	end_turn.disabled = on
+	if on:
+		undo.disabled = true
+		for button in weapons:
+			button.disabled = true

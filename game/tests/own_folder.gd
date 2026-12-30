@@ -2,13 +2,13 @@ extends RefCounted
 ## A folder a test makes for itself, so that clearing up can never delete anything else.
 ##
 ##     const OwnFolder := preload("res://tests/own_folder.gd")
-##     var folder := OwnFolder.make("shell", given)     ## <given>/deckgame-shell-<process id>
+##     var folder := OwnFolder.make("shell", given)     ## <given>/mechgame-shell-<process id>
 ##     OwnFolder.clear(folder)
 ##
 ## `given` is the player's `folder=`, or nothing for the system's temporary folder.
 ## `clear` refuses any path that isn't in a folder named that way.
 
-const MARK := "deckgame-"
+const MARK := "mechgame-"
 
 
 static func make(test: String, given := "") -> String:
