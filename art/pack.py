@@ -18,6 +18,7 @@ kind of ground meets another are cut from them here.
 import colorsys
 import json
 import random
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 from PIL import Image
@@ -42,7 +43,7 @@ TREES = [0, 1, 2, 12, 14, 5, 11, 13]
 SCRUB = [0, 2, 3, 5, 1]
 ROCKS = [6, 7, 9, 14, 15]
 # The same gun in another colour: its picture, and what green turns into.
-RECOLOURED = {"arm_fire": ("arm_acid", 0.06), "arm_foam": ("arm_acid", 0.54)}
+RECOLOURED = {"arm_fire": ("arm_acid", 0.06), "arm_foam": ("arm_acid", 0.54), "arm_napalm_lobber": ("arm_acid_lobber", 0.06)}
 WIDE, TALL, MIDDLE = 64, 40, 24  # A tile's picture, and where its middle is.
 
 
@@ -140,6 +141,39 @@ def recoloured(image, hue):
     return out
 
 
+def bare(gun, view, at):
+    """A gun without its yellow shoulder, for the roof, with `bolt` where it's bolted down."""
+    def yellow(p):
+        h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in p[:3]))
+        return p[3] and 0.06 < h < 0.15 and s > 0.6 and v > 0.28
+    wide, tall = gun.size
+    out, px = gun.copy(), gun.load()
+    # The shoulder is the yellow round where it joins. Its outline goes with it.
+    shoulder, queue = set(), [tuple(at["at"])]
+    while queue:
+        x, y = queue.pop()
+        if (x, y) in shoulder or not (0 <= x < wide and 0 <= y < tall) or not px[x, y][3]:
+            continue
+        if yellow(px[x, y]):
+            shoulder.add((x, y))
+            queue += [(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1)]
+    for x, y in shoulder:
+        out.putpixel((x, y), (0, 0, 0, 0))
+    for y in range(tall):
+        for x in range(wide):
+            near = [(x + i, y + j) for i in (-1, 0, 1) for j in (-1, 0, 1) if 0 <= x + i < wide and 0 <= y + j < tall]
+            if px[x, y][3] and max(px[x, y][:3]) < 60 and any(n in shoulder for n in near):
+                if not any(px[n][3] and n not in shoulder and max(px[n][:3]) >= 60 for n in near):
+                    out.putpixel((x, y), (0, 0, 0, 0))
+    out = biggest_piece(out)
+    left, top, right, bottom = out.getbbox()
+    x = left + round((right - left) * 0.42)
+    painted = [y for y in range(tall) if out.getpixel((x, y))[3]]
+    want = painted[-1] - (3 if view == "front" else 8)      # From behind it slopes up, so it sits lower.
+    at["bolt"] = [x, min(painted, key=lambda y: abs(y - want))]
+    return out
+
+
 def housed(name, view, gun, at):
     """The gun with the tube that's part of it, underneath, and its socket at the tube's end."""
     shape = HOUSINGS[name]
@@ -153,12 +187,11 @@ def housed(name, view, gun, at):
     return out
 
 
-def barrels(joints):
-    for name, shape in BARRELS.items():
-        for view in ("front", "back"):
-            at = {"at": list(JOINT[view]), "muzzle": spot(MUZZLES.get(name) or (furthest(shape), 0, 0), view)}
-            save_machine(f"barrel_{name}", view, [drawn(shape, view)], at)
-            joints.setdefault(f"barrel_{name}", {})[view] = at
+def barrel(name, view):
+    shape = BARRELS[name]
+    at = {"at": list(JOINT[view]), "muzzle": spot(MUZZLES.get(name) or (furthest(shape), 0, 0), view)}
+    save_machine(f"barrel_{name}", view, [drawn(shape, view)], at)
+    return at
 
 
 def feeds(joints):
@@ -177,24 +210,35 @@ def save_machine(name, view, frames, at):
     at["wide"], at["frames"], at["box"] = frames[0].width, len(frames), [left, top, right - left, bottom - top]
 
 
+def machine(name, view, at):
+    like, hue = RECOLOURED.get(name, (name, None))
+    frames = [biggest_piece(load(p.relative_to(FROM))) for p in sorted((FROM / "machines").glob(f"{like}_{view}_[0-9][0-9].png"))]
+    if hue is not None:
+        frames = [recoloured(f, hue) for f in frames]
+    if name in HOUSINGS:
+        frames = [housed(name, view, f, at) for f in frames]
+    if name == "chassis_tracks":
+        frames = only_belts(frames)
+    if "top" in at and len(frames) > 1:
+        at["rises"] = rises(frames, at["top"])
+    if name.startswith("arm_"):
+        roofed = bare(frames[0], view, at)
+        strip([roofed], f"machines/{name}_{view}_roof.png")
+        strip([repainted(roofed)], f"machines/{name}_{view}_roof_enemy.png")
+    save_machine(name, view, frames, at)
+    return at
+
+
 def machines():
     joints = json.loads((FROM / "joints.json").read_text())
     for name, (like, hue) in RECOLOURED.items():
         joints[name] = json.loads(json.dumps(joints[like]))
-    for name, views in joints.items():
-        for view, at in views.items():
-            like, hue = RECOLOURED.get(name, (name, None))
-            frames = [biggest_piece(load(p.relative_to(FROM))) for p in sorted((FROM / "machines").glob(f"{like}_{view}_[0-9][0-9].png"))]
-            if hue is not None:
-                frames = [recoloured(f, hue) for f in frames]
-            if name in HOUSINGS:
-                frames = [housed(name, view, f, at) for f in frames]
-            if name == "chassis_tracks":
-                frames = only_belts(frames)
-            if "top" in at and len(frames) > 1:
-                at["rises"] = rises(frames, at["top"])
-            save_machine(name, view, frames, at)
-    barrels(joints)
+    # Each picture is worked out by itself, so they're shared out between processors.
+    with ProcessPoolExecutor(max_workers=8) as pool:
+        made = {(name, view): pool.submit(machine, name, view, at) for name, views in joints.items() for view, at in views.items()}
+        made.update({(f"barrel_{name}", view): pool.submit(barrel, name, view) for name in BARRELS for view in ("front", "back")})
+        for (name, view), at in made.items():
+            joints.setdefault(name, {})[view] = at.result()
     feeds(joints)
     (TO / "machines" / "joints.json").write_text(json.dumps(joints, indent="\t", sort_keys=True) + "\n")
 

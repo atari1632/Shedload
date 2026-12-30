@@ -11,6 +11,8 @@ extends SceneTree
 ## they still overlap once either is moved a pixel. That way no gap can ever show.
 
 const NEAR := 1
+## Enemies that are mechs, put together from the same parts as yours.
+const MECHS := ["rival", "warden"]
 
 var _pictures := {}
 var _measured := {}
@@ -26,22 +28,28 @@ func _initialize() -> void:
 		painted[kind].append(name.trim_prefix(kind + "_"))
 		if joints[name].size() != 2:
 			_wrong.append("%s needs a front and a back" % name)
+	for file in DirAccess.get_files_at("res://content/enemies"):
+		if not file.get_basename() in painted.foe + MECHS:
+			_wrong.append("the enemy %s isn't painted" % file)
 	for foe: String in painted.foe:
 		for facing in 4:
 			if Painted.of({"kind": foe, "rig": {}}, facing).is_empty():
 				_wrong.append("%s can't be drawn facing %d" % [foe, facing])
+	# Where two parts meet has nothing to do with the rest of the mech. So every chassis with
+	# every body, and every body with every weapon on either side, is every joint there is.
 	for down: bool in [true, false]:
 		Iso.down = down
-		for drive: String in painted.chassis:
-			for body: String in painted.body:
-				for left: String in painted.arm:
-					for right: String in painted.arm:
-						for facing in 4:
-							_fit(drive, body, left, right, facing)
+		for body: String in painted.body:
+			for facing in 4:
+				for drive: String in painted.chassis:
+					_fit(drive, body, painted.arm[0], painted.arm[-1], facing)
+				for i: int in painted.arm.size():
+					_fit(painted.chassis[0], body, painted.arm[i], painted.arm[-1 - i], facing)
+					_fit_roof(body, painted.arm[i], facing)
 	Iso.down = true
 	_fit_pieces()
 	print("Fitted %d mechs, with %d different joints, from %d chassis, %d bodies and %d weapons" % [_tried, _measured.size(), painted.chassis.size(), painted.body.size(), painted.arm.size()])
-	for each in _wrong.slice(0, 20):
+	for each in _wrong.slice(0, 20 if not OS.get_cmdline_user_args().has("all") else _wrong.size()):
 		print("WRONG  ", each)
 	quit(0 if _wrong.is_empty() and _tried > 0 else 1)
 
@@ -67,6 +75,15 @@ func _fit(drive: String, body: String, left: String, right: String, facing: int)
 			_wrong.append("%s: the far arm is drawn over the near one" % name)
 
 
+## A gun on the roof, on the bodies that have somewhere for it.
+func _fit_roof(body: String, arm: String, facing: int) -> void:
+	var gun := {"id": arm}
+	var pieces := Painted.of({"kind": "mech", "rig": {"chassis": {"look": "legs"}, "body": {"id": body}, "left": {}, "right": {}, "roof": gun}}, facing)
+	if pieces.size() == 3 and pieces[1].joints.has("roof"):
+		_tried += 1
+		_meet("%s on a %s's roof facing %d" % [arm, body, facing], pieces[1], pieces[2], pieces[2].at)
+
+
 func _fit_pieces() -> void:
 	var game := Game.new()
 	game.load("res://content")
@@ -74,6 +91,8 @@ func _fit_pieces() -> void:
 	for part: Dictionary in game.catalogue().components:
 		if Thumb.icon(part.id) == null:
 			_wrong.append("%s has no icon" % part.name)
+		if part.place in ["chassis", "body"] and Painted.portrait(Painted.frame(part.place, part.look)) == null:
+			_wrong.append("%s isn't painted" % part.name)
 		if part.place != "type":
 			continue
 		# Whatever goes on it, by itself or with an adapter.
@@ -113,14 +132,22 @@ func _meet(name: String, a: Painted.Piece, b: Painted.Piece, at: Vector2, least 
 		if not _paint_near(piece, at):
 			_wrong.append("%s: nothing is painted where the %s joins on" % [name, piece.slot])
 	for by: Vector2 in [Vector2.ZERO, Vector2.LEFT * NEAR, Vector2.RIGHT * NEAR, Vector2.UP * NEAR, Vector2.DOWN * NEAR]:
-		var shared := 0
-		for x in range(-8, 9):
-			for y in range(-8, 9):
-				var point := at.round() + Vector2(x, y)
-				if _solid(a, point) and _solid(b, point - by):
-					shared += 1
+		var shared := _shared(a, b, at.round(), by, least)
 		if shared < least:
 			_wrong.append("%s: the %s and the %s share only %d pixels" % [name, a.slot, b.slot, shared])
+
+
+## How many pixels near a joint both have paint on, once one is moved. Stops at `enough`.
+func _shared(a: Painted.Piece, b: Painted.Piece, at: Vector2, by: Vector2, enough: int) -> int:
+	var shared := 0
+	for x in range(-8, 9):
+		for y in range(-8, 9):
+			var point := at + Vector2(x, y)
+			if _solid(a, point) and _solid(b, point - by):
+				shared += 1
+				if shared == enough:
+					return shared
+	return shared
 
 
 func _paint_near(piece: Painted.Piece, at: Vector2) -> bool:

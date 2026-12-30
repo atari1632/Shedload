@@ -160,6 +160,7 @@ fn a_garage_is_saved_whole() {
         };
         g.spares = g.van();
         let _ = match rng.below(12) {
+            3 => g.repaint(["", "midnight", "army_green"][rng.below(3)]),
             0 => g.keep(["One", "Two two", "Three"][rng.below(3)]),
             1 if round > 100 => g.build(Upgrade::ALL[rng.below(3)]),
             2 if !g.blueprints.is_empty() => g.follow(&CONTENT, rng.below(g.blueprints.len())),

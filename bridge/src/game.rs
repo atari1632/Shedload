@@ -218,7 +218,7 @@ impl Game {
             van.set(id.as_str(), had + 1);
         }
         vdict! {
-            "cores" => g.cores, "runs" => g.runs, "won" => g.won, "van" => &van, "van_holds" => g.van_holds() as i64,
+            "cores" => g.cores, "runs" => g.runs, "won" => g.won, "paint" => g.paint.as_str(), "van" => &van, "van_holds" => g.van_holds() as i64,
             "upgrades" => &upgrades.collect::<Array<VarDictionary>>(), "blueprints" => &blueprints.collect::<Array<VarDictionary>>(),
         }
     }
@@ -253,6 +253,12 @@ impl Game {
     #[func]
     fn copy(&mut self, piece: GString) -> bool {
         self.at_home(|g, c| g.copy(c, &piece.to_string()))
+    }
+
+    /// Paints the mech at home in one of the colours in `coats.gd`.
+    #[func]
+    fn repaint(&mut self, colour: GString) -> bool {
+        self.at_home(|g, _| g.repaint(&colour.to_string()))
     }
 
     /// Fills the bins with two of everything, for trying things out.

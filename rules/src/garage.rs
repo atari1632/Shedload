@@ -82,6 +82,8 @@ pub struct Garage {
     pub blueprints: Vec<Blueprint>,
     /// What's meant to go along on the next run, by id.
     pub(crate) spares: Vec<String>,
+    /// What colour the mech is painted. The screens know what each one looks like.
+    pub paint: String,
 }
 
 fn no<T>(words: impl Into<String>) -> Result<T, String> {
@@ -91,7 +93,7 @@ fn no<T>(words: impl Into<String>) -> Result<T, String> {
 impl Garage {
     pub fn new(content: &Content) -> Garage {
         let bench = Bench::new(content, &["strider"], &["hauler"], [&["scattergun"], &["laser"], &[]]).expect("the parts a game starts with");
-        let mut garage = Garage { cores: 0, runs: 0, won: 0, levels: [0; Upgrade::ALL.len()], bench, blueprints: Vec::new(), spares: Vec::new() };
+        let mut garage = Garage { cores: 0, runs: 0, won: 0, levels: [0; Upgrade::ALL.len()], bench, blueprints: Vec::new(), spares: Vec::new(), paint: String::new() };
         content.starters.iter().for_each(|id| garage.bench.give(content, id));
         garage
     }
@@ -104,6 +106,15 @@ impl Garage {
                 self.bench.give(content, &c.id);
             }
         }
+    }
+
+    /// Paints the mech, by the name of a colour. Nothing else changes.
+    pub fn repaint(&mut self, colour: &str) -> Result<(), String> {
+        if colour.len() > 24 || !colour.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
+            return no("There's no such paint.");
+        }
+        self.paint = colour.into();
+        Ok(())
     }
 
     pub fn level(&self, upgrade: Upgrade) -> i32 {

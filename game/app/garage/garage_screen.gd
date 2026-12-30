@@ -37,7 +37,7 @@ func _exit_tree() -> void:
 
 
 func _pages() -> Array:
-	var pages := [["van", "The van, %d of %d" % [_packed(), _home.van_holds]], ["upgrades", "Upgrades"], ["blueprints", "Blueprints"]]
+	var pages := [["van", "The van, %d of %d" % [_packed(), _home.van_holds]], ["upgrades", "Upgrades"], ["blueprints", "Blueprints"], ["paint", "Paint"]]
 	if _has_lathe():
 		pages.insert(2, ["lathe", "Lathe"])
 	return pages
@@ -55,6 +55,7 @@ func _has_lathe() -> bool:
 func refresh() -> void:
 	_home = game.garage()
 	_run = game.run()
+	Coats.on = _home.paint
 	_purse.text = Words.count(_home.cores, "core")
 	tinker.refresh()
 	if name_box.get_parent() != null:
@@ -89,6 +90,7 @@ func _fill() -> void:
 		"lathe": _fill_lathe()
 		"upgrades": _fill_upgrades()
 		"blueprints": _fill_blueprints()
+		"paint": _fill_paint()
 
 
 func _fill_van() -> void:
@@ -157,6 +159,18 @@ func _fill_blueprints() -> void:
 			AskBox.put(self, "Throw away %s?" % plan.name, "It can't be brought back.", [
 				["Throw it away", func() -> void: attempt(game.discard(i))],
 				["Keep it", func() -> void: pass]]))
+
+
+func _fill_paint() -> void:
+	var body := Painted.frame("body", Kit.one(tinker.bench.parts.body.id).look)
+	for id: String in Coats.ALL:
+		var card := Card.make(Vector2(196, 94), {"title": Coats.ALL[id].name, "words": "On it now" if id == _home.paint else "", "picture": Painted.portrait(body, id), "times": 2})
+		card.disabled = id == _home.paint
+		card.pressed.connect(func() -> void:
+			attempt(game.repaint(id))
+			note("%s it is." % Coats.ALL[id].name, Look.MEND))
+		_put(card)
+	_hint("It costs nothing, and does nothing. It does look good, though.")
 
 
 func _keep() -> void:

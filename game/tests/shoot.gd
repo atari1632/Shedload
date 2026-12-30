@@ -298,6 +298,9 @@ func _shoot_run(app: App) -> void:
 	garage._keep()
 	garage.turn_to("blueprints")
 	await _shoot("blueprints")
+	garage.turn_to("paint")
+	garage._cards.get_child(4).pressed.emit()
+	await _shoot("paint")
 	garage.set_out()
 	var seen := {}
 	for step in 400:

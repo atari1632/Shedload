@@ -237,6 +237,9 @@ pub fn garage_text(garage: &Garage) -> String {
     for upgrade in Upgrade::ALL {
         let _ = writeln!(body, "level {} {}", upgrade.id(), garage.level(upgrade));
     }
+    if !garage.paint.is_empty() {
+        let _ = writeln!(body, "paint {}", garage.paint);
+    }
     let _ = write!(body, "mech\n{}", bench_text(&garage.bench));
     // Each component once, with how many there are.
     for all in garage.bench.bins.chunk_by(|a, b| a == b) {
@@ -290,6 +293,7 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
                 let upgrade = Upgrade::find(id).ok_or(DAMAGED)?;
                 garage.levels[upgrade as usize] = number::<i32>(level)?.clamp(0, upgrade.costs().len() as i32);
             }
+            "paint" => garage.repaint(rest).or_else(|_| damaged())?,
             "mech" => garage.bench = read_bench(content, &mut lines)?,
             "bin" => {
                 let (id, count) = split(rest);

@@ -15,20 +15,7 @@ extends RefCounted
 
 const JOINTS := "res://art/machines/joints.json"
 ## The picture used for each type of weapon that hasn't got one with its own name.
-const LIKE := {
-	"rotary_gun": "autocannon", "long_rifle": "autocannon", "rail_driver": "autocannon", "grenade_thrower": "autocannon",
-	"acid_sprayer": "acid", "acid_lobber": "acid", "foam_gun": "foam", "flamethrower": "fire", "napalm_lobber": "fire",
-	"drill": "chainsaw", "pile_driver": "harpoon", "wrecking_ball": "harpoon", "grabber": "harpoon",
-	"pulse_gun": "laser", "arc_coil": "laser", "microwave_dish": "laser", "plasma_caster": "laser",
-	"rocket_rack": "mortar", "howitzer": "mortar", "mine_layer": "mortar",
-}
-
-## The same for a frame, by what it goes on, or by what it looks most like.
-const FRAME_LIKE := {
-	"backjoint": "legs", "four_legs": "legs", "spider": "legs", "six_wheeler": "wheels", "big_wheels": "wheels", "trike": "wheels",
-	"quad_tracks": "tracks", "half_track": "tracks", "hover_skirt": "wheels",
-	"gunship": "hauler", "van": "hauler", "dome": "scout", "skeleton": "scout", "bunker": "bulwark",
-}
+const LIKE := {"acid_sprayer": "acid", "foam_gun": "foam", "flamethrower": "fire"}
 
 static var _joints := {}
 
@@ -108,15 +95,14 @@ static func of(unit: Dictionary, facing: int, ways := {}) -> Array[Piece]:
 				var turned: int = ways.get("roof", facing)
 				var spot := body.joint("roof")
 				if spot == Vector2.INF:
-					spot = Vector2(body.shown().get_center().x, body.shown().position.y + 6)
+					spot = Vector2(body.shown().get_center().x, body.shown().position.y + 8)
 				made.append_array(_arm(rig.roof, from_behind(turned), mirrored(turned), "roof", spot, paint))
 	return made
 
 
 ## The picture of a chassis or a body: "chassis_legs".
 static func frame(kind: String, id: String) -> String:
-	var name := "%s_%s" % [kind, id]
-	return name if not _facts(name, "front").is_empty() else "%s_%s" % [kind, FRAME_LIKE.get(id, id)]
+	return "%s_%s" % [kind, id]
 
 
 ## A weapon by itself, coming towards you, with its shoulder in the middle.
@@ -128,7 +114,8 @@ static func gun(weapon: Dictionary) -> Array[Piece]:
 static func _arm(weapon: Dictionary, behind: bool, flip: bool, slot: String, place: Vector2, paint: String) -> Array[Piece]:
 	var made: Array[Piece] = []
 	var main_name: String = "arm_" + LIKE.get(weapon.id, weapon.id)
-	var main := _picture(main_name, behind, flip, slot, "at", place, paint)
+	# On the roof it's bolted straight down, with no shoulder.
+	var main := _picture(main_name, behind, flip, slot, "bolt" if slot == "roof" else "at", place, ("_roof" if slot == "roof" else "") + paint)
 	if main == null:
 		return made
 	made.append(main)
@@ -193,10 +180,11 @@ static func muzzle(pieces: Array[Piece], slot: String) -> Vector2:
 	return found
 
 
-## One part by itself, standing still and coming towards you, without the empty space round it.
-static func portrait(name: String) -> Texture2D:
+## One of your parts by itself, standing still and coming towards you, without the empty
+## space round it. `coat` is a colour from `Coats`, or the one your mech wears.
+static func portrait(name: String, coat := Coats.on) -> Texture2D:
 	var facts: Dictionary = _facts(name, "front")
-	var sheet := Art.picture("machines/%s_front" % name)
+	var sheet := Coats.picture("machines/%s_front" % name, coat)
 	if facts.is_empty() or sheet == null:
 		return null
 	var cut := AtlasTexture.new()
@@ -219,7 +207,8 @@ static func _piece(name: String, facing: int, slot: String, joint: String, place
 static func _picture(name: String, behind: bool, flip: bool, slot: String, joint: String, place: Vector2, paint := "") -> Piece:
 	var view := "back" if behind else "front"
 	var facts := _facts(name, view)
-	var sheet := Art.picture("machines/%s_%s%s" % [name, view, paint])
+	var ours := not paint.ends_with("_enemy") and not name.begins_with("foe_")
+	var sheet := Coats.picture("machines/%s_%s%s" % [name, view, paint], Coats.on if ours else "")
 	if facts.is_empty() or sheet == null:
 		return null
 	var made := Piece.new()
