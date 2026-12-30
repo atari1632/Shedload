@@ -322,6 +322,15 @@ static func flow(words: String, wide: float, size: int, centred := false) -> Dic
 	return {"runs": runs, "height": rows.size() * step, "lines": rows.size(), "wide": widest, "size": size}
 
 
+## The same, in letters small enough to keep it within a height.
+static func flow_in(words: String, area: Vector2, size: int, smallest := 11) -> Dictionary:
+	var laid := flow(words, area.x, size)
+	while size > smallest and laid.height > area.y:
+		size -= 1
+		laid = flow(words, area.x, size)
+	return laid
+
+
 static func is_strong(word: String) -> bool:
 	var bare := word.lstrip("(+-")
 	return bare != "" and bare[0].is_valid_int()

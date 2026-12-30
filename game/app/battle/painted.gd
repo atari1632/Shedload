@@ -120,12 +120,28 @@ static func muzzle(pieces: Array[Piece], slot: String) -> Vector2:
 	return Vector2.INF
 
 
-## A picture, with one of its joints at a place on screen.
-static func _piece(name: String, facing: int, slot: String, joint: String, place: Vector2, paint := "") -> Piece:
+## One part by itself, standing still and coming towards you, without the empty space round it.
+static func portrait(name: String) -> Texture2D:
+	var facts: Dictionary = _facts(name, "front")
+	var sheet := Art.picture("machines/%s_front" % name)
+	if facts.is_empty() or sheet == null:
+		return null
+	var cut := AtlasTexture.new()
+	cut.atlas = sheet
+	cut.region = Rect2(facts.box[0], facts.box[1], facts.box[2], facts.box[3])
+	return cut
+
+
+static func _facts(name: String, view: String) -> Dictionary:
 	if _joints.is_empty():
 		_joints = JSON.parse_string(FileAccess.get_file_as_string(JOINTS)) if FileAccess.file_exists(JOINTS) else {"none": {}}
+	return _joints.get(name, {}).get(view, {})
+
+
+## A picture, with one of its joints at a place on screen.
+static func _piece(name: String, facing: int, slot: String, joint: String, place: Vector2, paint := "") -> Piece:
 	var view := "back" if from_behind(facing) else "front"
-	var facts: Dictionary = _joints.get(name, {}).get(view, {})
+	var facts := _facts(name, view)
 	var sheet := Art.picture("machines/%s_%s%s" % [name, view, paint])
 	if facts.is_empty() or sheet == null:
 		return null

@@ -46,6 +46,10 @@ Choices made while building, with the reason and how hard each is to undo. The o
 | 26 | Each part is painted by itself, from two views, and mirrored for the other two | One picture works on every mech. It passed: every painted mix fits, in all four directions, and `./check.sh` now tests it | Hard |
 | 27 | A mech is painted only if all its parts are. If not, all of it is blocks | A mech that's half painted looks broken | Easy |
 | 28 | Enemy mechs use your parts, repainted by `art/pack.py` | The Warden has the same parts as you, and would have looked like your twin. It costs no credits | Easy |
-| 29 | Only chassis and husk walkers have walking frames. The body follows the chassis, and arms kick back in code | Every part would otherwise need its own frames for every chassis | Easy to add to |
+| 29 | Only chassis and enemies that move have walking frames. The body follows the chassis, and arms kick back in code | Every part would otherwise need its own frames for every chassis | Easy to add to |
 | 30 | Walking a tile takes 0.17 seconds, up from 0.12 | The steps couldn't be seen at the old speed | Easy, in `_play_moves` |
 | 31 | Scrub is paler than trees | You can walk through one and not the other | Easy, in `art/pack.py` |
+| 32 | Parts are shown on cards and buttons by their own field pictures. Only mods, upgrades, scrap and cores have icons | What you pick is what you see on the mech, and it cost nothing to paint | Easy |
+| 33 | Wrecked parts smoke, as well as going dark | You can tell at a glance which arm is gone, on your mech and on the Warden | Easy |
+| 34 | The pointer that shows which way a machine faces lies further out for wide ones, and over the next tile's ground | Tracks hid it going away from you, and the ground hid it coming towards you | Easy, in `unit_view.gd` |
+| 35 | Only the dark belts of the tracks move | The painter let the yellow guards shimmer as well | Easy, in `art/pack.py` |

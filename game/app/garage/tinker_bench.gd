@@ -52,7 +52,7 @@ func _ready() -> void:
 	panel.size = Vector2(556, 415)
 	add_child(panel)
 	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 7)
+	column.add_theme_constant_override("separation", 5)
 	panel.add_child(column)
 	var top := HBoxContainer.new()
 	_name.theme_type_variation = "HeadingLabel"
@@ -91,7 +91,9 @@ func refresh(run := {}) -> void:
 		tab.corner = Words.PARTS[each]
 		tab.foot = _state(item)
 		tab.foot_colour = Look.HARM if item.get("wrecked", false) else (Look.HAZARD if item.get("spare", 0) > 0 else Look.FAINT)
-		tab.queue_redraw()
+		tab.picture = null if item.is_empty() else Thumb.part(item.kind, item.id)
+		tab.tint = UnitView.WRECKED if item.get("wrecked", false) else Color.WHITE
+		tab.refresh()
 	_show_part(bench.parts[part], run)
 	look({})
 
@@ -140,8 +142,10 @@ func _show_mods(item: Dictionary) -> void:
 		slot.disabled = not filled
 		if filled:
 			slot.theme_type_variation = "Button"
+			slot.icon = Thumb.icon(item.mods[i].id)
 			offer(slot, {"do": "take_mod", "part": part, "at": i})
 	var any := false
+	var many: bool = bench.mods.filter(func(m: Dictionary) -> bool: return m.fits == item.kind).size() > 3
 	for i: int in bench.mods.size():
 		var each: Dictionary = bench.mods[i]
 		if each.fits != item.kind:
@@ -154,6 +158,11 @@ func _show_mods(item: Dictionary) -> void:
 			_loose.add_child(words)
 		var why: String = each[part]
 		var button := _button(_loose, each.name, each.text + ("\n" + why if why != "" else ""))
+		button.icon = Thumb.icon(each.id)
+		if many and button.icon != null:
+			# There's only room for their names while there are few.
+			button.text = ""
+			button.tooltip_text = "%s\n%s" % [each.name, button.tooltip_text]
 		button.disabled = why != ""
 		offer(button, {"do": "add_mod", "part": part, "from": i})
 

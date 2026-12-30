@@ -13,6 +13,7 @@ var _run := {}
 func _ready() -> void:
 	tinker.home = true
 	_title.text = "Garage"
+	_coin.show_picture(Thumb.icon("core"))
 	name_box.placeholder_text = "Name for a blueprint"
 	name_box.max_length = 24
 	name_box.custom_minimum_size = Vector2(260, 0)
@@ -68,7 +69,8 @@ func _fill() -> void:
 func _fill_parts() -> void:
 	for item: Dictionary in game.shelf(true, tinker.part):
 		var locked: bool = item.cost > 0
-		var card := Card.make(CARD, {"title": item.name, "words": item.text, "corner": "Fitted" if item.fitted else (Words.count(item.cost, "core") if locked else "")})
+		var card := Card.make(CARD, {"title": item.name, "words": item.text, "corner": "Fitted" if item.fitted else (Words.count(item.cost, "core") if locked else ""),
+			"picture": Thumb.part(item.kind, item.id), "tint": Color(0.4, 0.42, 0.4) if locked else Color.WHITE})
 		card.tooltip_text = Words.facts(item) + ("\nLocked. You can also take one from an enemy mech, on a run you win." if locked and item.kind == "weapon" else "")
 		card.toggle_mode = true
 		card.set_pressed_no_signal(item.fitted)
@@ -104,6 +106,7 @@ func _fill_upgrades() -> void:
 			"title": each.name, "corner": "%d of %d" % [each.level, each.most], "words": each.text,
 			"foot": "As good as it gets" if full else "Next: %s" % Words.count(each.cost, "core"),
 			"foot_colour": Look.FAINT if full else (Look.MEND if each.cost <= _home.cores else Look.HARM),
+			"picture": Thumb.icon(each.id),
 		})
 		card.disabled = full or each.cost > _home.cores
 		card.pressed.connect(func() -> void:
@@ -123,7 +126,7 @@ func _fill_blueprints() -> void:
 	_cards.add_child(row)
 	for i: int in _home.blueprints.size():
 		var plan: Dictionary = _home.blueprints[i]
-		var card := Card.make(CARD, {"title": plan.name, "words": plan.parts})
+		var card := Card.make(CARD, {"title": plan.name, "words": plan.parts, "picture": Thumb.icon("blueprint")})
 		card.pressed.connect(func() -> void:
 			AskBox.put(self, "Rebuild as %s?" % plan.name, "The mech changes to this blueprint. How it's tuned now is lost, unless you've kept it as one too.", [
 				["Rebuild", func() -> void: attempt(game.follow(i))],

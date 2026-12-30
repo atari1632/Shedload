@@ -10,6 +10,7 @@ var _run := {}
 func _ready() -> void:
 	tinker.home = false
 	_title.text = "Workshop"
+	_coin.show_picture(Thumb.icon("scrap"))
 	route.position = Vector2(440, 14)
 	route.size = Vector2(440, 50)
 	add_child(route)
@@ -46,7 +47,8 @@ func _fill() -> void:
 			var enough: bool = ware.price <= _run.scrap
 			var card := Card.make(Vector2(264, 132), {
 				"title": item.name, "corner": Words.KINDS[item.kind], "words": item.text,
-				"foot": "Buy for %d scrap" % ware.price, "foot_colour": Look.MEND if enough else Look.HARM})
+				"foot": "Buy for %d scrap" % ware.price, "foot_colour": Look.MEND if enough else Look.HARM,
+				"picture": Thumb.part(item.kind, item.id)})
 			card.tooltip_text = Words.facts(item)
 			card.disabled = not enough
 			card.pressed.connect(func() -> void:
@@ -65,7 +67,8 @@ func _fill() -> void:
 		var card := Card.make(Vector2(195, 108), {
 			"title": item.name, "words": item.text, "corner": Words.count(item.spare, "point") if item.spare > 0 else "",
 			"foot": "Wrecked" if item.wrecked else ("%d of %d armour" % [item.armour, item.full]),
-			"foot_colour": Look.HARM if item.wrecked or item.armour < item.full else Look.FAINT})
+			"foot_colour": Look.HARM if item.wrecked or item.armour < item.full else Look.FAINT,
+			"picture": Thumb.part(item.kind, item.id), "tint": UnitView.WRECKED if item.wrecked else Color.WHITE})
 		card.tooltip_text = Words.facts(item) + "\nClick to fit it."
 		_put(card, "Sell for %d scrap" % item.worth, func() -> void: attempt(game.sell(item.from)))
 		tinker.offer(card, item.change)

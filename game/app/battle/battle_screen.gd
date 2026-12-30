@@ -25,6 +25,8 @@ var _going := -1          ## The facing a click would give.
 var _held := Vector2i(-1, -1)
 var _panning := false
 var _guard := PressGuard.new()
+var _shape := ""          ## How the last shot travelled.
+var _drowned := -1        ## The last machine lost to deep water.
 var _over: Control
 ## The run this battle is part of, as it stood at the start. Empty for practice.
 var _run := {}
@@ -519,6 +521,8 @@ func _play_one(e: Dictionary) -> void:
 			var part: String = "" if shown.unit.rig.is_empty() else " " + Words.PARTS[e.part].to_lower()
 			tags.rise(e.cell, "-%d%s" % [e.amount, part], Look.HARM if mech else Look.LAMP, 26 if e.amount > 0 else 18)
 			_flash(shown)
+			if e.amount > 0:
+				field.effect("glow" if _shape == "beam" else "spark", 0.2, [shown.position + shown.bounds().get_center()])
 			if mech:
 				view.units[0].armour[e.part] = e.left
 				hud.mech.show_view(view, {})
@@ -550,9 +554,13 @@ func _play_one(e: Dictionary) -> void:
 		"collided":
 			field.effect("burst", 0.3, [Iso.middle(e.cell, 14)], Look.BONE)
 			_shake(3.0)
-		"drowned": field.effect("splash", 0.6, [Iso.middle(e.cell)], Color("a9d8df"))
+		"drowned":
+			field.effect("splash", 0.7, [Iso.middle(e.cell, field.height(e.cell))], Color("a9d8df"))
+			_drowned = e.unit
 		"destroyed":
-			field.effect("blast", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 18)], Look.HEAT)
+			# Water puts out the fire.
+			if e.unit != _drowned:
+				field.effect("blast", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 18)], Look.HEAT)
 			if e.scrap > 0:
 				tags.rise(e.cell, "+%d scrap" % e.scrap, Look.MEND, 20)
 			field.remove_unit(e.unit)
@@ -584,6 +592,7 @@ func _play_one(e: Dictionary) -> void:
 
 
 func _play_shot(e: Dictionary) -> void:
+	_shape = e.shape
 	var from := Iso.middle(e.from, field.height(e.from) + 24)
 	var colour := Look.LAMP if e.unit == 0 else Look.HARM
 	var shown: UnitView = field.units.get(e.unit)

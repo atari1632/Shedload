@@ -22,7 +22,9 @@ func _ready() -> void:
 	_title.position = Vector2(20, 8)
 	_purse.theme_type_variation = "HeadingLabel"
 	_purse.add_theme_color_override("font_color", Look.HAZARD)
-	_purse.position = Vector2(250, 22)
+	_purse.position = Vector2(264, 22)
+	var coin := Thumb.new(Thumb.icon("scrap"))
+	coin.position = Vector2(226, 18)
 	route.position = Vector2(440, 14)
 	route.size = Vector2(440, 50)
 	_picks.theme_type_variation = "HeadingLabel"
@@ -48,7 +50,7 @@ func _ready() -> void:
 	leave.pressed.connect(func() -> void: _then(game.go_on()))
 	leave.position = Vector2(896, 722)
 	leave.size = Vector2(368, 62)
-	for each: Control in [_title, _purse, route, _picks, _offers, facts, _sides, _note, home, leave]:
+	for each: Control in [_title, coin, _purse, route, _picks, _offers, facts, _sides, _note, home, leave]:
 		add_child(each)
 	refresh()
 
@@ -85,14 +87,24 @@ func refresh() -> void:
 
 
 func _card(offer: Dictionary, at: int) -> Card:
-	var area := Vector2(281, 164)
+	# With more than two rows of them there's no room for large pictures.
+	var tall: bool = game.run().offers.size() <= 6
+	var area := Vector2(281, 238 if tall else 164)
+	var card := _offer_card(offer, at, area)
+	card.tall = tall
+	card.times = 2 if tall else 1
+	return card
+
+
+func _offer_card(offer: Dictionary, at: int, area: Vector2) -> Card:
 	match offer.type:
 		"part":
 			var item: Dictionary = offer.item
 			var hurt: bool = item.repair > 0
 			var card := Card.make(area, {
 				"title": item.name, "corner": Words.KINDS[item.kind], "words": "%s\n%s" % [item.text, Words.facts(item)],
-				"foot": "%d scrap to repair" % item.repair if hurt else "In good order", "foot_colour": Look.HARM if hurt else Look.MEND})
+				"foot": "%d scrap to repair" % item.repair if hurt else "In good order", "foot_colour": Look.HARM if hurt else Look.MEND,
+				"picture": Thumb.part(item.kind, item.id), "tint": UnitView.WRECKED if item.wrecked else Color.WHITE})
 			var place: String = _side if item.kind == "weapon" else item.kind
 			for enter: Signal in [card.mouse_entered, card.focus_entered]:
 				enter.connect(func() -> void: facts.show_facts(_bench.facts, game.try_out(false, {"do": "fit", "part": place, "offer": at})))
@@ -100,8 +112,8 @@ func _card(offer: Dictionary, at: int) -> Card:
 				leave.connect(func() -> void: facts.show_facts(_bench.facts))
 			return card
 		"mod":
-			return Card.make(area, {"title": offer.mod.name, "corner": "Mod", "words": offer.mod.text, "foot": "Goes on a %s" % Words.KINDS[offer.mod.fits].to_lower()})
-	return Card.make(area, {"title": "%d scrap" % offer.scrap, "words": "For repairs, parts and points."})
+			return Card.make(area, {"title": offer.mod.name, "corner": "Mod", "words": offer.mod.text, "foot": "Goes on a %s" % Words.KINDS[offer.mod.fits].to_lower(), "picture": Thumb.icon(offer.mod.id)})
+	return Card.make(area, {"title": "%d scrap" % offer.scrap, "words": "For repairs, parts and points.", "picture": Thumb.icon("scrap")})
 
 
 func _then(worked: bool) -> void:

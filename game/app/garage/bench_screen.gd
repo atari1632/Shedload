@@ -8,6 +8,8 @@ var tab := ""
 
 var _title := Label.new()
 var _purse := Label.new()
+## What's in the purse, cores or scrap.
+var _coin := Thumb.new()
 var _top := HBoxContainer.new()
 var _tabs := HBoxContainer.new()
 var _cards := HFlowContainer.new()
@@ -20,7 +22,8 @@ func _ready() -> void:
 	_title.position = Vector2(20, 8)
 	_purse.theme_type_variation = "HeadingLabel"
 	_purse.add_theme_color_override("font_color", Look.HAZARD)
-	_purse.position = Vector2(250, 22)
+	_purse.position = Vector2(264, 22)
+	_coin.position = Vector2(226, 18)
 	_top.alignment = BoxContainer.ALIGNMENT_END
 	_top.position = Vector2(864, 18)
 	_top.size = Vector2(400, 36)
@@ -53,7 +56,7 @@ func _ready() -> void:
 	_corner.position = Vector2(896, 676)
 	_corner.size = Vector2(368, 110)
 	_corner.alignment = BoxContainer.ALIGNMENT_END
-	for each: Control in [_title, _purse, _top, tinker, strip, _note, _corner]:
+	for each: Control in [_title, _coin, _purse, _top, tinker, strip, _note, _corner]:
 		add_child(each)
 	if tab == "":
 		tab = _pages()[0][0]

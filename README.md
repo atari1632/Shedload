@@ -2,7 +2,7 @@
 
 A turn-based, isometric mech game for tinkerers. You cross a strip of hostile country a tile at a time, beat the machines in the way, and rebuild your mech between maps.
 
-It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to. The first pixel art is in: the ground, every enemy, and the Hauler on legs or tracks with a shotgun, a laser or an autocannon. A mech with any other part is still drawn as plain blocks, and there's no sound yet.
+It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to. All of it is painted: every part, enemy, mod and kind of ground. There's no sound yet.
 
 ## Play it
 

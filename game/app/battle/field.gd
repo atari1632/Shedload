@@ -479,8 +479,9 @@ func _hatch(pen: Blocks, cell: Vector2i, colour: Color) -> void:
 
 # ---- Effects ----
 
-## Shows something for a moment. `what` is "line", "beam", "lob", "tiles", "flash", "burst", "blast"
-## or "splash". A blast is a burst with a fireball in it.
+## Shows something for a moment. `what` is "line", "beam", "lob", "tiles", "flash", "spark", "glow",
+## "burst", "blast" or "splash". A blast is a burst with a fireball in it, a spark is metal being
+## hit, and a glow is where a laser lands.
 func effect(what: String, seconds: float, points: Array, colour := Look.LAMP) -> void:
 	if not Motion.off():
 		_playing.append({"what": what, "age": 0.0, "life": Motion.time(seconds), "points": points, "colour": colour})
@@ -505,6 +506,10 @@ func _draw_effects() -> void:
 				var at: Vector2 = points[0].lerp(points[1], t) - Vector2(0, sin(t * PI) * 70)
 				pen.speck(at - Vector2(3, 3), Vector2(6, 6), Look.OUTLINE)
 				pen.speck(at - Vector2(2, 2), Vector2(4, 4), colour)
+			"flash" when _film("flash", points[0], t): pass
+			"spark": _film("spark", points[0], t)
+			"glow": _film("glow", points[0], t)
+			"splash" when _film("splash", points[0], t, Vector2(0, -15)): pass
 			"flash":
 				for i in 8:
 					var out := Vector2.from_angle(TAU * i / 8.0) * Vector2(1, 0.8) * (5.0 if i % 2 == 0 else 3.0) * (1.0 - t * 0.5)
@@ -514,11 +519,8 @@ func _draw_effects() -> void:
 				for cell: Vector2i in points:
 					_tint(pen, cell, Color(colour, 0.8 * (1 - t)), 0.03)
 			"burst", "splash", "blast":
-				var fire := Art.picture("effects/burst")
-				if e.what == "blast" and fire != null:
-					var tall := fire.get_height()
-					var frame := int(t * fire.get_width() / tall)
-					_effects.draw_texture_rect_region(fire, Rect2(points[0] - Vector2(tall, tall) / 2, Vector2(tall, tall)), Rect2(frame * tall, 0, tall, tall))
+				if e.what == "blast":
+					_film("burst", points[0], t)
 				for i in 14:
 					var turn := TAU * i / 14.0 + _luck(Vector2i(points[0]), i)
 					var far := (10.0 + 26.0 * _luck(Vector2i(points[0]), 50 + i)) * sqrt(t)
@@ -526,3 +528,15 @@ func _draw_effects() -> void:
 					var wide := roundf(5 * (1 - t)) + 1
 					pen.speck(at, Vector2(wide, wide), colour.lerp(Look.OUTLINE if e.what != "splash" else Color.WHITE, t * 0.7))
 	pen.flush(_effects)
+
+
+## One picture of a painted effect, `t` of the way through, or false if there isn't one.
+func _film(name: String, at: Vector2, t: float, shift := Vector2.ZERO) -> bool:
+	var sheet := Art.picture("effects/" + name)
+	if sheet == null:
+		return false
+	var side := float(sheet.get_height())
+	var frames := int(sheet.get_width() / side)
+	var frame := mini(int(t * frames), frames - 1)
+	_effects.draw_texture_rect_region(sheet, Rect2((at + shift - Vector2(side, side) / 2).round(), Vector2(side, side)), Rect2(frame * side, 0, side, side))
+	return true

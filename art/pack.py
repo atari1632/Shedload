@@ -89,6 +89,21 @@ def rises(frames, top):
     return out
 
 
+def only_belts(frames):
+    """Tracks as they roll. The painter let the yellow guards and the deck shimmer too, so only
+    what's dark in the still picture may change."""
+    def dark(p):
+        h, s, v = colorsys.rgb_to_hsv(*(c / 255 for c in p[:3]))
+        return p[3] and v < 0.36 and not (s > 0.5 and v > 0.25)
+    still = frames[0]
+    out = [still]
+    for frame in frames[1:]:
+        rolled = still.copy()
+        rolled.putdata([b if dark(a) and dark(b) else a for a, b in zip(still.get_flattened_data(), frame.get_flattened_data())])
+        out.append(rolled)
+    return out
+
+
 def repainted(image):
     """The same part on an enemy mech: rust red where yours is yellow, and a red visor."""
     out = image.copy()
@@ -109,6 +124,8 @@ def machines():
     for name, views in joints.items():
         for view, at in views.items():
             frames = [biggest_piece(load(p.relative_to(FROM))) for p in sorted((FROM / "machines").glob(f"{name}_{view}_[0-9][0-9].png"))]
+            if name == "chassis_tracks":
+                frames = only_belts(frames)
             if "top" in at and len(frames) > 1:
                 at["rises"] = rises(frames, at["top"])
             strip(frames, f"machines/{name}_{view}.png")
@@ -226,10 +243,40 @@ def ground():
         strip(faces, f"ground/{name}.png")
 
 
+def outwards(image, rings):
+    """One picture of sparks, made to fly out: each frame shows what's between two distances
+    from its middle."""
+    frames = []
+    for near, far in rings:
+        frame = Image.new("RGBA", image.size)
+        for y in range(image.height):
+            for x in range(image.width):
+                if near <= ((x + 0.5 - image.width / 2) ** 2 + (y + 0.5 - image.height / 2) ** 2) ** 0.5 < far:
+                    frame.putpixel((x, y), image.getpixel((x, y)))
+        frames.append(frame)
+    return frames
+
+
 def effects():
-    bursts = sorted((FROM / "effects").glob("burst_[0-9][0-9].png"))
-    if bursts:
-        strip([load(p.relative_to(FROM)) for p in bursts], "effects/burst.png")
+    def painted(name):
+        return [load(p.relative_to(FROM)) for p in sorted((FROM / "effects").glob(f"{name}_[0-9][0-9].png"))]
+    for name in ("burst", "splash"):
+        strip(painted(name), f"effects/{name}.png")
+    # The thin end of the wisp, fading as it rises.
+    wisps = []
+    for frame in painted("smoke"):
+        frame = frame.crop((12, 22, 52, 62))
+        frame.putdata([p[:3] + (round(p[3] * 0.8 * min((i // 40 + 1) / 20, 1)),) for i, p in enumerate(frame.get_flattened_data())])
+        wisps.append(frame)
+    strip(wisps, "effects/smoke.png")
+    strip(outwards(painted("flash")[0].crop((14, 14, 50, 50)), [(0, 11), (0, 30), (5, 30)]), "effects/flash.png")
+    strip(outwards(painted("spark")[0], [(0, 14), (6, 27), (16, 45), (25, 45)]), "effects/spark.png")
+    strip(outwards(painted("glow")[0], [(0, 12), (0, 40), (0, 40), (9, 40)]), "effects/glow.png")
+
+
+def icons():
+    for path in sorted((FROM / "icons").glob("*.png")):
+        strip([load(path.relative_to(FROM))], f"icons/{path.name}")
 
 
 def props():
@@ -245,3 +292,4 @@ if __name__ == "__main__":
     ground()
     props()
     effects()
+    icons()

@@ -10,6 +10,7 @@ extends SceneTree
 const NEAR := 1
 
 var _pictures := {}
+var _measured := {}
 var _wrong: Array[String] = []
 var _tried := 0
 
@@ -35,7 +36,7 @@ func _initialize() -> void:
 						for facing in 4:
 							_fit(drive, body, left, right, facing)
 	Iso.down = true
-	print("Fitted %d mechs from %d chassis, %d bodies and %d weapons" % [_tried, painted.chassis.size(), painted.body.size(), painted.arm.size()])
+	print("Fitted %d mechs, with %d different joints, from %d chassis, %d bodies and %d weapons" % [_tried, _measured.size(), painted.chassis.size(), painted.body.size(), painted.arm.size()])
 	for each in _wrong.slice(0, 20):
 		print("WRONG  ", each)
 	quit(0 if _wrong.is_empty() and _tried > 0 else 1)
@@ -62,7 +63,12 @@ func _fit(drive: String, body: String, left: String, right: String, facing: int)
 			_wrong.append("%s: the far arm is drawn over the near one" % name)
 
 
+## The same two pictures joined in the same way always meet alike, so they're measured once.
 func _meet(name: String, a: Painted.Piece, b: Painted.Piece, at: Vector2) -> void:
+	var how := [a.sheet.resource_path, a.flip, at - a.at, b.sheet.resource_path, b.flip, at - b.at]
+	if _measured.has(how):
+		return
+	_measured[how] = true
 	for piece: Painted.Piece in [a, b]:
 		if not _paint_near(piece, at):
 			_wrong.append("%s: nothing is painted where the %s joins on" % [name, piece.slot])
