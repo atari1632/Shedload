@@ -51,7 +51,18 @@ static func _pair(to: Array[Block], f: Vector2, r: Vector2, z: Vector2, colour: 
 
 ## A unit from the rules' view of it.
 static func of(unit: Dictionary) -> Array[Block]:
+	if unit.get("hidden", false):
+		return mound()
 	return foe(unit.kind) if unit.rig.is_empty() else mech(unit.rig, unit.armour, PAINT if unit.id == 0 else RUST)
+
+
+## Where somebody has dug themselves in.
+static func mound() -> Array[Block]:
+	var all: Array[Block] = []
+	_add(all, Vector2(-0.3, 0.3), Vector2(-0.3, 0.3), Vector2(0, 3), Color("5b4630"))
+	_add(all, Vector2(-0.2, 0.2), Vector2(-0.2, 0.2), Vector2(3, 7), Color("6d5539"))
+	_add(all, Vector2(-0.08, 0.1), Vector2(-0.1, 0.08), Vector2(7, 10), Color("7c6242"))
+	return all
 
 
 static func mech(rig: Dictionary, armour: Dictionary, paint: Color) -> Array[Block]:

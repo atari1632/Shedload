@@ -208,6 +208,7 @@ impl Item {
     pub fn chassis(&self, content: &Content) -> Chassis {
         let (main, sums) = (self.main(content), self.sums(content));
         Chassis {
+            pieces: self.pieces.clone(),
             id: main.id.clone(),
             name: self.called(content),
             look: main.look.clone(),
@@ -233,6 +234,7 @@ impl Item {
     pub fn body(&self, content: &Content) -> Body {
         let (main, sums) = (self.main(content), self.sums(content));
         Body {
+            pieces: self.pieces.clone(),
             id: main.id.clone(),
             name: self.called(content),
             look: main.look.clone(),
@@ -496,7 +498,14 @@ impl Bench {
 
     /// Builds another mech out of what's here. Whatever is missing, something plain does.
     pub fn follow(&mut self, content: &Content, plan: &Bench) {
-        self.bins = self.everything(content);
+        let all = self.everything(content);
+        self.remake(content, plan, all);
+    }
+
+    /// Builds a mech out of these components and no others.
+    pub(crate) fn remake(&mut self, content: &Content, plan: &Bench, mut all: Vec<String>) {
+        all.sort();
+        self.bins = all;
         for part in Part::ALL {
             let made = plan.item(part).map(|wanted| {
                 let mut made = Item { kind: wanted.kind, pieces: Vec::new(), name: wanted.name.clone() };
@@ -608,11 +617,24 @@ pub(crate) fn mended(content: &Content, kind: Kind, pieces: &[&str], name: &str)
 
 /// Any mech at all, for trying out what the rules allow.
 pub fn any_mech(content: &Content, luck: &mut crate::Rng) -> Bench {
+    some_mech(content, luck, &|_| true)
+}
+
+/// A mech that somebody else put together from whatever they found. Nothing rare, and
+/// nothing that an enemy wouldn't know how to use.
+pub(crate) fn rival_mech(content: &Content, luck: &mut crate::Rng) -> Bench {
+    use crate::parts::Shape;
+    let odd = |c: &Component| c.rare || c.calls.is_some() || c.shape.is_some_and(|s| s == Shape::Corner) || c.adds.has(Stat::Mines);
+    some_mech(content, luck, &|c| !odd(c))
+}
+
+fn some_mech(content: &Content, luck: &mut crate::Rng, may: &dyn Fn(&Component) -> bool) -> Bench {
+    let any_item = |content: &Content, luck: &mut crate::Rng, kind, main| some_item(content, luck, kind, main, may);
     let parts = [Kind::Chassis, Kind::Body, Kind::Weapon, Kind::Weapon].map(|kind| any_item(content, luck, kind, None));
     let [chassis, body, left, right] = parts.each_ref().map(|w| w.iter().map(String::as_str).collect::<Vec<_>>());
     let mut made = Bench::new(content, &chassis, &body, [&left, &right, &[]]).expect("everything was tried first");
     if made.item(Part::Body).is_some_and(|b| b.has_roof(content)) && luck.below(4) > 0 {
-        let light: Vec<&Component> = content.parts(Place::Type).filter(|c| c.size() == Size::Light).collect();
+        let light: Vec<&Component> = content.parts(Place::Type).filter(|c| c.size() == Size::Light && may(c)).collect();
         let main = light[luck.below(light.len())].id.clone();
         let gun = any_item(content, luck, Kind::Weapon, Some(&main));
         made.items[Part::Roof as usize] = Some(Item::of(content, &gun.iter().map(String::as_str).collect::<Vec<_>>()).expect("everything was tried first"));
@@ -622,12 +644,16 @@ pub fn any_mech(content: &Content, luck: &mut crate::Rng) -> Bench {
 
 /// The pieces of any part of one kind, or of any with this main one.
 pub fn any_item(content: &Content, luck: &mut crate::Rng, kind: Kind, main: Option<&str>) -> Vec<String> {
-    let mains: Vec<&Component> = content.parts(Place::main(kind)).collect();
+    some_item(content, luck, kind, main, &|_| true)
+}
+
+fn some_item(content: &Content, luck: &mut crate::Rng, kind: Kind, main: Option<&str>, may: &dyn Fn(&Component) -> bool) -> Vec<String> {
+    let mains: Vec<&Component> = content.parts(Place::main(kind)).filter(|c| may(c)).collect();
     let main = main.map_or_else(|| mains[luck.below(mains.len())].id.clone(), String::from);
     let mut item = Item::new(content, &main).expect("a main one");
     // The extra first, in case it's an adapter.
     for place in item.main(content).takes.clone().into_iter().rev() {
-        let mut fits: Vec<&Component> = content.parts(place).filter(|c| item.can_fit(content, c).is_ok()).collect();
+        let mut fits: Vec<&Component> = content.parts(place).filter(|c| may(c) && item.can_fit(content, c).is_ok()).collect();
         // An adapter is only worth having for what needs it.
         if place != Place::Extra && luck.below(2) == 0 && fits.iter().any(|c| c.too_big(item.size(content)) != 0) {
             fits.retain(|c| c.too_big(item.size(content)) != 0);

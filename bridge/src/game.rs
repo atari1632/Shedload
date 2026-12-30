@@ -212,8 +212,13 @@ impl Game {
             let names = self.content.as_ref().map(|c| Part::ALL.iter().filter_map(|p| b.bench.item(*p)).map(|i| i.called(c)).collect::<Vec<_>>());
             vdict! { "name" => b.name.as_str(), "parts" => names.unwrap_or_default().join(", ").as_str() }
         });
+        let mut van = VarDictionary::new();
+        for id in g.van() {
+            let had = van.get(id.as_str()).map_or(0, |n| n.to::<i64>());
+            van.set(id.as_str(), had + 1);
+        }
         vdict! {
-            "cores" => g.cores, "runs" => g.runs, "won" => g.won, 
+            "cores" => g.cores, "runs" => g.runs, "won" => g.won, "van" => &van, "van_holds" => g.van_holds() as i64,
             "upgrades" => &upgrades.collect::<Array<VarDictionary>>(), "blueprints" => &blueprints.collect::<Array<VarDictionary>>(),
         }
     }
@@ -221,6 +226,42 @@ impl Game {
     #[func]
     fn build(&mut self, upgrade: GString) -> bool {
         self.at_home(|g, _| g.build(Upgrade::find(&upgrade.to_string()).ok_or("There's nothing called that.")?))
+    }
+
+    /// Puts a component from the bins in the van, for the next run.
+    #[func]
+    fn pack(&mut self, piece: GString) -> bool {
+        self.at_home(|g, _| g.pack(&piece.to_string()))
+    }
+
+    /// Takes one out of the van again.
+    #[func]
+    fn unpack(&mut self, piece: GString) -> bool {
+        self.at_home(|g, _| g.unpack(&piece.to_string()))
+    }
+
+    /// Everything the lathe could copy, as `piece` and `cost` in cores. Nothing, without one.
+    #[func]
+    fn copies(&self) -> Array<VarDictionary> {
+        let (Some(g), Some(c)) = (&self.garage, &self.content) else { return Array::new() };
+        let mut all = g.bench.everything(c);
+        all.dedup();
+        all.iter().filter_map(|id| Some(vdict! { "piece" => id.as_str(), "cost" => g.copying(c, id).ok()? })).collect()
+    }
+
+    /// Makes another of a component, for cores.
+    #[func]
+    fn copy(&mut self, piece: GString) -> bool {
+        self.at_home(|g, c| g.copy(c, &piece.to_string()))
+    }
+
+    /// Fills the bins with two of everything, for trying things out.
+    #[func]
+    fn stock_up(&mut self) -> bool {
+        self.at_home(|g, c| {
+            g.stock_up(c);
+            Ok(())
+        })
     }
 
     /// Keeps the mech as a blueprint. The same name again replaces the old one.
@@ -336,6 +377,7 @@ impl Game {
         self.choose(Choice::Sell(at.unwrap_or(usize::MAX)))
     }
 
+    /// Drives home. In the middle of a battle, the mech stays there.
     #[func]
     fn give_up(&mut self) -> bool {
         self.choose(Choice::GiveUp)
@@ -347,8 +389,7 @@ impl Game {
         let home = self.content().and_then(|c| {
             let run = self.run.take_if(|r| r.over().is_some()).ok_or("The run isn't over.")?;
             let got = self.garage.as_mut().ok_or("There's no garage.")?.welcome(&c, &run);
-            let pieces: Array<GString> = got.pieces.iter().map(GString::from).collect();
-            Ok(vdict! { "cores" => got.cores, "pieces" => &pieces })
+            Ok(vdict! { "cores" => got.cores, "pieces" => &views::names(&got.pieces), "lost" => &views::names(&got.lost) })
         });
         self.settle(home)
     }

@@ -60,6 +60,9 @@ fn event(e: Event) -> VarDictionary {
         Event::Left { unit, cell } => vdict! { "type" => "left", "unit" => unit, "cell" => point(cell) },
         Event::Turned { unit, cell } => vdict! { "type" => "turned", "unit" => unit, "cell" => point(cell) },
         Event::Dropped { cell, piece } => vdict! { "type" => "dropped", "cell" => point(cell), "piece" => piece.as_str() },
+        Event::Took { cell, piece } => vdict! { "type" => "took", "cell" => point(cell), "piece" => piece.as_str() },
+        Event::Stole { unit, cell, piece } => vdict! { "type" => "stole", "unit" => unit, "cell" => point(cell), "piece" => piece.as_str() },
+        Event::Hatched { unit, cell } => vdict! { "type" => "hatched", "unit" => unit, "cell" => point(cell) },
         Event::Used { slot, trick, cell, cells } => {
             vdict! { "type" => "used", "slot" => slot as i64, "trick" => trick.id(), "cell" => point(cell), "cells" => &points(&cells) }
         }

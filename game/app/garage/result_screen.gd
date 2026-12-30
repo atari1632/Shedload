@@ -18,15 +18,17 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 18)
 	var title := Label.new()
 	title.theme_type_variation = "TitleLabel"
-	title.text = "The way is clear" if run.won else "The run ends here"
+	title.text = {"won": "The way is clear", "home": "Home in one piece", "lost": "The run ends here"}[run.ending]
 	var route := RouteStrip.new()
 	route.custom_minimum_size = Vector2(590, 52)
 	route.show_run(run)
 	var words: Array[String] = []
-	words.append("%s: all %d maps finished." % [run.chapter, run.maps.size()] if run.won else "%s: %d of %d maps finished." % [run.chapter, run.finished, run.maps.size()])
+	words.append("%s: all %d maps finished." % [run.chapter, run.maps.size()] if run.ending == "won" else "%s: %d of %d maps finished." % [run.chapter, run.finished, run.maps.size()])
 	words.append("%s brought home." % Words.count(got.cores, "core") if got.cores > 0 else "No cores this time. They come from finished maps.")
 	if not got.pieces.is_empty():
-		words.append("For the bins: %s." % ", ".join(got.pieces.map(Kit.title)))
+		words.append("New in the bins: %s." % _listed(got.pieces))
+	if run.ending == "lost":
+		words.append("Lost with the mech: %s." % _listed(got.lost) if not got.lost.is_empty() else "Nothing on the mech will be missed. It was all plain.")
 	var body := Label.new()
 	body.text = "\n".join(words)
 	body.custom_minimum_size.x = 590
@@ -41,3 +43,12 @@ func _ready() -> void:
 	middle.add_child(panel)
 	add_child(middle)
 	home.grab_focus()
+
+
+## "Drum, Turbo and 2 of Tin Sheet".
+static func _listed(ids: Array) -> String:
+	var counts := {}
+	for id: String in ids:
+		counts[id] = counts.get(id, 0) + 1
+	var names: Array = counts.keys().map(func(id: String) -> String: return Kit.title(id) if counts[id] == 1 else "%d of %s" % [counts[id], Kit.title(id)])
+	return ", ".join(names) if names.size() < 2 else ", ".join(names.slice(0, -1)) + " and " + str(names[-1])

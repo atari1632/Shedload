@@ -98,9 +98,19 @@ static func trick(gadget: Dictionary) -> String:
 	return TRICKS[gadget.trick].format(gadget)
 
 
-## The same in one line.
+## The same in one line, as much of it as goes on a card.
 static func about(id: String) -> String:
-	return ", ".join(lines(id).map(func(l: Dictionary) -> String: return l.words))
+	var all: Array = lines(id).map(func(l: Dictionary) -> String: return l.words)
+	return ", ".join(all) if all.size() <= 6 else ", ".join(all.slice(0, 5)) + " and more"
+
+
+## A little box, for somebody who has a component on them.
+static func crate(on: CanvasItem, middle: Vector2) -> void:
+	var area := Rect2(middle - Vector2(8, 7), Vector2(16, 14))
+	on.draw_rect(area.grow(2), Look.OUTLINE)
+	on.draw_rect(area, Color("a9824f"))
+	on.draw_rect(Rect2(area.position, Vector2(16, 4)), Color("d2a868"))
+	on.draw_rect(Rect2(middle - Vector2(2, 4), Vector2(4, 6)), Look.HAZARD)
 
 
 ## What marks something rare.

@@ -28,6 +28,11 @@ func _pages() -> Array:
 	return [["sale", "For sale, %d" % _run.stock.size()]]
 
 
+## Out here, the bins are whatever's in the van.
+func _bins_words() -> String:
+	return "In the van, %d of %d" % [_run.van, _run.van_holds]
+
+
 func refresh() -> void:
 	_run = game.run()
 	_purse.text = "%d scrap" % _run.scrap
@@ -35,6 +40,7 @@ func refresh() -> void:
 	tinker.refresh(_run)
 	super()
 	TinkerBench.empty(_top)
+	_tool(_top, "Drive home", "Ends the run here, with everything you have.", ask_home)
 	_tool(_top, "Back to the garage", "The run waits here for you.", func() -> void: app.go(GarageScreen.new()))
 	TinkerBench.empty(_corner)
 	var next: Dictionary = _run.maps[_run.finished]
@@ -67,6 +73,9 @@ func _fill() -> void:
 
 
 func _ask_leave() -> void:
+	if _run.van > _run.van_holds:
+		note("The van only holds %d. Fit or sell %d more." % [_run.van_holds, _run.van - _run.van_holds])
+		return
 	var broken: Array[String] = []
 	for part: String in tinker.parts():
 		var item: Dictionary = tinker.bench.parts[part]

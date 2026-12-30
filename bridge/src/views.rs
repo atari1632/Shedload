@@ -1,7 +1,7 @@
 //! How things stand, as dictionaries.
 
 use godot::prelude::*;
-use rules::{Attack, Battle, Body, Cell, Chassis, Content, Damage, GADGETS, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, Session, Side, Stage, Unit, Weapon};
+use rules::{Attack, Battle, Body, Cell, Chassis, Content, Damage, Ending, GADGETS, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, Session, Side, Stage, Unit, Weapon};
 
 use crate::bench;
 use crate::{arc_name, damage_name, drive_name, outcome_name, point, points, shape_name};
@@ -79,9 +79,22 @@ pub(crate) fn run(r: &Run) -> VarDictionary {
     };
     vdict! {
         "chapter" => r.chapter().name.as_str(), "map" => r.map as i64, "maps" => &maps.collect::<Array<VarDictionary>>(),
-        "finished" => r.finished as i64, "scrap" => r.scrap, "cores" => r.cores(), "stage" => stage, "won" => r.over() == Some(true),
+        "finished" => r.finished as i64, "scrap" => r.scrap, "cores" => r.cores(), "stage" => stage, "ending" => r.over().map_or("", ending_name),
         "offers" => &offers, "picks" => picks, "stock" => &stock, "seed" => r.start().seed as i64,
+        "van" => r.bench.bins.len() as i64, "van_holds" => r.start().van as i64, "found" => &names(&r.found),
     }
+}
+
+fn ending_name(e: Ending) -> &'static str {
+    match e {
+        Ending::Won => "won",
+        Ending::Home => "home",
+        Ending::Lost => "lost",
+    }
+}
+
+pub(crate) fn names(ids: &[String]) -> Array<GString> {
+    ids.iter().map(GString::from).collect()
 }
 
 /// Everything there is to build with and to do.
@@ -141,8 +154,8 @@ fn unit(b: &Battle, u: &Unit) -> VarDictionary {
         "text" => foe.map_or("", |f| f.text.as_str()), "cell" => point(u.cell), "facing" => u.facing as i64,
         "armour" => &parts(u.armour), "full" => &parts(b.full_armour(u)), "acid" => &parts(u.acid), "awake" => u.awake || target,
         "stuck" => u.stuck, "slow" => u.slow, "mark" => u.mark, "heat" => u.heat, "plating" => b.plating(u), "resist" => &resist,
-        "ours" => b.ours(u), "tame" => foe.is_some_and(|f| f.nature.tame), "carries" => b.carried(u).map_or("", |c| c.id.as_str()),
-        "shield" => foe.is_some_and(|f| f.nature.shield), "rig" => &rigged.map(rig).unwrap_or_default(),
+        "ours" => b.ours(u), "tame" => foe.is_some_and(|f| f.nature.tame), "carries" => &b.carried(u).iter().map(|c| c.id.to_godot()).collect::<Array<GString>>(),
+        "target" => target, "hidden" => b.hidden(u), "jams" => foe.map_or(0, |f| f.nature.jams), "shield" => foe.is_some_and(|f| f.nature.shield), "rig" => &rigged.map(rig).unwrap_or_default(),
         "danger" => &danger(&if watched.is_empty() { b.danger(u) } else { Vec::new() }), "watched" => &danger(&watched),
         "attack" => &foe.and_then(|f| f.attack).map(|a| attack(&a)).unwrap_or_default(),
     }
@@ -186,6 +199,8 @@ pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
     };
     let (heat, limit, cooling) = b.mech().and_then(|m| Some((m.heat, b.rig_of(m)?))).map_or((0, 1, 0), |(h, r)| (h, r.body.heat_limit, r.cooling()));
     let hazards = b.hazards.iter().map(|h| vdict! { "cell" => point(h.cell), "what" => h.what.id(), "turns" => h.turns, "ours" => h.ours });
+    let loose = b.drops.iter().filter(|d| d.held.is_none());
+    let drops = loose.map(|d| vdict! { "cell" => point(d.cell), "piece" => b.content().components[d.piece as usize].id.as_str() });
     vdict! {
         "mission" => mission.name.as_str(), "goal_text" => mission.text.as_str(), "goal" => goal, "turn" => b.turn, "alarm" => b.alarm,
         "moves" => b.moves, "full_moves" => b.full_moves, "scrap" => b.scrap, "ended" => b.ended.map_or("", outcome_name),
@@ -195,6 +210,7 @@ pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
         "strain" => b.mech().and_then(|m| b.rig_of(m)).map_or(0, Rig::strain), "hazards" => &hazards.collect::<Array<VarDictionary>>(),
         "gadgets" => &(0..GADGETS).map(|slot| gadget(b, slot)).collect::<Array<VarDictionary>>(),
         "sprinting" => b.sprinting, "anchored" => b.anchored, "dome" => b.dome, "sight" => b.sight(),
+        "drops" => &drops.collect::<Array<VarDictionary>>(), "found" => &names(&b.spoils),
         "caches" => &points(&b.caches), "all_caches" => mission.caches,
         "enemies" => b.enemies().count() as i64,
     }

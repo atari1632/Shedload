@@ -118,8 +118,10 @@ func _badge(shown: UnitView) -> void:
 	draw_rect(area, Color("3c5b2c") if shown.unit.ours else Color("7d2f1e") if shown.unit.awake else Color("4a4d40"))
 	var full: float = shown.unit.full.body
 	draw_rect(Rect2(area.position + Vector2(0, 17), Vector2(wide * shown.unit.armour.body / maxf(full, 1), 4)), Look.MEND if shown.unit.ours else Look.HARM if shown.unit.awake else Look.FAINT)
-	if shown.unit.carries != "":
+	if shown.unit.carries.any(func(id: String) -> bool: return Kit.one(id).rare):
 		Kit.star(self, area.position + Vector2(-10, 10), 10)
+	elif not shown.unit.carries.is_empty() and shown.unit.rig.is_empty():
+		Kit.crate(self, area.position + Vector2(-11, 10))
 	Look.text(self, at - Vector2(0, 6), words, 16, Look.BONE, 1, Look.BOLD)
 	if not shown.unit.awake:
 		Look.text_edged(self, at - Vector2(-18, 14), "z", 16, Look.FAINT, 0, Look.BOLD)

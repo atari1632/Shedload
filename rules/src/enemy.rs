@@ -84,7 +84,7 @@ impl Mind<'_> {
                 let near = |c: Cell| (attack.near..=attack.reach).contains(&c.apart(from)) && self.battle.map.has(c);
                 let ours = |c: Cell| ways.len() == 4 || ways.contains(&from.towards(c));
                 let around = (-2..=2).flat_map(|x| (-2i32..=2).map(move |y| (x, y))).filter(|(x, y)| x + y <= 3);
-                around.map(|(x, y)| Cell::new(self.mech.x + x, self.mech.y + y)).filter(|c| near(*c) && ours(*c)).map(Aim::Spot).collect()
+                around.map(|(x, y)| Cell::new(self.mech.x + x, self.mech.y + y)).filter(|c| near(*c) && ours(*c) && !(attack.mines && self.battle.lying(*c, Lying::Mine))).map(Aim::Spot).collect()
             }
             _ => ways.iter().map(|w| Aim::Way(*w)).collect(),
         };
@@ -108,13 +108,14 @@ impl Mind<'_> {
 pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
     let me = battle.units[at];
     let stay = Plan { cell: me.cell, facing: me.facing, path: vec![me.cell], threats: [None; SIDES] };
-    let (Some(prey), Some(foe)) = (battle.after(&me), battle.foe_of(&me)) else { return stay };
+    let (Some((prey, keeps)), Some(foe)) = (battle.errand(&me), battle.foe_of(&me)) else { return stay };
+    let rig = battle.rig_of(&me);
     let mut friends = vec![false; battle.map.size()];
     for u in battle.enemies().filter(|u| u.id != me.id) {
         friends[battle.map.index(u.cell)] = true;
     }
     let mind = Mind { battle, me, mech: prey, friends };
-    let speed = match (foe.nature.fixed, &foe.rig) {
+    let speed = match (foe.nature.fixed, rig) {
         (true, _) => 0,
         (_, None) => foe.speed,
         (_, Some(rig)) if me.left_of(crate::parts::Part::Chassis) > 0 => rig.speed(),
@@ -130,8 +131,8 @@ pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
     // The best place to attack from.
     let mut best: Option<(i32, Cell, Dir, [Option<(Threat, Vec<(Cell, i32)>)>; SIDES])> = None;
     for (cell, facing) in reach.places() {
-        let standing = mind.standing(cell, foe.keeps, covered) - 10 * reach.cost(cell, facing).unwrap_or(0);
-        let (worth, facing, threats) = match (&foe.attack, &foe.rig) {
+        let standing = mind.standing(cell, keeps, covered) - 10 * reach.cost(cell, facing).unwrap_or(0);
+        let (worth, facing, threats) = match (&foe.attack, rig) {
             (Some(attack), _) => {
                 // It can turn as it likes, so one facing is enough to look at.
                 if facing != reach.cheapest(cell).map_or(facing, |c| c.0) {
@@ -187,7 +188,7 @@ pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
     let far = battle.map.distances(battle.going_of(&me), [prey]);
     let value = |c: Cell| {
         let far = far[battle.map.index(c)];
-        let away = if far == u16::MAX { 200 + c.apart(prey) } else { (i32::from(far) - foe.keeps).abs() };
+        let away = if far == u16::MAX { 200 + c.apart(prey) } else { (i32::from(far) - keeps).abs() };
         let nasty = [Lying::Fire, Lying::Acid].iter().any(|w| battle.lying(c, *w));
         -away * 40 + if nasty { NASTY } else { 0 } + FRIEND * covered.0[battle.map.index(c)]
     };
@@ -198,7 +199,7 @@ pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
         }
     }
     let (_, cell, facing) = goal;
-    let facing = if foe.rig.is_none() { cell.towards(prey) } else { facing };
+    let facing = if rig.is_none() { cell.towards(prey) } else { facing };
     let arrives = Dir::ALL.iter().filter(|d| reach.cost(cell, **d).is_some()).min_by_key(|d| reach.cost(cell, **d));
     let path = arrives.map_or_else(|| vec![me.cell], |d| reach.path(cell, *d));
     Plan { cell, facing, path, threats: [None; SIDES] }

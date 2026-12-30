@@ -190,6 +190,8 @@ pub struct Chassis {
     pub free_turns: bool,
     /// Damage to each enemy it moves past, once a turn.
     pub spikes: i32,
+    /// The ids of what it's made of, main one first.
+    pub pieces: Vec<String>,
 }
 
 impl Chassis {
@@ -316,10 +318,11 @@ pub struct Body {
     pub last_stand: bool,
     /// Percent off the cost of repairs.
     pub thrift: i32,
-    /// On the nose, the back and the belly.
     /// Whether a light gun can go on top.
     pub roof: bool,
+    /// On the nose, the back and the belly.
     pub gadgets: [Option<Gadget>; GADGETS],
+    pub pieces: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -467,6 +470,29 @@ pub struct Nature {
     pub tame: bool,
     /// A tame one that only stands there, and gets shot at instead of the mech.
     pub bait: bool,
+    /// Underground, where nothing can hurt it, except when it's about to strike.
+    pub digs: bool,
+    /// Goes for whatever has been dropped, and makes off with it.
+    pub steals: bool,
+    /// No gadget works this close to it.
+    pub jams: i32,
+    /// Armour it gives back each turn to whichever friend beside it needs it most.
+    pub mends: i32,
+}
+
+/// What a mission asks for when it doesn't mind who.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Class {
+    /// Quick, and has to come close.
+    Light,
+    /// Shoots from a distance.
+    Gun,
+    /// Hard to hurt.
+    Heavy,
+    /// Bolted down.
+    Fixed,
+    /// Makes everybody else worse.
+    Helper,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -489,6 +515,15 @@ pub struct Foe {
     pub attack: Option<Attack>,
     /// An enemy that's a mech has one of these.
     pub rig: Option<Rig>,
+    /// Or it's put together from whatever there is, differently every time.
+    pub scavenged: bool,
+    pub class: Option<Class>,
+    /// How far into a chapter it starts to turn up, from 1.
+    pub tier: i32,
+    /// Where the components it carries go. Anywhere, if this is empty.
+    pub drops: Vec<crate::Place>,
+    /// The id of what it lets out every other turn, or nothing.
+    pub hatches: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -508,11 +543,12 @@ pub struct Mission {
     pub text: String,
     pub goal: Goal,
     pub length: i32,
-    /// Groups of enemies, by their places in [`crate::Content::foes`], in the order they're met.
-    pub groups: Vec<Vec<usize>>,
+    /// Groups of enemies, in the order they're met. Each enemy is any one of a few, by their
+    /// places in [`crate::Content::foes`].
+    pub groups: Vec<Vec<Vec<usize>>>,
     /// The turn from which hunters arrive, and who they are.
     pub alarm: i32,
-    pub hunters: Vec<usize>,
+    pub hunters: Vec<Vec<usize>>,
     /// Armour that every enemy has on top of its own, so that later maps keep up with the mech.
     pub tough: i32,
     /// How many caches there are to find.

@@ -9,7 +9,7 @@ use crate::build::{Bench, Tinker};
 use crate::content::Content;
 use crate::hazards::Lying;
 use crate::parts::{Attack, Goal, PARTS, Part, SIDES, Shape, Side, Trick, Weapon};
-use crate::run::{Choice, Offer, Run, Stage};
+use crate::run::{Choice, Ending, Offer, Run, Stage};
 
 /// How it plays.
 #[derive(Clone, Copy, Debug)]
@@ -272,6 +272,8 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     for u in battle.enemies() {
         total += if u.stuck { 3.0 } else { 0.0 } + if u.slow { 1.5 } else { 0.0 };
     }
+    // Something to pick up on the way.
+    total += 2.0 * battle.spoils.len() as f64;
     // Saving a gadget for when it matters.
     total -= 0.8 * f64::from(battle.waits.iter().sum::<i32>());
     let mines = battle.hazards.iter().filter(|h| h.ours && h.what == Lying::Mine);
@@ -315,8 +317,8 @@ pub fn play_run(run: &mut Run, player: Player, mut see: impl FnMut(&Run)) -> Run
     let mut report = RunReport::default();
     loop {
         match &run.stage {
-            Stage::Over { won } => {
-                report.won = *won;
+            Stage::Over { ending } => {
+                report.won = *ending == Ending::Won;
                 return report;
             }
             Stage::Battle(session) => {
@@ -340,6 +342,11 @@ pub fn play_run(run: &mut Run, player: Player, mut see: impl FnMut(&Run)) -> Run
             Stage::Workshop { .. } => {
                 let before = run.scrap;
                 visit(run, &mut see);
+                while run.too_many() > 0 {
+                    let least = (0..run.bench.bins.len()).min_by_key(|i| run.worth(&run.bench.bins[*i])).expect("there are too many");
+                    run.choose(Choice::Sell(least)).expect("it's in the bins");
+                    see(run);
+                }
                 report.scrap.push((before, run.scrap));
                 run.choose(Choice::Leave).expect("nothing stops it leaving");
                 see(run);

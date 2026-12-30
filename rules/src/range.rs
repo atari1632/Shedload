@@ -21,7 +21,7 @@ pub fn range(content: &Arc<Content>, rig: Rig) -> (Battle, Mission) {
         length: 16,
         groups: Vec::new(),
         alarm: i32::MAX,
-        hunters: Vec::new(),
+        hunters: vec![vec![0]],
         tough: 0,
         caches: 0,
         pay: 0,

@@ -12,6 +12,8 @@ const AILMENTS := {"acid": "ground_acid", "stuck": "fx_shock", "slow": "fx_foam"
 const MOANS: Array[String] = ["Oi!", "My back!", "Mind the paintwork!", "I'm on my break!", "To me! To me!", "That's my good leg!", "Not paid enough for this"]
 const CARDBOARD: Array[String] = ["Ta-da!", "Over here!", "Psst!", "Look at me!"]
 const HUNGRY: Array[String] = ["Still hungry", "You'll do", "No hard feelings"]
+## And what a magpie says when it has helped itself.
+const STOLEN: Array[String] = ["Mine!", "Finders keepers!", "Ooh, shiny!"]
 const ROARS: Array[String] = ["RAAAR!", "Mrow!", "GRRR!", "Raaaaaaaa!"]
 
 

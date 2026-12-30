@@ -17,8 +17,10 @@ use crate::parts::{Part, Side};
 use crate::run::{Choice, Run, Start};
 
 /// Change this whenever old saved runs would no longer play out the same way.
-const RUN_VERSION: u32 = 4;
-const GARAGE_VERSION: u32 = 2;
+const RUN_VERSION: u32 = 5;
+const GARAGE_VERSION: u32 = 3;
+/// The last garage that had two of everything. Its mech and blueprints still count.
+const STOCKED: u32 = 2;
 /// The last garage that was made of ready-made parts. Its cores and upgrades still count.
 const READY_MADE: u32 = 1;
 /// The longest text worth reading.
@@ -179,7 +181,7 @@ fn read_bench(content: &Content, lines: &mut Lines) -> Result<Bench, String> {
 
 /// Shows whether playing a save again led to the same place.
 fn standing(run: &Run) -> u64 {
-    let battle = run.battle().map(|b| (b.turn, b.moves, b.scrap, b.units.clone(), b.caches.clone()));
+    let battle = run.battle().map(|b| (b.turn, b.moves, b.scrap, b.units.clone(), b.caches.clone(), b.drops.clone()));
     hash(&format!("{} {} {:?} {:?} {:?}", run.map, run.scrap, run.bench, run.over(), battle))
 }
 
@@ -190,8 +192,8 @@ fn fingerprint(content: &Content) -> u64 {
 pub fn run_text(run: &Run) -> String {
     let start = run.start();
     let mut body = format!(
-        "content {:016x}\nticket {}\nchapter {}\nseed {}\nscrap {}\n{}",
-        fingerprint(run.content()), start.ticket, start.chapter, start.seed, start.scrap, bench_text(&start.bench)
+        "content {:016x}\nticket {}\nchapter {}\nseed {}\nscrap {}\nvan {}\nspares {}\n{}",
+        fingerprint(run.content()), start.ticket, start.chapter, start.seed, start.scrap, start.van, start.bench.bins.join(","), bench_text(&start.bench)
     );
     for choice in run.choices() {
         let _ = writeln!(body, "{}", choice_text(choice));
@@ -214,8 +216,11 @@ pub fn read_run(content: &Arc<Content>, text: &str) -> Result<Run, String> {
     let chapter = next("chapter")?.to_string();
     let seed = number(next("seed")?)?;
     let scrap = number(next("scrap")?)?;
-    let bench = read_bench(content, &mut lines)?;
-    let mut run = Run::new(content, Start { ticket, chapter, seed, bench, scrap })?;
+    let van = number(next("van")?)?;
+    let spares = next("spares")?;
+    let mut bench = read_bench(content, &mut lines)?;
+    spares.split(',').for_each(|id| bench.give(content, id));
+    let mut run = Run::new(content, Start { ticket, chapter, seed, bench, scrap, van })?;
     for line in lines.by_ref() {
         if let ("standing", was) = split(line) {
             return if was == format!("{:016x}", standing(&run)) { Ok(run) } else { damaged() };
@@ -236,6 +241,9 @@ pub fn garage_text(garage: &Garage) -> String {
     // Each component once, with how many there are.
     for all in garage.bench.bins.chunk_by(|a, b| a == b) {
         let _ = writeln!(body, "bin {} {}", all[0], all.len());
+    }
+    for all in garage.spares.chunk_by(|a, b| a == b) {
+        let _ = writeln!(body, "spare {} {}", all[0], all.len());
     }
     for plan in &garage.blueprints {
         let _ = write!(body, "blueprint {}\n{}", plan.name, bench_text(&plan.bench));
@@ -266,8 +274,10 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
         }
         return Ok(garage);
     }
-    let mut lines = unseal(text, "garage", GARAGE_VERSION)?.into_iter();
-    garage.bench.bins.clear();
+    let stocked = unseal(text, "garage", STOCKED);
+    let (older, lines) = (stocked.is_ok(), stocked.or_else(|_| unseal(text, "garage", GARAGE_VERSION))?);
+    let mut lines = lines.into_iter();
+    let starters = std::mem::take(&mut garage.bench.bins);
     let mut bins = Vec::new();
     while let Some(line) = lines.next() {
         let (first, rest) = split(line);
@@ -285,15 +295,24 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
                 let (id, count) = split(rest);
                 bins.push((id.to_string(), number::<usize>(count)?.min(99)));
             }
+            "spare" => {
+                let (id, count) = split(rest);
+                garage.spares.extend(vec![id.to_string(); number::<usize>(count)?.min(99)]);
+            }
             "blueprint" if garage.blueprints.len() < MOST_BLUEPRINTS => {
                 garage.blueprints.push(Blueprint { name: rest.into(), bench: read_bench(content, &mut lines)? });
             }
             _ => return damaged(),
         }
     }
+    if older {
+        // It keeps the mech it was building, and starts collecting from there.
+        starters.iter().for_each(|id| garage.bench.give(content, id));
+        return Ok(garage);
+    }
     for (id, count) in bins {
         (0..count).for_each(|_| garage.bench.give(content, &id));
     }
-    garage.stock_up(content);
+    garage.spares = garage.van();
     Ok(garage)
 }

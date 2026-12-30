@@ -2,6 +2,9 @@
 //!
 //! A run is its start and the choices made since, and nothing else. So it's saved as
 //! those, and loaded by making them all again.
+//!
+//! The spares it has along are in the bins of its bench. They're called the van, and what's
+//! in it always gets home. What's fitted only does if the mech does.
 
 use std::sync::Arc;
 
@@ -28,8 +31,21 @@ pub struct Start {
     pub ticket: u32,
     pub chapter: String,
     pub seed: u64,
+    /// What's in its bins is what the van sets out with.
     pub bench: Bench,
     pub scrap: i32,
+    /// How many components the van holds.
+    pub van: usize,
+}
+
+/// How a run came to an end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ending {
+    Won,
+    /// Drove home before the end, with everything.
+    Home,
+    /// Without the mech.
+    Lost,
 }
 
 /// Something that can be taken from the salvage.
@@ -61,6 +77,7 @@ pub enum Choice {
     /// Sells something from the bins.
     Sell(usize),
     Tinker(Tinker),
+    /// Goes home. In the middle of a battle, that means leaving the mech there.
     GiveUp,
 }
 
@@ -68,7 +85,7 @@ pub enum Stage {
     Battle(Box<Session>),
     Salvage { offers: Vec<Offer>, picks: i32 },
     Workshop { stock: Vec<Ware> },
-    Over { won: bool },
+    Over { ending: Ending },
 }
 
 pub struct Run {
@@ -83,8 +100,8 @@ pub struct Run {
     /// How many maps have been finished.
     pub finished: usize,
     pub stage: Stage,
-    /// Components left working on the enemy mechs beaten on the last map, by id.
-    pub trophies: Vec<String>,
+    /// What was picked up on the last map, by id.
+    pub found: Vec<String>,
 }
 
 /// What each part of a run's luck is for, so that one doesn't change another.
@@ -110,8 +127,8 @@ impl Run {
             scrap: start.scrap,
             map: 0,
             finished: 0,
-            stage: Stage::Over { won: false },
-            trophies: Vec::new(),
+            stage: Stage::Over { ending: Ending::Home },
+            found: Vec::new(),
             start,
         };
         run.set_out();
@@ -150,12 +167,17 @@ impl Run {
         self.session().map(Session::battle)
     }
 
-    /// Whether it's over, and if so whether it was won.
-    pub fn over(&self) -> Option<bool> {
+    /// How it ended, if it has.
+    pub fn over(&self) -> Option<Ending> {
         match self.stage {
-            Stage::Over { won } => Some(won),
+            Stage::Over { ending } => Some(ending),
             _ => None,
         }
+    }
+
+    /// How many more components are in the van than it holds.
+    pub fn too_many(&self) -> usize {
+        self.bench.bins.len().saturating_sub(self.start.van)
     }
 
     /// Cores earned so far.
@@ -201,7 +223,12 @@ impl Run {
         let content = self.content.clone();
         match (choice, &mut self.stage) {
             (_, Stage::Over { .. }) => return no("This run is already over."),
-            (Choice::GiveUp, _) => self.stage = Stage::Over { won: false },
+            (Choice::GiveUp, Stage::Battle(session)) if session.battle().ended != Some(Outcome::Won) => {
+                let picked = session.battle().spoils.clone();
+                picked.iter().for_each(|id| self.bench.give(&content, id));
+                self.stage = Stage::Over { ending: Ending::Lost };
+            }
+            (Choice::GiveUp, _) => self.stage = Stage::Over { ending: Ending::Home },
             (Choice::Battle(action), Stage::Battle(session)) => return session.act(*action).map_err(|r| r.words()),
             (Choice::Finish, Stage::Battle(_)) => self.finish()?,
             (Choice::Take(at), Stage::Salvage { offers, picks }) => {
@@ -219,7 +246,13 @@ impl Run {
                 }
             }
             (Choice::Leave, Stage::Salvage { .. }) => self.open_workshop(),
-            (Choice::Leave, Stage::Workshop { .. }) => self.set_out(),
+            (Choice::Leave, Stage::Workshop { .. }) => {
+                let (holds, extra) = (self.start.van, self.too_many());
+                if extra > 0 {
+                    return no(format!("The van only holds {holds}. Fit or sell {extra} more."));
+                }
+                self.set_out();
+            }
             (Choice::Buy(at), Stage::Workshop { stock }) => {
                 let price = stock.get(*at).ok_or("That isn't for sale.")?.price;
                 if price > self.scrap {
@@ -262,15 +295,16 @@ impl Run {
         let content = self.content.clone();
         self.bench.take_damage(&content, left);
         self.scrap += scrap;
+        spoils.iter().for_each(|id| self.bench.give(&content, id));
+        self.found = spoils;
         if outcome == Outcome::Lost {
-            self.stage = Stage::Over { won: false };
+            self.stage = Stage::Over { ending: Ending::Lost };
             return Ok(());
         }
         self.scrap += self.mission(self.map).pay;
         self.finished += 1;
-        self.trophies = spoils;
         if self.finished == self.chapter.maps.len() {
-            self.stage = Stage::Over { won: true };
+            self.stage = Stage::Over { ending: Ending::Won };
             return Ok(());
         }
         let (offers, picks) = (self.salvage(), self.mission(self.map).picks);
@@ -283,26 +317,21 @@ impl Run {
     fn open_workshop(&mut self) {
         // The stock is for the map ahead.
         self.map += 1;
-        let stock = self.find(&mut self.luck(Luck::Stock), STOCK, Vec::new());
+        let stock = self.find(&mut self.luck(Luck::Stock), STOCK);
         let price = |id: &str| self.content.component(id).map_or(1, |c| c.price);
         self.stage = Stage::Workshop { stock: stock.into_iter().map(|piece| Ware { price: price(&piece), piece }).collect() };
     }
 
     fn salvage(&self) -> Vec<Offer> {
-        let mut found = self.trophies.clone();
-        found.sort();
-        found.dedup();
-        let caches = usize::from(self.mission(self.map).caches > 0);
-        let count = found.len() + FINDS + caches;
-        let found = self.find(&mut self.luck(Luck::Salvage), count, found);
-        found.into_iter().map(Offer::Piece).chain([Offer::Scrap(10)]).collect()
+        let count = FINDS + usize::from(self.mission(self.map).caches > 0);
+        self.find(&mut self.luck(Luck::Salvage), count).into_iter().map(Offer::Piece).chain([Offer::Scrap(10)]).collect()
     }
 
-    /// Adds components to a list until there are enough, none of them rare, and all unlike
-    /// any that are already here. The first two it adds go on something the mech has now.
-    fn find(&self, luck: &mut Rng, count: usize, mut found: Vec<String>) -> Vec<String> {
+    /// A few components, none of them rare, and all unlike any that are already here. Two of
+    /// them go on something the mech has now.
+    fn find(&self, luck: &mut Rng, count: usize) -> Vec<String> {
         let held = self.bench.everything(&self.content);
-        let mut all: Vec<&Component> = self.content.components.iter().filter(|c| !c.plain && !c.rare && !held.contains(&c.id) && !found.contains(&c.id)).collect();
+        let mut all: Vec<&Component> = self.content.components.iter().filter(|c| !c.plain && !c.rare && !held.contains(&c.id)).collect();
         luck.shuffle(&mut all);
         let useful = |c: &&Component| c.place != crate::Place::main(c.place.kind()) && Part::ALL.iter().any(|p| self.bench.can_fit(&self.content, *p, c).is_ok());
         let (fits, others): (Vec<&Component>, Vec<&Component>) = all.into_iter().partition(useful);
@@ -310,8 +339,7 @@ impl Run {
         let first: Vec<&Component> = fits.by_ref().take(2).collect();
         let mut rest: Vec<&Component> = fits.chain(others).collect();
         luck.shuffle(&mut rest);
-        found.extend(first.into_iter().chain(rest).map(|c| c.id.clone()).take(count.saturating_sub(found.len())));
-        found
+        first.into_iter().chain(rest).map(|c| c.id.clone()).take(count).collect()
     }
 
     /// What selling a component brings in.
@@ -319,13 +347,27 @@ impl Run {
         self.content.component(piece).map_or(0, |c| (c.price / 2).max(1))
     }
 
-    /// Everything on the mech and in the bins that it didn't set out with.
-    pub fn brought(&self) -> Vec<String> {
-        let mut had = self.start.bench.everything(&self.content);
-        let mut now = self.bench.everything(&self.content);
-        now.retain(|id| had.iter().position(|h| h == id).map(|at| had.remove(at)).is_none());
-        now
+    /// Everything that gets home if it ends like this.
+    pub fn saved(&self) -> Vec<String> {
+        if self.over() == Some(Ending::Lost) { self.bench.bins.clone() } else { self.bench.everything(&self.content) }
     }
+
+    /// What it has that it didn't set out with, and still would if it ended like this.
+    pub fn brought(&self) -> Vec<String> {
+        without(self.saved(), &self.start.bench.everything(&self.content))
+    }
+
+    /// What went down with the mech.
+    pub fn lost(&self) -> Vec<String> {
+        without(self.bench.everything(&self.content), &self.saved())
+    }
+}
+
+/// One list less another, counting each copy.
+pub(crate) fn without(mut all: Vec<String>, less: &[String]) -> Vec<String> {
+    let mut less = less.to_vec();
+    all.retain(|id| less.iter().position(|l| l == id).map(|at| less.swap_remove(at)).is_none());
+    all
 }
 
 /// Armour that one scrap repairs. Having the right tools along helps.

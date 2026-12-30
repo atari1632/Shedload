@@ -921,27 +921,208 @@ fn a_battle_is_won_whatever_the_lions_do() {
     assert_eq!(b.ended, Some(Outcome::Won));
 }
 
-/// About one in [`RARE`], always the same ones, and in the salvage once they're beaten.
+/// About one in [`CARRIES`] has something, and one in [`RARE`] something rare. It's always the
+/// same ones, and what you see on them is what they drop.
 #[test]
-fn now_and_then_an_enemy_has_something_rare() {
-    let (mut met, mut carrying) = (0, 0);
+fn some_enemies_carry_components() {
+    let (mut met, mut carrying, mut rare) = (0, 0, 0);
     for mission in REAL.missions.iter().filter(|m| !m.groups.is_empty()) {
         for seed in 0..150 {
             let rig = sample::rig(["legs", "hauler", "autocannon", "laser"]);
             let mut b = Battle::new(&REAL, mission, rig.clone(), seed);
             assert!(b == Battle::new(&REAL, mission, rig, seed));
-            met += b.enemies().count();
             for id in b.enemies().map(|u| u.id).collect::<Vec<_>>() {
-                let Some(piece) = b.unit(id).and_then(|u| b.carried(u)).map(|c| c.id.clone()) else { continue };
-                carrying += 1;
-                assert!(REAL.component(&piece).unwrap().rare);
+                let Some(unit) = b.unit(id).copied().filter(|u| b.rig_of(u).is_none()) else { continue };
+                let foe = b.foe_of(&unit).unwrap().clone();
+                let carried: Vec<crate::Component> = b.carried(&unit).into_iter().cloned().collect();
+                met += 1;
+                carrying += usize::from(!carried.is_empty());
+                assert!(carried.len() <= 1);
+                for piece in &carried {
+                    assert!(!piece.plain && (piece.rare || foe.drops.is_empty() || foe.drops.contains(&piece.place)), "{} on a {}", piece.name, foe.name);
+                    rare += usize::from(piece.rare);
+                }
+                b.drops.clear();
                 b.damage(id, Part::Body, 10_000, How::Acid);
-                assert!(b.spoils.contains(&piece));
+                let dropped: Vec<&str> = b.drops.iter().filter(|d| d.cell == unit.cell).map(|d| REAL.components[d.piece as usize].id.as_str()).collect();
+                assert_eq!(dropped, carried.iter().map(|c| c.id.as_str()).collect::<Vec<_>>());
             }
         }
     }
-    let rate = met as f64 / f64::from(carrying);
-    assert!((0.6 * RARE as f64..1.6 * RARE as f64).contains(&rate), "one in {rate}");
+    let one_in = |n: usize| met as f64 / n as f64;
+    assert!((0.7 * CARRIES as f64..1.3 * CARRIES as f64).contains(&one_in(carrying)), "one in {}", one_in(carrying));
+    assert!((0.6 * RARE as f64..1.6 * RARE as f64).contains(&one_in(rare)), "one in {}", one_in(rare));
+}
+
+/// Puts down a component as if an enemy had dropped it.
+fn drop(b: &mut Battle, piece: &str, cell: Cell) {
+    let piece = REAL.components.iter().position(|c| c.id == piece).unwrap() as u16;
+    b.drops.push(Drop { cell, piece, held: None });
+}
+
+#[test]
+fn whatever_is_dropped_is_picked_up_in_passing() {
+    for (magnet, y, takes) in [(0, 3, true), (0, 4, false), (2, 4, true)] {
+        let mut b = changed(&OPEN, RIG, at(0, 2), &[("husk_walker", at(9, 0))], |r| r.body.magnet = magnet);
+        drop(&mut b, "drum", at(2, y));
+        b.act(Action::Move { to: at(4, 2), facing: Dir::East }).unwrap();
+        assert_eq!((b.spoils == ["drum"], b.drops.is_empty()), (takes, takes), "{magnet} {y}");
+    }
+    // What falls right beside it needs no trip.
+    let mut b = changed(&OPEN, RIG, at(4, 2), &[("husk_walker", at(9, 0))], |_| {});
+    drop(&mut b, "drum", at(4, 3));
+    b.act(Action::Fire { side: Side::Left, aim: way(Dir::East) }).unwrap();
+    assert_eq!(b.spoils, ["drum"]);
+}
+
+#[test]
+fn a_cleared_map_gives_up_everything_on_it() {
+    let mut b = changed(&OPEN, RIG, at(0, 2), &[("husk_walker", at(9, 0))], |_| {});
+    b.goal = Goal::Clear;
+    drop(&mut b, "drum", at(9, 4));
+    let id = b.enemies().next().unwrap().id;
+    b.damage(id, Part::Body, 10_000, How::Acid);
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!((b.ended, b.spoils.as_slice()), (Some(Outcome::Won), ["drum".to_string()].as_slice()));
+}
+
+// ---- What each enemy gets up to ----
+
+/// One of the game's own enemies, awake, on open ground with the mech.
+fn meet(rows: &[&str], who: &str, mech: Cell, cell: Cell) -> (Battle, u32) {
+    let rig = sample::rig(RIG);
+    let mission = Mission { goal: Goal::Cross, alarm: 999, hunters: vec![vec![REAL.foe("mine_crab").unwrap()]], tough: 0, ..REAL.missions[0].clone() };
+    let mut b = Battle::on(&REAL, crate::battle::tests::map(rows), rig, mech, vec![(REAL.foe(who).unwrap(), 0, cell)], &mission, Rng::new(3));
+    b.units[1].awake = true;
+    let id = b.units[1].id;
+    (b, id)
+}
+
+#[test]
+fn a_burrower_can_only_be_hit_when_its_about_to_strike() {
+    let (mut b, id) = meet(&OPEN, "burrower", at(0, 2), at(8, 2));
+    b.units[1].threats = [None; SIDES];
+    let hit = |b: &mut Battle| {
+        let had = b.unit(id).unwrap().armour[0];
+        b.perform(MECH, Source::Arm(Side::Right), Attack { shape: Shape::Beam, damage: 20, reach: 12, rounds: 1, ..RAM }, way(Dir::East));
+        had - b.unit(id).unwrap().armour[0]
+    };
+    assert_eq!(hit(&mut b), 0);
+    b.units[1].threats[0] = Some(Threat { source: Source::Own, aim: way(Dir::West) });
+    assert!(hit(&mut b) > 0);
+}
+
+#[test]
+fn a_thief_makes_off_with_what_was_dropped() {
+    let (mut b, id) = meet(&OPEN, "magpie", at(0, 2), at(9, 2));
+    let own = b.carried(b.unit(id).unwrap()).len();
+    assert_eq!(own, 1, "it's never empty-handed");
+    drop(&mut b, "drum", at(7, 2));
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!(b.drops[0].held, Some(id));
+    assert_eq!(b.carried(b.unit(id).unwrap()).len(), 2);
+    b.act(Action::Move { to: at(4, 2), facing: Dir::East }).unwrap();
+    assert!(b.spoils.is_empty(), "it isn't lying there any more");
+    b.damage(id, Part::Body, 10_000, How::Acid);
+    assert!(b.drops.len() == 2 && b.drops.iter().all(|d| d.held.is_none()));
+}
+
+#[test]
+fn a_jammer_stops_gadgets_until_its_gone() {
+    let (mut b, id) = meet(&OPEN, "jammer", at(0, 2), at(5, 2));
+    let decoy = REAL.component("decoy").unwrap();
+    Arc::make_mut(&mut b.rig).body.gadgets[2] =
+        Some(crate::Gadget { id: decoy.id.clone(), name: decoy.name.clone(), trick: Trick::Decoy, power: 0, reach: 3, heat: 0, wait: 3 });
+    let far = b.unit(id).unwrap().cell.apart(at(0, 2));
+    assert!(far <= 5 && b.gadget_ready(2) == Err(Refused::Jammed), "{far}");
+    b.damage(id, Part::Body, 10_000, How::Acid);
+    assert!(b.gadget_ready(2).is_ok());
+}
+
+#[test]
+fn a_repair_drone_goes_to_whoever_is_worst_hurt() {
+    let (mut b, _) = meet(&OPEN, "repair_drone", at(0, 2), at(9, 0));
+    let husk = b.place(REAL.foe("sentry_gun").unwrap(), 0, at(6, 3));
+    let at_husk = b.units.iter().position(|u| u.id == husk).unwrap();
+    b.units[at_husk].awake = true;
+    b.units[at_husk].armour[0] = 10;
+    // Two turns to get there, and it mends at the end of the next.
+    for _ in 0..3 {
+        b.act(Action::EndTurn).unwrap();
+    }
+    assert_eq!(b.unit(husk).unwrap().armour[0], 30);
+}
+
+#[test]
+fn a_carrier_never_has_more_than_a_few_mites_out() {
+    let (mut b, _) = meet(&["...............", "...............", "..............."], "carrier", at(0, 1), at(14, 1));
+    Arc::make_mut(&mut b.rig).body.plating = 1000;
+    let mut most = 0;
+    for _ in 0..12 {
+        b.act(Action::EndTurn).unwrap();
+        let mites = b.enemies().filter(|u| b.name_of(u) == "Mite").count();
+        assert!(b.enemies().filter(|u| b.name_of(u) == "Mite").all(|u| b.carried(u).is_empty()));
+        most = most.max(mites);
+    }
+    assert_eq!(most, BROOD);
+}
+
+#[test]
+fn a_mine_under_the_mech_goes_off_at_once() {
+    let (mut b, id) = meet(&OPEN, "minelayer", at(2, 2), at(6, 2));
+    b.units[1].threats[0] = Some(Threat { source: Source::Own, aim: Aim::Spot(at(2, 2)) });
+    let had = b.units[0].armour[1];
+    b.land_threats();
+    assert!(b.units[0].armour[1] < had && b.hazards.is_empty());
+    b.unit_mut(id).unwrap().threats[0] = Some(Threat { source: Source::Own, aim: Aim::Spot(at(3, 2)) });
+    b.land_threats();
+    assert!(b.lying(at(3, 2), Lying::Mine));
+}
+
+#[test]
+fn rival_mechs_are_all_different_and_drop_what_still_works() {
+    let mut seen = std::collections::HashSet::new();
+    for seed in 0..80 {
+        let rig = sample::rig(RIG);
+        let mission = &REAL.missions[0];
+        let mut b = Battle::on(&REAL, map(&OPEN), rig, at(0, 2), vec![(REAL.foe("rival").unwrap(), 0, at(8, 2))], mission, Rng::new(seed));
+        let me = b.units[1];
+        let rival = b.rig_of(&me).unwrap().clone();
+        let pieces: Vec<&String> = rival.weapons.iter().flatten().flat_map(|w| &w.pieces).chain(&rival.chassis.pieces).chain(&rival.body.pieces).collect();
+        assert!(pieces.iter().all(|p| !REAL.component(p).unwrap().rare));
+        assert_eq!(b.full_armour(&me), me.armour);
+        seen.insert(format!("{rival:?}"));
+        let whole = b.carried(&me).len();
+        assert!((1..=5).contains(&whole));
+        // Whatever is shot off it is gone.
+        let left = rival.weapon(Side::Left).unwrap().pieces.iter().any(|p| !REAL.component(p).unwrap().plain);
+        b.damage(me.id, Part::Left, 10_000, How::Acid);
+        assert_eq!(b.carried(b.unit(me.id).unwrap()).len(), whole - usize::from(left));
+        b.damage(me.id, Part::Body, 10_000, How::Acid);
+        assert_eq!(b.drops.len(), whole - usize::from(left));
+    }
+    assert!(seen.len() > 75, "{}", seen.len());
+}
+
+/// Every enemy, on its own with the mech for a while, gets round to doing something.
+#[test]
+fn every_enemy_does_something() {
+    for foe in REAL.foes.iter().filter(|f| !f.nature.tame && !f.nature.target) {
+        let mut lost = 0;
+        for seed in 0..3 {
+            let rows = ["............"; 7];
+            let mission = &REAL.missions[0];
+            let mut b = Battle::on(&REAL, map(&rows), sample::rig(RIG), at(0, 3), vec![(REAL.foe(&foe.id).unwrap(), 0, at(4, 3))], mission, Rng::new(seed));
+            b.alarm = 999;
+            let full: i32 = b.units[0].armour.iter().sum();
+            for _ in 0..8 {
+                let _ = b.act(Action::EndTurn);
+            }
+            lost += full - b.mech().map_or(0, |m| m.armour.iter().sum::<i32>());
+        }
+        let helps = foe.attack.is_none() && foe.rig.is_none() && !foe.scavenged && foe.hatches.is_empty();
+        assert_eq!(lost > 0, !helps, "{}", foe.name);
+    }
 }
 
 // ---- What bodies and chassis do ----

@@ -26,10 +26,16 @@ func _initialize() -> void:
 	if words.has("run"):
 		Motion.speed = 0.0
 		seed(5)
+		for word in words:
+			if word.begins_with("luck="):
+				seed(int(word))
 		await _shoot_run(app)
 		OwnFolder.clear(app.saves.folder)
 		quit()
 		return
+	app.game.stock_up()
+	if app.screen is GarageScreen:
+		(app.screen as GarageScreen).refresh()
 	if words.has("bench"):
 		await _shoot_bench(app)
 		OwnFolder.clear(app.saves.folder)
@@ -216,7 +222,7 @@ func _shoot_rare(app: App) -> void:
 		app.picked.seed = each
 		app.fight()
 		screen = app.screen
-		var found: Array = screen.view.units.filter(func(u: Dictionary) -> bool: return u.carries != "")
+		var found: Array = screen.view.units.filter(func(u: Dictionary) -> bool: return not u.carries.is_empty())
 		if not found.is_empty():
 			screen.field.look(found[0].cell)
 			await create_timer(0.6).timeout
@@ -280,8 +286,14 @@ func _hit(screen: BattleScreen, name: String) -> bool:
 
 func _shoot_run(app: App) -> void:
 	var garage: GarageScreen = app.screen
+	await _shoot("starter")
 	garage.turn_to("upgrades")
 	await _shoot("upgrades")
+	for id: String in app.game.bench(true).bins.keys().slice(0, 6):
+		app.game.pack(id)
+	garage.done()
+	garage.turn_to("van")
+	await _shoot("van")
 	garage.name_box.text = "First try"
 	garage._keep()
 	garage.turn_to("blueprints")
@@ -293,6 +305,7 @@ func _shoot_run(app: App) -> void:
 			var screen: BattleScreen = app.screen
 			if screen.view.ended != "":
 				await _shoot("ended")
+				seen.erase("drops")
 				app.game.finish()
 				app.save()
 				app.follow()
@@ -307,6 +320,11 @@ func _shoot_run(app: App) -> void:
 					"end": await screen._perform(app.game.end_turn())
 				if screen.view.ended != "":
 					break
+			if not screen.view.drops.is_empty() and not seen.has("drops"):
+				seen.drops = true
+				screen.field.look(screen.view.drops[0].cell, true)
+				screen.point_at(screen.view.drops[0].cell)
+				await _shoot("drops")
 		elif app.screen is SalvageScreen:
 			var screen: SalvageScreen = app.screen
 			for card in screen.cards:
@@ -323,6 +341,9 @@ func _shoot_run(app: App) -> void:
 			for part: String in screen.tinker.parts():
 				if app.game.repair(part):
 					screen.done()
+			for id: String in app.game.bench(false).bins:
+				if app.game.run().van > app.game.run().van_holds:
+					app.game.sell(id)
 			screen.leave()
 		else:
 			await _shoot("result")

@@ -31,6 +31,8 @@ var covered := {}         ## Tiles the current aim covers.
 var path: Array = []
 ## Caches still to be opened.
 var caches := {}
+## Components that were dropped: tile to a list of their ids.
+var drops := {}
 ## What's lying on the ground: tile to a list of "fire", "acid", "smoke" and "mine".
 var hazards := {}
 var hover := Vector2i(-1, -1)
@@ -158,6 +160,29 @@ func show_caches(cells: Array) -> void:
 	caches.clear()
 	for cell: Vector2i in cells:
 		caches[cell] = true
+	for row in _ground:
+		row.queue_redraw()
+
+
+## `list` is as the rules give it: {cell, piece}.
+func show_drops(list: Array) -> void:
+	drops.clear()
+	for each: Dictionary in list:
+		drop(each.cell, each.piece, true)
+	for row in _ground:
+		row.queue_redraw()
+
+
+## Puts one component on the ground, or takes it away.
+func drop(cell: Vector2i, piece: String, there: bool) -> void:
+	var here: Array = drops.get(cell, [])
+	if there:
+		here.append(piece)
+	else:
+		here.erase(piece)
+	drops[cell] = here
+	if here.is_empty():
+		drops.erase(cell)
 	for row in _ground:
 		row.queue_redraw()
 
@@ -428,6 +453,7 @@ func _draw_trees(row: Node2D, cells: Array) -> void:
 			if caches.has(cell):
 				Ground.prop(row, "cache", cell, up, pen.fade)
 			_draw_hazards(row, cell)
+			_draw_drops(row, cell)
 			continue
 		if feature(cell) == 2:
 			pen.floor_piece(a + Vector2(0.14, 0.14), a + Vector2(0.86, 0.86), up, Color(0, 0, 0, 0.25))
@@ -447,7 +473,25 @@ func _draw_trees(row: Node2D, cells: Array) -> void:
 			pen.box(Vector3(a.x + 0.24, a.y + 0.28, up), Vector3(a.x + 0.76, a.y + 0.72, up + 9), Color("7c6a3c"))
 			pen.box(Vector3(a.x + 0.22, a.y + 0.26, up + 9), Vector3(a.x + 0.78, a.y + 0.74, up + 13), Look.HAZARD)
 		_draw_hazards(row, cell)
+		_draw_drops(row, cell)
 	pen.flush(row)
+
+
+## Each component where it fell, in a ring so that it stands out from the grass.
+func _draw_drops(row: Node2D, cell: Vector2i) -> void:
+	var here: Array = drops.get(cell, [])
+	var at := Iso.middle(cell, maxf(height(cell), 0.0))
+	for i in here.size():
+		var icon := Kit.icon(here[i])
+		var by := Vector2((i - (here.size() - 1) / 2.0) * 13, 0)
+		if i == 0:
+			var ring := PackedVector2Array()
+			for n in 25:
+				ring.append(at + Vector2.from_angle(TAU * n / 24) * Vector2(22, 11))
+			row.draw_colored_polygon(ring, Color(Look.HAZARD, 0.22))
+			row.draw_polyline(ring, Look.HAZARD, 1)
+		if icon != null:
+			row.draw_texture(icon, (at + by - Vector2(16, 24)).round())
 
 
 func _draw_hazards(row: Node2D, cell: Vector2i) -> void:

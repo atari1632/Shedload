@@ -239,7 +239,7 @@ func _sway() -> float:
 
 ## Something on the test range, which neither faces anywhere nor breathes.
 func _is_target() -> bool:
-	return id != 0 and unit.get("attack", {}).is_empty()
+	return unit.get("target", false)
 
 
 ## A round one, as wide as it stands.

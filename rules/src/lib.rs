@@ -26,7 +26,7 @@ mod script;
 mod session;
 mod shots;
 
-pub use battle::{Action, Ailment, Aim, Battle, Event, How, MECH, Outcome, Refused, Source, Threat, Unit};
+pub use battle::{Action, Ailment, Aim, Battle, Drop, Event, How, MECH, Outcome, Refused, Source, Threat, Unit};
 pub use build::{Bench, Item, LONGEST_NAME, Tinker, any_item, any_mech};
 pub use components::{Component, Good, Place, Size, Stat, Sums};
 pub use content::{Content, read_scripts};
@@ -38,7 +38,7 @@ pub use parts::{Arc, Attack, Body, Chapter, Chassis, Damage, Foe, GADGETS, Gadge
 pub use reach::Reach;
 pub use rng::Rng;
 pub use range::range;
-pub use run::{Choice, Offer, Run, Stage, Start, Ware, repair_cost};
+pub use run::{Choice, Ending, Offer, Run, Stage, Start, Ware, repair_cost};
 pub use save::{garage_text, read_garage, read_run, run_text};
 pub use session::Session;
 pub use shots::Strike;

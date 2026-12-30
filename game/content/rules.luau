@@ -176,20 +176,40 @@ type Attack = {
 	above: boolean?,
 }
 
-export type Enemy = Attack & {
+-- What a mission asks for with, say, "any light": something quick that comes close, one
+-- that shoots, one that's hard to hurt, one that's bolted down, or one that helps the rest.
+export type Class = "light" | "gun" | "heavy" | "fixed" | "helper"
+
+type Somebody = {
 	name: string,
 	text: string,
+	class: Class?,
+	tier: number?, -- Only turns up as "any" on missions of this tier or later. 1 if it's left out.
 	armour: number,
 	plating: number?, -- Taken off every round that hits it.
 	-- Percent less of each kind of damage it takes. Below 0, it takes more.
 	resist: { ballistic: number?, explosive: number?, energy: number?, chemical: number? }?,
 	keeps: number, -- How far from the mech it likes to be.
-	scrap: number,
+	scrap: number, -- One that's worth nothing never carries anything either.
+	drops: { Place }?, -- Where the components it may carry go. Anywhere, if it's left out.
 	drive: Drive,
 	speed: number?,
 	fixed: boolean?, -- Never moves, and can't be moved.
 	shield: boolean?, -- Nothing gets through its front.
 	bursts: boolean?, -- Makes its attack when it's destroyed.
+	digs: boolean?, -- Can't be hit, except when it's about to strike.
+}
+
+export type Enemy = Attack & Somebody & {
+	mines: boolean?, -- For "lob": leaves a mine.
+}
+
+-- An enemy with no attack, which does something for the others.
+export type Helper = Somebody & {
+	hatches: string?, -- The name of an enemy it lets out every other turn, up to three.
+	steals: boolean?, -- Goes for whatever has been dropped.
+	jams: number?, -- No gadget works within this many tiles of it.
+	mends: number?, -- Armour it gives a friend beside it each turn.
 }
 
 -- Somebody on the mech's side, that a weapon lets out. It goes for whoever it can reach.
@@ -213,22 +233,27 @@ export type Target = {
 }
 
 -- An enemy that's a mech, from the names of its components, main ones first. Something
--- plain goes wherever nothing is named. `armour` is its body's.
+-- plain goes wherever nothing is named. Without `mech`, it's put together from whatever
+-- there is, and is never the same twice. `armour` is its body's.
 export type Rival = {
 	name: string,
 	text: string,
 	armour: number,
 	keeps: number,
 	scrap: number,
-	mech: { chassis: { string }, body: { string }, left: { string }?, right: { string }?, roof: { string }? },
+	mech: { chassis: { string }, body: { string }, left: { string }?, right: { string }?, roof: { string }? }?,
 }
+
+-- What a new garage has, by name.
+export type Start = { pieces: { string } }
 
 export type Mission = {
 	name: string,
 	text: string,
 	goal: "cross" | "find" | "clear",
 	length: number, -- Tiles from the start to the far edge.
-	groups: { { string } }, -- Names of enemies, in the order they're met.
+	groups: { { string } }, -- Names of enemies, or "any light" and so on, in the order they're met.
+	tier: number?, -- How far on it is. See `Enemy`. 1 if it's left out.
 	alarm: number, -- The turn from which hunters arrive.
 	hunters: { string }, -- They arrive in this order, over and over.
 	tough: number?, -- Armour every enemy has on top of its own.
@@ -250,7 +275,15 @@ function rules.components(t: Components): Components
 	return t
 end
 
+function rules.start(t: Start): Start
+	return t
+end
+
 function rules.enemy(t: Enemy): Enemy
+	return t
+end
+
+function rules.helper(t: Helper): Helper
 	return t
 end
 

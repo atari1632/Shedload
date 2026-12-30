@@ -97,3 +97,5 @@ func _keep_older(game: Game) -> void:
 		var kept := _path(GARAGE + ".before-this-version")
 		if not FileAccess.file_exists(kept):
 			DirAccess.copy_absolute(_path(GARAGE), kept)
+		if was.ends_with(" 2"):
+			notices.append("Enemies drop their components now, so the bins no longer start full. You keep your cores, your upgrades and everything on your mech, and there's a starter set in the bins.\n\nWhat's fitted to a mech is lost with it. Whatever is in the van always gets home.")

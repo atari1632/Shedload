@@ -82,6 +82,10 @@ func _pages() -> Array:
 	return []
 
 
+func _bins_words() -> String:
+	return "Your bins"
+
+
 ## Fills `_cards` for the tab that's open, unless it's the bins.
 func _fill() -> void:
 	pass
@@ -89,7 +93,7 @@ func _fill() -> void:
 
 func refresh() -> void:
 	TinkerBench.empty(_tabs)
-	for page: Array in [[BINS, "Your bins"]] + _pages():
+	for page: Array in [[BINS, _bins_words()]] + _pages():
 		var button := Button.new()
 		button.text = page[1]
 		button.toggle_mode = true

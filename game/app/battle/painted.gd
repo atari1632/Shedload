@@ -79,7 +79,7 @@ static func of(unit: Dictionary, facing: int, ways := {}) -> Array[Piece]:
 	var none: Array[Piece] = []
 	var made: Array[Piece] = []
 	if unit.rig.is_empty():
-		var whole := _piece("foe_" + unit.kind, facing, "body", "foot", Vector2.ZERO)
+		var whole := _piece("foe_mound" if unit.get("hidden", false) else "foe_" + unit.kind, facing, "body", "foot", Vector2.ZERO)
 		if whole == null:
 			return none
 		made.append(whole)

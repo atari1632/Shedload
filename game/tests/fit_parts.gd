@@ -70,6 +70,7 @@ func _fit(drive: String, body: String, left: String, right: String, facing: int)
 func _fit_pieces() -> void:
 	var game := Game.new()
 	game.load("res://content")
+	game.stock_up()
 	for part: Dictionary in game.catalogue().components:
 		if Thumb.icon(part.id) == null:
 			_wrong.append("%s has no icon" % part.name)

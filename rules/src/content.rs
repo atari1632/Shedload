@@ -7,7 +7,7 @@ use mlua::Table;
 use crate::build::Bench;
 use crate::components::{Component, Place, Size, Stat, Sums};
 use crate::map::Drive;
-use crate::parts::{Arc, Attack, Chapter, Damage, Foe, Goal, Mission, Nature, Shape, Trick};
+use crate::parts::{Arc, Attack, Chapter, Class, Damage, Foe, Goal, Mission, Nature, Shape, Trick};
 use crate::script::{MAKERS, Sandbox, amount, amount_or_none, change, choice, choices, first_line, maybe, need, only, pick, wrong};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -16,11 +16,13 @@ pub struct Content {
     pub foes: Vec<Foe>,
     pub missions: Vec<Mission>,
     pub chapters: Vec<Chapter>,
+    /// The ids of what's in the bins of a new garage.
+    pub starters: Vec<String>,
 }
 
-const ATTACK: [&str; 19] = [
+const ATTACK: [&str; 20] = [
     "shape", "kind", "damage", "rounds", "reach", "near", "falloff", "splash", "push", "pull", "through", "pierce", "acid", "fire", "pool", "smoke",
-    "shock", "slow", "above",
+    "shock", "slow", "above", "mines",
 ];
 /// What a component has besides its stats.
 const COMPONENT: [&str; 17] =
@@ -29,6 +31,8 @@ const SIZES: [(&str, Size); 3] = [("light", Size::Light), ("medium", Size::Mediu
 const ARCS: [(&str, Arc); 4] = [("ahead", Arc::Ahead), ("side", Arc::Side), ("wide", Arc::Wide), ("every", Arc::Every)];
 const DAMAGE: [(&str, Damage); 4] =
     [("ballistic", Damage::Ballistic), ("explosive", Damage::Explosive), ("energy", Damage::Energy), ("chemical", Damage::Chemical)];
+const CLASSES: [(&str, Class); 5] =
+    [("light", Class::Light), ("gun", Class::Gun), ("heavy", Class::Heavy), ("fixed", Class::Fixed), ("helper", Class::Helper)];
 const DRIVES: [(&str, Drive); 5] = [("wheels", Drive::Wheels), ("tracks", Drive::Tracks), ("legs", Drive::Legs), ("hover", Drive::Hover), ("air", Drive::Air)];
 const SHAPES: [(&str, Shape); 10] = [
     ("next", Shape::Next),
@@ -74,11 +78,19 @@ impl Content {
             // By where they go, whatever the scripts are called.
             content.components.sort_by_key(|c| c.place as usize);
         }
+        if let Some(f) = content.foes.iter().find(|f| !f.hatches.is_empty() && content.foe(&f.hatches).is_none()) {
+            return Err(format!("enemies/{}.luau: \"hatches\" names something that doesn't exist", f.id));
+        }
         Ok(content)
     }
 
     pub fn component(&self, id: &str) -> Option<&Component> {
         by_id(&self.components, id, |c| &c.id)
+    }
+
+    /// The place of an enemy in [`Content::foes`], by its id.
+    pub fn foe(&self, id: &str) -> Option<usize> {
+        self.foes.iter().position(|f| f.id == id)
     }
 
     /// Every component that goes in one place.
@@ -97,6 +109,15 @@ impl Content {
     fn add(&mut self, folder: &str, path: &str, t: &Table) -> mlua::Result<()> {
         if folder == "components" {
             return self.add_components(t);
+        }
+        if folder == "garage" {
+            only(t, "start", &["pieces"])?;
+            for name in need::<Vec<String>>(t, "pieces")? {
+                let found = self.components.iter().find(|c| c.name == name && !c.plain && !c.rare);
+                let found = found.map_or_else(|| wrong(format!("\"pieces\" names \"{name}\", but there's no component called that to start with")), |c| Ok(c.id.clone()))?;
+                self.starters.push(found);
+            }
+            return Ok(());
         }
         let id = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".luau").to_string();
         let name: String = need(t, "name")?;
@@ -133,21 +154,38 @@ impl Content {
     fn add_foe(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
         let makes = need::<String>(t, "makes")?;
         let (rival, target, tame) = (makes == "rival", makes == "target", matches!(makes.as_str(), "ally" | "bait"));
+        let helper = makes == "helper";
         if target {
             only(t, "target", &["name", "text", "armour", "plating"])?;
         } else if rival {
-            only(t, "rival", &["name", "text", "armour", "keeps", "scrap", "mech"])?;
+            only(t, "rival", &["name", "text", "armour", "keeps", "scrap", "mech", "class", "tier"])?;
         } else if tame {
             let own = ["name", "text", "armour", "speed", "drive", "bait"];
             only(t, "ally", &[&own[..], &ATTACK].concat())?;
         } else {
-            let own = ["name", "text", "armour", "plating", "resist", "speed", "drive", "keeps", "fixed", "shield", "bursts", "scrap"];
-            only(t, "enemy", &[&own[..], &ATTACK].concat())?;
+            let own = [
+                "name", "text", "armour", "plating", "resist", "speed", "drive", "keeps", "fixed", "shield", "bursts", "digs", "scrap", "class", "tier", "drops",
+            ];
+            only(t, &makes, &[&own[..], if helper { &["hatches", "steals", "jams", "mends"] } else { &ATTACK }].concat())?;
         }
         let flag = |key| Ok::<bool, mlua::Error>(maybe(t, key)?.unwrap_or(false));
-        let nature = Nature { fixed: flag("fixed")? || target || flag("bait")?, target, shield: flag("shield")?, bursts: flag("bursts")?, tame, bait: flag("bait")? };
+        let nature = Nature {
+            fixed: flag("fixed")? || target || flag("bait")?,
+            target,
+            shield: flag("shield")?,
+            bursts: flag("bursts")?,
+            tame,
+            bait: flag("bait")?,
+            digs: flag("digs")?,
+            steals: flag("steals")?,
+            jams: amount_or_none(t, "jams")?,
+            mends: amount_or_none(t, "mends")?,
+        };
+        let hatches = maybe::<String>(t, "hatches")?.map(|n| id_for(&n)).unwrap_or_default();
+        let scavenged = rival && !t.contains_key("mech")?;
+        let harmless = target || rival || helper || nature.bait;
         let armour = amount(t, "armour", 1)?;
-        let rig = match rival {
+        let rig = match rival && !scavenged {
             false => None,
             true => {
                 let m: Table = need(t, "mech")?;
@@ -177,14 +215,19 @@ impl Content {
             speed: amount_or_none(t, "speed")?,
             drive: match &rig {
                 Some(r) => r.chassis.drive,
-                None if target || nature.bait => Drive::Legs,
+                None if target || nature.bait || scavenged => Drive::Legs,
                 None => choice(t, "drive", &DRIVES)?,
             },
             keeps: if target || tame { 1 } else { amount(t, "keeps", 1)? },
             nature,
             scrap: amount_or_none(t, "scrap")?,
-            attack: if rig.is_some() || target || nature.bait { None } else { Some(attack(t)?) },
+            attack: if harmless { None } else { Some(attack(t)?) },
             rig,
+            scavenged,
+            class: if t.contains_key("class")? { Some(choice(t, "class", &CLASSES)?) } else { None },
+            tier: if t.contains_key("tier")? { amount(t, "tier", 1)? } else { 1 },
+            drops: choices(t, "drops", &Place::ALL.map(|p| (p.id(), p)))?,
+            hatches,
         });
         Ok(())
     }
@@ -202,10 +245,17 @@ impl Content {
     }
 
     fn add_mission(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
-        only(t, "mission", &["name", "text", "goal", "length", "groups", "alarm", "hunters", "caches", "pay", "picks", "tough"])?;
+        only(t, "mission", &["name", "text", "goal", "length", "groups", "alarm", "hunters", "caches", "pay", "picks", "tough", "tier"])?;
+        let tier = if t.contains_key("tier")? { amount(t, "tier", 1)? } else { 1 };
+        // Either a name, or "any light" for any of that class.
         let find = |names: Vec<String>, field: &str| {
-            let one = |n: &String| self.foes.iter().position(|f| f.name == *n && !f.nature.tame).map_or_else(|| wrong(format!("\"{field}\" names \"{n}\", but there's no enemy called that")), Ok);
-            names.iter().map(one).collect::<mlua::Result<Vec<usize>>>()
+            let one = |n: &String| {
+                let class = n.strip_prefix("any ").map(|word| pick(field, word, &CLASSES)).transpose()?;
+                let fits = |f: &Foe| if class.is_some() { f.class == class && f.tier <= tier } else { f.name == *n && !f.nature.tame };
+                let found: Vec<usize> = (0..self.foes.len()).filter(|i| fits(&self.foes[*i])).collect();
+                if found.is_empty() { wrong(format!("\"{field}\" names \"{n}\", but there's no enemy like that")) } else { Ok(found) }
+            };
+            names.iter().map(one).collect::<mlua::Result<Vec<Vec<usize>>>>()
         };
         let groups: Vec<Vec<String>> = need(t, "groups")?;
         let mission = Mission {
@@ -260,6 +310,7 @@ fn attack(t: &Table) -> mlua::Result<Attack> {
         shock: flag(t, "shock")?,
         slow: flag(t, "slow")?,
         above: flag(t, "above")?,
+        mines: flag(t, "mines")?,
         ..Attack::default()
     };
     let unused = [

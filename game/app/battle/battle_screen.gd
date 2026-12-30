@@ -106,6 +106,7 @@ func refresh() -> void:
 		field.units[0].dome = view.dome
 	field.show_caches(view.caches)
 	field.show_hazards(view.hazards)
+	field.show_drops(view.drops)
 	field.danger = {}
 	for unit: Dictionary in view.units:
 		for each: Dictionary in unit.danger:
@@ -291,12 +292,17 @@ func _describe(cell: Vector2i) -> void:
 			words.append(Words.hazard(each))
 	if field.caches.has(cell):
 		words.append("Pass over it to open it. There's scrap inside.")
+	var drops: Array = field.drops.get(cell, [])
+	for id: String in drops:
+		words.push_front("%s. Pass within %s to pick it up." % [Kit.title(id), Words.count(1 + _mech().rig.body.magnet, "tile")])
 	if field.danger.has(cell):
 		words.append("%d damage is aimed here." % field.danger[cell])
 	var title: String = ["Grass", "Road", "Mud", "Water"][field.ground(cell)]
 	title = {1: "Scrub", 2: "Tree", 3: "Ruin"}.get(field.feature(cell), title)
 	if field.caches.has(cell):
 		title = "Cache"
+	if not drops.is_empty():
+		title = "Dropped"
 	hud.about(title if not words.is_empty() else "", "\n".join(words))
 
 
@@ -304,8 +310,9 @@ func _about(unit: Dictionary) -> String:
 	var words: Array[String] = [unit.text]
 	if unit.tame and not unit.ours:
 		words.append("There's nobody left to bite but you.")
-	if unit.carries != "":
-		words.append("It's carrying something rare: %s. Beat it, and that's in your salvage." % Kit.one(unit.carries).name)
+	if not unit.carries.is_empty():
+		var names := ", ".join(unit.carries.map(Kit.title))
+		words.append(("Beat it and you get what still works: %s." if not unit.rig.is_empty() else "Carrying: %s.") % names)
 	if not unit.attack.is_empty():
 		words.append(Words.attack(unit.attack) + ".")
 	if unit.rig.is_empty():
@@ -331,6 +338,8 @@ func _about(unit: Dictionary) -> String:
 		words.append("Can't move this turn.")
 	if unit.slow:
 		words.append("Moves half as far this turn.")
+	if unit.hidden:
+		words.append("Underground, so nothing can hit it now.")
 	if unit.mark > 0:
 		words.append("Marked: hits do %d%% more this turn." % unit.mark)
 	if not unit.awake:
@@ -761,7 +770,7 @@ func _play_one(e: Dictionary) -> void:
 			shown.queue_redraw()
 			tags.rise(shown.cell, "!", Look.HARM, 34)
 			await Motion.wait(self, 0.08)
-		"arrived":
+		"arrived", "hatched":
 			for unit: Dictionary in game.view().units:
 				if unit.id == e.unit:
 					var shown := field.add_unit(unit)
@@ -786,8 +795,18 @@ func _play_one(e: Dictionary) -> void:
 			await Motion.wait(self, 0.35)
 		"dropped":
 			field.effect("burst", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 10)], Look.HAZARD)
-			tags.rise(e.cell, "%s!" % Kit.one(e.piece).name, Look.HAZARD, 26)
-			await Motion.wait(self, 0.5)
+			tags.rise(e.cell, "%s%s" % [Kit.title(e.piece), "!" if Kit.one(e.piece).rare else ""], Look.HAZARD, 26 if Kit.one(e.piece).rare else 20)
+			field.drop(e.cell, e.piece, true)
+			await Motion.wait(self, 0.35)
+		"took":
+			field.drop(e.cell, e.piece, false)
+			field.effect("burst", 0.4, [Iso.middle(e.cell, field.height(e.cell) + 8)], Look.MEND)
+			tags.rise(e.cell, "+ %s" % Kit.title(e.piece), Look.MEND, 20)
+			await Motion.wait(self, 0.2)
+		"stole":
+			field.drop(e.cell, e.piece, false)
+			tags.rise(e.cell, Words.STOLEN[e.unit % Words.STOLEN.size()], Look.HARM, 22)
+			await Motion.wait(self, 0.35)
 		"turn_started": await Motion.wait(self, 0.05)
 
 
@@ -937,6 +956,10 @@ func _finish() -> void:
 			["Set them up again", func() -> void: app.go(BattleScreen.new(), details)]])
 		return
 	var words := "%s, in %s. %d scrap picked up." % [reached, Words.count(view.turn, "turn"), view.scrap] if won else "The body gave out on turn %d." % view.turn
+	if not view.found.is_empty():
+		words += "\n\n%s: %s." % ["In the van" if not _run.is_empty() else "Picked up", ", ".join(view.found.map(Kit.title))]
+	if not won and not _run.is_empty():
+		words += "\n\nWhatever was fitted to it is gone. What's in the van gets home."
 	var title := "Mission done" if won else "Mech lost"
 	if not _run.is_empty():
 		_ask(title, words, [["Carry on", func() -> void:

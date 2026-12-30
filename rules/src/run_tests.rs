@@ -4,7 +4,7 @@ use crate::{Garage, Place, planner, read_run, run_text};
 
 fn start(seed: u64) -> Start {
     let bench = Bench::new(&CONTENT, &["strider"], &["hauler"], [&["scattergun"], &["laser"], &[]]).unwrap();
-    Start { ticket: 1, chapter: "overgrown_war".into(), seed, bench, scrap: 0 }
+    Start { ticket: 1, chapter: "overgrown_war".into(), seed, bench, scrap: 0, van: 10 }
 }
 
 /// A run whose first map has just been finished, with this much armour lost.
@@ -46,7 +46,7 @@ fn a_run_is_its_maps_with_salvage_and_a_workshop_between_each_two() {
         run.choose(choice).unwrap();
     }
     assert_eq!(seen.join(" "), "battle salvage workshop battle salvage workshop battle salvage workshop battle");
-    assert_eq!((run.over(), run.finished, run.cores()), (Some(true), 4, 2 + 3 + 4 + 6));
+    assert_eq!((run.over(), run.finished, run.cores()), (Some(Ending::Won), 4, 2 + 3 + 4 + 6));
     assert!(run.choose(Choice::Leave).is_err());
 }
 
@@ -111,13 +111,38 @@ fn salvage_always_has_something_that_fits() {
     }
 }
 
+/// Whatever happens to the mech, what's been picked up is in the van.
 #[test]
-fn what_an_enemy_mech_was_still_holding_can_be_salvaged() {
-    let mut run = Run::new(&CONTENT, start(1)).unwrap();
-    run.trophies = vec!["drum".into(), "drum".into()];
-    let offers = run.salvage();
-    assert_eq!(offers[0], Offer::Piece("drum".into()));
-    assert!(!offers[1..].contains(&offers[0]));
+fn what_was_picked_up_gets_home() {
+    for (outcome, leaves, ending) in [
+        (Outcome::Won, Choice::Finish, None),
+        (Outcome::Lost, Choice::Finish, Some(Ending::Lost)),
+        (Outcome::Lost, Choice::GiveUp, Some(Ending::Lost)),
+    ] {
+        let mut run = Run::new(&CONTENT, start(1)).unwrap();
+        let Stage::Battle(session) = &mut run.stage else { panic!() };
+        let mut fought = session.battle().clone();
+        fought.spoils = vec!["drum".into(), "belt".into()];
+        fought.ended = Some(outcome);
+        *session = Box::new(Session::on(fought));
+        run.choose(leaves).unwrap();
+        assert_eq!(run.over(), ending);
+        assert_eq!(run.bench.bins, ["belt", "drum"]);
+        assert_eq!((run.brought().len(), run.lost()), (2, Vec::new()), "the rest was plain");
+    }
+}
+
+#[test]
+fn a_full_van_goes_nowhere() {
+    let mut run = working(2, NOTHING, 0);
+    for id in CONTENT.components.iter().filter(|c| !c.plain).map(|c| c.id.clone()).take(12) {
+        run.bench.give(&CONTENT, &id);
+    }
+    assert!(run.too_many() == 2 && run.choose(Choice::Leave).is_err());
+    run.choose(Choice::Sell(0)).unwrap();
+    assert!(run.choose(Choice::Leave).unwrap_err().contains("1 more"));
+    run.choose(Choice::Sell(0)).unwrap();
+    run.choose(Choice::Leave).unwrap();
 }
 
 #[test]
@@ -195,7 +220,10 @@ fn a_damaged_save_is_refused() {
 fn giving_up_keeps_what_was_earned() {
     let mut run = working(1, NOTHING, 0);
     run.choose(Choice::GiveUp).unwrap();
-    assert_eq!((run.over(), run.cores()), (Some(false), 2));
+    assert_eq!((run.over(), run.cores()), (Some(Ending::Home), 2), "nobody shoots at it on the way back");
+    let mut run = Run::new(&CONTENT, start(1)).unwrap();
+    run.choose(Choice::GiveUp).unwrap();
+    assert_eq!((run.over(), run.cores()), (Some(Ending::Lost), 0));
 }
 
 #[test]

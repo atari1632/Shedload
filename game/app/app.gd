@@ -5,6 +5,8 @@ extends Control
 ## After `--` on the command line, `mission=cross chassis=strider body=hauler
 ## left=autocannon,twin_barrel,belt right=laser seed=3` goes straight to a practice battle.
 ## Each part is a list of components, with something plain wherever none is named.
+##
+## `stocked` opens another garage instead, with two of every component, for trying things out.
 
 var game := Game.new()
 var saves := Saves.new()
@@ -26,11 +28,15 @@ func _ready() -> void:
 	Kit.fill(game.catalogue())
 	var straight := false
 	for word in OS.get_cmdline_user_args():
+		if word == "stocked":
+			saves.folder = "user://stocked"
 		var half := word.split("=")
 		if half.size() == 2 and picked.has(half[0]):
 			picked[half[0]] = int(half[1]) if half[0] == "seed" else half[1]
 			straight = true
 	saves.open(game)
+	if saves.folder == "user://stocked":
+		game.stock_up()
 	if straight:
 		fight()
 	else:

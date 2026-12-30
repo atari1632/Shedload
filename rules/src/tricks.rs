@@ -27,6 +27,9 @@ impl Battle {
         if self.waits[slot] > 0 {
             return Err(Refused::Reloading(self.waits[slot]));
         }
+        if self.jammed() {
+            return Err(Refused::Jammed);
+        }
         match g.trick {
             Trick::Turbo if self.fired.iter().any(|f| *f > 0) => Err(Refused::Fired),
             Trick::Turbo if self.full_moves == 0 || self.anchored => Err(Refused::Stuck),

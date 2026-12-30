@@ -34,7 +34,7 @@ fn main() {
     let only = args.iter().skip(1).find(|a| loaded.find_mission(a).is_some()).cloned();
     for group in loaded.missions.iter_mut().flat_map(|m| &mut m.groups) {
         for i in 0..more {
-            group.push(group[i]);
+            group.push(group[i].clone());
         }
     }
     let plain = has("plain");

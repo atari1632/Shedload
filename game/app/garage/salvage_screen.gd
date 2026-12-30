@@ -10,6 +10,7 @@ var _side := "left"
 var _title := Label.new()
 var _purse := Label.new()
 var _picks := Label.new()
+var _found := Label.new()
 var _offers := HFlowContainer.new()
 var _sides := HBoxContainer.new()
 var _note := Label.new()
@@ -31,6 +32,10 @@ func _ready() -> void:
 	route.size = Vector2(440, 50)
 	_picks.theme_type_variation = "HeadingLabel"
 	_picks.position = Vector2(20, 92)
+	_found.theme_type_variation = "SmallLabel"
+	_found.position = Vector2(20, 662)
+	_found.size = Vector2(860, 60)
+	_found.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_offers.position = Vector2(16, 142)
 	_offers.size = Vector2(868, 500)
 	for way: String in ["h_separation", "v_separation"]:
@@ -52,7 +57,7 @@ func _ready() -> void:
 	leave.pressed.connect(func() -> void: _then(game.go_on()))
 	leave.position = Vector2(896, 722)
 	leave.size = Vector2(368, 62)
-	for each: Control in [_title, coin, _purse, route, _picks, _offers, facts, _sides, _note, home, leave]:
+	for each: Control in [_title, coin, _purse, route, _picks, _found, _offers, facts, _sides, _note, home, leave]:
 		add_child(each)
 	refresh()
 
@@ -65,6 +70,7 @@ func refresh() -> void:
 	facts.parts.assign([_side])
 	_purse.text = "%d scrap" % run.scrap
 	_picks.text = "Take %s" % ("one thing" if run.picks == 1 else "%d things" % run.picks)
+	_found.text = "Already in the van, from the last map: %s." % ", ".join(run.found.map(Kit.title)) if not run.found.is_empty() else ""
 	route.show_run(run)
 	facts.show_facts(_bench.facts)
 	TinkerBench.empty(_offers)

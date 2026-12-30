@@ -13,7 +13,8 @@ var _folder := OwnFolder.make("run")
 var _pointer := Pointer.new(root)
 var _wrong: Array[String] = []
 var _where := ""
-var _count := {"won": 0, "lost": 0, "opened again": 0, "maps": 0, "taken": 0, "bought": 0, "sold": 0, "repaired": 0, "fitted": 0}
+var _driving := false      ## Home, from the next workshop.
+var _count := {"won": 0, "lost": 0, "drove home": 0, "opened again": 0, "maps": 0, "taken": 0, "bought": 0, "sold": 0, "repaired": 0, "fitted": 0}
 
 
 func _initialize() -> void:
@@ -26,14 +27,22 @@ func _initialize() -> void:
 			first = int(word.get_slice("=", 1))
 	Motion.speed = 0.0
 	await _open()
+	app.game.stock_up()
+	app.save()
+	(app.screen as GarageScreen).refresh()
 	_where = "In the garage"
 	await _use_garage()
+	_where = "Packing"
+	await _pack_the_van()
 	_where = "Building"
 	await _build_and_fight()
 	for i in runs:
 		seed(first + i)
 		_where = "Run %d" % (first + i)
 		await _play_run()
+	_where = "Driving home"
+	seed(first)
+	await _play_run(true)
 	_where = "Losing"
 	await _lose()
 	_where = "Giving up"
@@ -43,7 +52,7 @@ func _initialize() -> void:
 	_where = "Saves"
 	await _break_saves()
 	print(_count)
-	for what: String in ["won", "maps", "taken", "bought", "sold", "repaired", "fitted"]:
+	for what: String in ["won", "drove home", "maps", "taken", "bought", "sold", "repaired", "fitted"]:
 		_check(runs < 3 or _count[what] > 0, "nothing was %s." % what)
 	for each in _wrong:
 		printerr(each)
@@ -131,6 +140,37 @@ func _use_garage() -> void:
 	_check(app.screen is BattleScreen and app.screen.view.mission == "Clear", "the test drive didn't start.")
 	await _press("Leave")
 	_check(app.screen is GarageScreen and app.game.run().is_empty(), "the test drive didn't come back.")
+
+
+## Puts something in the van, takes it out, and puts it back.
+func _pack_the_van() -> void:
+	var screen := app.screen as GarageScreen
+	_pointer.press(screen.tinker._tabs.body)
+	await _settle()
+	for round in 2:
+		await _second(screen, "reactive_tiles")
+		_check(app.game.garage().van == {"reactive_tiles": 1}, "it didn't go in the van: %s." % app.game.garage().van)
+		if round == 0:
+			await _press("The van, 1 of 10")
+			await _press("Reactive Tiles", screen._cards)
+			_check(app.game.garage().van.is_empty(), "it didn't come out of the van.")
+			await _press("Your bins")
+
+
+## Right-clicks on something in the bins.
+func _second(screen: BenchScreen, id: String) -> void:
+	if screen.bins.fitting:
+		_pointer.press(Pointer.button(screen.bins, "Fits this"))
+		await _settle()
+	var cell := _cell(screen, id)
+	await process_frame
+	if cell == null:
+		_check(false, "%s isn't shown." % id)
+		return
+	_pointer.move(cell.get_global_rect().get_center())
+	_pointer.click(MOUSE_BUTTON_RIGHT, true)
+	_pointer.click(MOUSE_BUTTON_RIGHT, false)
+	await _settle()
 
 
 func _facts_after_reopening() -> Dictionary:
@@ -281,9 +321,12 @@ func _build_and_fight() -> void:
 
 # ---- A run ----
 
-func _play_run() -> void:
-	var cores: int = app.game.garage().cores
+## `home` drives home from the first workshop.
+func _play_run(home := false) -> void:
+	var before := app.game.garage()
+	_driving = home
 	await _set_out()
+	_check(app.game.bench(false).bins == before.van, "the van didn't come on the run.")
 	var steps := 0
 	while steps < 400 and _wrong.size() < 20:
 		steps += 1
@@ -299,9 +342,11 @@ func _play_run() -> void:
 			break
 	_check(app.screen is ResultScreen, "it never ended.")
 	if app.screen is ResultScreen:
+		var after := app.game.garage()
+		_check(after.cores >= before.cores, "cores were lost.")
 		_check(app.game.run().is_empty() and not FileAccess.file_exists(_folder.path_join(Saves.RUN)), "the run is still there.")
 		await _press("Back to the garage")
-		_check(app.game.garage().cores >= cores and app.screen is GarageScreen, "the garage didn't open.")
+		_check(app.screen is GarageScreen, "the garage didn't open.")
 
 
 func _set_out() -> void:
@@ -416,27 +461,51 @@ func _use_workshop() -> void:
 		var kind: String = Kit.one(ware.piece).kind
 		_pointer.press(screen.tinker._tabs["left" if kind == "weapon" else kind])
 		await _settle()
-		await _press("Your bins")
-		if screen.bins.fitting:
-			_pointer.press(Pointer.button(screen.bins, "Fits this"))
-			await _settle()
-		var cell := _cell(screen, ware.piece)
-		await process_frame
-		if cell == null:
-			_check(false, "what was bought isn't shown.")
-			break
+		await _press(screen._bins_words())
 		var scrap: int = app.game.run().scrap
-		_pointer.move(cell.get_global_rect().get_center())
-		_pointer.click(MOUSE_BUTTON_RIGHT, true)
-		_pointer.click(MOUSE_BUTTON_RIGHT, false)
-		await _settle()
+		await _second(screen, ware.piece)
 		_check(app.game.run().scrap == scrap + Kit.one(ware.piece).worth and app.game.bench(false).bins.get(ware.piece, 0) == had, "it wasn't sold.")
 		_count.sold += 1
 		break
+	# Sells whatever won't fit in the van. The game won't go on until that's done.
+	var over: int = app.game.run().van - app.game.run().van_holds
+	if over > 0:
+		await _press("On to the next map")
+		_check(app.screen == screen and screen._note.text != "", "it went on with too much in the van.")
+		for i in over:
+			var id: String = app.game.bench(false).bins.keys()[0]
+			var kind: String = Kit.one(id).kind
+			_pointer.press(screen.tinker._tabs["left" if kind == "weapon" else kind])
+			await _settle()
+			await _press(screen._bins_words())
+			await _second(screen, id)
+			_count.sold += 1
+		_check(app.game.run().van == app.game.run().van_holds, "the van is still too full.")
+	if _driving:
+		await _drive_home()
+		return
 	await _press("On to the next map")
 	if app.screen == screen:
 		await _press("Go on")
 	_check(app.screen is BattleScreen, "the next map didn't start.")
+
+
+func _drive_home() -> void:
+	var fitted := _pieces_of(app.game.bench(false))
+	await _press("Drive home")
+	await _press("Drive home", app.screen.find_children("*", "AskBox", true, false)[0])
+	_check(app.screen is ResultScreen, "it didn't say how the run ended.")
+	_check(_pieces_of(app.game.bench(true)) == fitted, "the mech that came home isn't the one that was driven.")
+	_count["drove home"] += 1
+
+
+## Everything a mech is made of.
+func _pieces_of(bench: Dictionary) -> Array:
+	var all := []
+	for part: String in bench.parts:
+		for place: Dictionary in bench.parts[part].get("places", []):
+			all.append([part, place.place, place.piece])
+	return all
 
 
 # ---- The rest ----
@@ -458,8 +527,14 @@ func _lose() -> void:
 		await screen.end_turn()
 	_check(screen.view.ended == "lost", "standing still didn't lose.")
 	_count.lost += 1
+	var fitted := _pieces_of(app.game.bench(false)).map(func(p: Array) -> String: return p[2])
+	var van: Dictionary = app.game.bench(false).bins
+	var had: Dictionary = app.game.bench(true).bins
 	await _press("Carry on")
 	_check(app.screen is ResultScreen, "it didn't say how the run ended.")
+	var left: Dictionary = app.game.bench(true).bins
+	_check(van.keys().all(func(id: String) -> bool: return left.get(id, 0) >= 1), "what was in the van is gone.")
+	_check(not fitted.has("twin_barrel") or left.get("twin_barrel", 0) <= had.get("twin_barrel", 0), "what was on the mech came home.")
 	await _press("Back to the garage")
 
 

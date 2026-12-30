@@ -7,12 +7,13 @@ return rules.mission({
 	goal = "cross",
 	length = 36,
 	groups = {
-		{ "Husk Walker", "Gun Hound", "Mine Crab" },
-		{ "Sentry Gun", "Mine Crab", "Gun Hound", "Husk Walker" },
-		{ "Mortar Cart", "Husk Walker", "Gun Hound" },
-		{ "Shield Hauler", "Sentry Gun", "Gun Hound", "Mortar Cart" },
+		{ "any light", "any gun", "Mine Crab" },
+		{ "any fixed", "any light", "any gun", "any light" },
+		{ "any gun", "any light", "any helper" },
+		{ "any heavy", "any fixed", "any gun", "any gun" },
 	},
+	tier = 1,
 	alarm = 12,
-	hunters = { "Mine Crab", "Husk Walker" },
+	hunters = { "Mine Crab", "any light" },
 	pay = 8,
 })

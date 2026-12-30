@@ -187,11 +187,17 @@ fn settle(content: &Content, mission: &Mission, map: &Map, start: Cell, rng: &mu
         let from = QUIET + long * g as i32;
         let good = |c: &Cell| far[map.index(*c)] && map.tile(*c).feature == Feature::Clear;
         let mut spots: Vec<Cell> = map.cells().filter(|c| (from + 1..=from + long).contains(&c.x) && good(c)).collect();
-        for foe in group {
+        let mut met: Vec<usize> = Vec::new();
+        for any in group {
             spots.retain(|c| placed.iter().all(|p| p.2 != *c));
             if spots.is_empty() {
                 break;
             }
+            // No two alike, if there's a choice.
+            let fresh: Vec<usize> = any.iter().copied().filter(|f| !met.contains(f)).collect();
+            let from = if fresh.is_empty() { any } else { &fresh };
+            let foe = &from[if from.len() > 1 { rng.below(from.len()) } else { 0 }];
+            met.push(*foe);
             // Guns take the best view of a few places, looking back down the strip.
             let tries: Vec<Cell> = (0..if content.foes[*foe].nature.fixed { 6 } else { 1 }).map(|_| spots[rng.below(spots.len())]).collect();
             let view = |c: &Cell| (1..8).take_while(|n| map.tile(c.steps(Dir::West, *n)).open()).count() + if map.tile(*c).high { 3 } else { 0 };

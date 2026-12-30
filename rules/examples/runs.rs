@@ -44,7 +44,7 @@ fn main() {
                         bench = any_mech(&content, &mut dice);
                     }
                     let ids = [Part::Chassis, Part::Body, Part::Left, Part::Right].map(|p| bench.item(p).expect("all but the roof").main(&content).id.clone());
-                    let start = Start { ticket: 1, chapter: content.chapters[0].id.clone(), seed, bench, scrap };
+                    let start = Start { ticket: 1, chapter: content.chapters[0].id.clone(), seed, bench, scrap, van: 10 };
                     let mut run = Run::new(&content, start).expect("a good start");
                     let report = planner::play_run(&mut run, player, |_| {});
                     results.lock().expect("no panics").push((ids, report));
