@@ -165,6 +165,14 @@ static func foe(kind: String) -> Array[Block]:
 			_add(all, Vector2(0.12, 0.2), Vector2(-0.08, 0.08), Vector2(22, 29), RUST_DARK)
 			_add(all, Vector2(0.2, 0.21), Vector2(-0.05, 0.05), Vector2(24, 27), EYE)
 			_pair(all, Vector2(-0.05, 0.34), Vector2(0.19, 0.28), Vector2(15, 20), METAL)
+		"gun_hound":
+			for f: float in [-0.24, 0.18]:
+				_pair(all, Vector2(f - 0.05, f + 0.05), Vector2(0.1, 0.2), Vector2(0, 13), DARK)
+			_add(all, Vector2(-0.34, 0.26), Vector2(-0.12, 0.12), Vector2(11, 21), RUST)
+			_add(all, Vector2(0.26, 0.4), Vector2(-0.08, 0.08), Vector2(16, 24), RUST_DARK)
+			_add(all, Vector2(0.4, 0.42), Vector2(-0.05, 0.05), Vector2(19, 22), EYE)
+			_add(all, Vector2(-0.16, 0.06), Vector2(-0.07, 0.07), Vector2(21, 26), METAL)
+			_add(all, Vector2(0.06, 0.34), Vector2(-0.035, 0.035), Vector2(25, 28), DARK)
 		"mortar_cart":
 			for f: float in [-0.2, 0.2]:
 				_pair(all, Vector2(f - 0.1, f + 0.1), Vector2(0.18, 0.3), Vector2(0, 10), DARK)

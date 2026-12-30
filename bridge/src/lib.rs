@@ -1,12 +1,13 @@
 //! Lets Godot talk to the rules. Everything here is translation: the rules
 //! decide what happens, and Godot shows it.
 
+mod bench;
 mod events;
 mod game;
 mod views;
 
 use godot::prelude::*;
-use rules::{Aim, Cell, Dir, Drive, Outcome, Part, Shape, Side};
+use rules::{Aim, Cell, Dir, Drive, Outcome, Shape, Side};
 
 struct MechGame;
 
@@ -46,15 +47,6 @@ pub(crate) fn aim_parts(aim: Aim) -> (i64, Vector2i) {
     }
 }
 
-pub(crate) fn part_name(part: Part) -> &'static str {
-    match part {
-        Part::Body => "body",
-        Part::Chassis => "chassis",
-        Part::Left => "left",
-        Part::Right => "right",
-    }
-}
-
 pub(crate) fn drive_name(drive: Drive) -> &'static str {
     match drive {
         Drive::Wheels => "wheels",
@@ -73,6 +65,7 @@ pub(crate) fn shape_name(shape: Shape) -> &'static str {
         Shape::Cross => "cross",
         Shape::Lob => "lob",
         Shape::Burst => "burst",
+        Shape::Track => "track",
     }
 }
 

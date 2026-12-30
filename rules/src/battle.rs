@@ -412,6 +412,12 @@ impl Battle {
         each.flat_map(|(attack, aim)| crate::shots::covers(&self.map, &attack, unit.cell, aim, taken)).collect()
     }
 
+    /// Every tile the mech could be hit on by an enemy whose gun follows it, or nothing for
+    /// any other enemy.
+    pub fn watched(&self, unit: &Unit) -> Vec<(Cell, i32)> {
+        if self.foe_of(unit).and_then(|f| f.attack).is_some_and(|a| a.shape == Shape::Track) { self.danger(unit) } else { Vec::new() }
+    }
+
     /// What the enemies will do if the turn ended now, without them moving afterwards.
     pub fn forecast(&self) -> (Battle, Vec<Event>) {
         let mut after = self.clone();

@@ -255,6 +255,13 @@ pub struct Mission {
     pub picks: i32,
 }
 
+impl Weapon {
+    /// Shots a turn, if it's fired whenever it can be.
+    pub fn rate(&self) -> f64 {
+        f64::from(if self.double { 2 } else { 1 }) / f64::from(self.reload + 1)
+    }
+}
+
 /// Something fitted into a part's slot. The numbers are added to the part's own.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mod {

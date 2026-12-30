@@ -23,6 +23,8 @@ var flash := 0.0:
 		queue_redraw()
 ## A see-through one shows where the mech would end up.
 var ghost := false
+## One that's only on show has no shadow, and nothing on the ground to say where it faces.
+var posed := false
 
 var _drawn: Array = []
 var _bob := randf() * TAU
@@ -81,10 +83,10 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var pen := Blocks.new()
-	if not ghost:
+	if not ghost and not posed:
 		pen.floor_piece(Vector2(-0.36, -0.36), Vector2(0.36, 0.36), 0, Color(0, 0, 0, 0.28))
 	# A pointer on the ground, because which way it faces decides what gets hit.
-	var step := Vector2(Iso.ahead(facing))
+	var step := Vector2(Iso.ahead(facing)) * (0.0 if posed else 1.0)
 	var side := step.orthogonal()
 	var ink := Look.HAZARD if id == 0 else Look.HARM
 	pen.quad(Iso.at(step * 0.66), Iso.at(step * 0.44 + side * 0.24), Iso.at(step * 0.52), Iso.at(step * 0.44 - side * 0.24), ink)

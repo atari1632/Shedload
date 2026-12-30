@@ -29,6 +29,8 @@ var picked_out := {}      ## The same, for the enemy being looked at.
 var aims := {}            ## Tiles a weapon could cover.
 var covered := {}         ## Tiles the current aim covers.
 var path: Array = []
+## Caches still to be opened.
+var caches := {}
 var hover := Vector2i(-1, -1)
 var far_edge := false     ## Whether the far edge is the goal.
 
@@ -147,6 +149,15 @@ func height(cell: Vector2i) -> float:
 	if ramp(cell):
 		return Iso.LEDGE / 2
 	return WET if ground(cell) == 3 else 0.0
+
+
+## Caches still to be opened, by tile.
+func show_caches(cells: Array) -> void:
+	caches.clear()
+	for cell: Vector2i in cells:
+		caches[cell] = true
+	for row in _ground:
+		row.queue_redraw()
 
 
 # ---- The view ----
@@ -387,6 +398,10 @@ func _draw_trees(row: Node2D, cells: Array) -> void:
 			pen.box(Vector3(a.x + 0.08, a.y + 0.08, up), Vector3(a.x + 0.92, a.y + 0.92, up + 13), Models.STONE)
 			pen.box(Vector3(a.x + 0.12, a.y + 0.12, up + 13), Vector3(a.x + 0.6, a.y + 0.7, up + 24 + _luck(cell, 3) * 7), Models.STONE.lightened(0.05))
 			_bush(pen, Iso.at(a + Vector2(0.75, 0.8), up + 11), 5, Color("5a7433"))
+		if caches.has(cell):
+			pen.floor_piece(a + Vector2(0.2, 0.24), a + Vector2(0.84, 0.8), up, Color(0, 0, 0, 0.25))
+			pen.box(Vector3(a.x + 0.24, a.y + 0.28, up), Vector3(a.x + 0.76, a.y + 0.72, up + 9), Color("7c6a3c"))
+			pen.box(Vector3(a.x + 0.22, a.y + 0.26, up + 9), Vector3(a.x + 0.78, a.y + 0.74, up + 13), Look.HAZARD)
 	pen.flush(row)
 
 

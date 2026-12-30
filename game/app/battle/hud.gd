@@ -14,6 +14,9 @@ var weapons: Array[WeaponButton] = [WeaponButton.new(0), WeaponButton.new(1)]
 var end_turn := Button.new()
 var undo := Button.new()
 
+## Where in the run this is.
+var place := ""
+
 var _title := Label.new()
 var _goal := Label.new()
 var _turn := Label.new()
@@ -63,7 +66,7 @@ func _ready() -> void:
 	_corner(top, Vector2(16, 16), Vector2(300, 0))
 
 	var buttons := HBoxContainer.new()
-	for each: Array in [["Flip view", "V. Runs the strip the other way across the screen.", flip_pressed], ["Controls", "H", help_pressed], ["Leave", "Back to choosing a mech.", leave_pressed]]:
+	for each: Array in [["Flip view", "V. Runs the strip the other way across the screen.", flip_pressed], ["Controls", "H", help_pressed], ["Leave", "Back to the garage. A run waits where you left it.", leave_pressed]]:
 		var button := Button.new()
 		button.text = each[0]
 		button.tooltip_text = each[1]
@@ -110,9 +113,11 @@ func show_view(view: Dictionary, losses: Dictionary) -> void:
 	_goal.text = view.goal_text
 	var turns: int = view.alarm - view.turn
 	var alarm := "more are coming" if turns <= 0 else "more come in %s" % Words.count(turns, "turn")
-	_turn.text = "Turn %d, %s" % [view.turn, alarm]
+	_turn.text = "%s. Turn %d, %s" % [place, view.turn, alarm]
 	if view.goal == "clear":
 		_goal.text += " %d left." % view.enemies
+	elif view.goal == "find":
+		_goal.text = "Open every cache, %d left, then reach the far edge." % view.caches.size() if not view.caches.is_empty() else "All open. Reach the far edge."
 	for side in 2:
 		if not view.arms[side].is_empty():
 			weapons[side].show_arm(view.arms[side])

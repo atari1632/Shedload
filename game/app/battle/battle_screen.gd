@@ -3,7 +3,7 @@ extends Screen
 ## One battle. It shows how things stand, offers what the rules allow, and plays out
 ## what they say happened. It never works out a result for itself.
 
-const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nClick a lit tile to move there. Hold and drag, or press Q and E, to choose which way to face.\n1 and 2 aim a weapon. Click to fire, right-click to stop aiming.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nV flips the view."
+const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nA dashed line is a gun that follows you. Get out of its sight, or turn something thick towards it.\nClick a lit tile to move there. Hold and drag, or press Q and E, to choose which way to face.\n1 and 2 aim a weapon. Click to fire, right-click to stop aiming.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nV flips the view."
 
 var field := Field.new()
 var tags := Tags.new()
@@ -26,6 +26,8 @@ var _held := Vector2i(-1, -1)
 var _panning := false
 var _guard := PressGuard.new()
 var _over: Control
+## The run this battle is part of, as it stood at the start. Empty for practice.
+var _run := {}
 
 
 func _ready() -> void:
@@ -40,19 +42,34 @@ func _ready() -> void:
 	hud.undo_pressed.connect(undo)
 	hud.flip_pressed.connect(flip)
 	hud.help_pressed.connect(help)
-	hud.leave_pressed.connect(func() -> void: app.go(BenchScreen.new()))
-	if not game.start(details.mission, details.chassis, details.body, details.left, details.right, details.seed):
+	hud.leave_pressed.connect(func() -> void: app.go(GarageScreen.new()))
+	if not _begin():
 		mistakes.append(game.last_problem())
 		push_error(game.last_problem())
 		return
 	_build()
 
 
+## With no details, it's the battle the run has got to.
+func _begin() -> bool:
+	if details.is_empty():
+		_run = game.run()
+		hud.place = "Map %d of %d" % [_run.finished + 1, _run.maps.size()]
+		return true
+	hud.place = "Practice"
+	if details.has("drive"):
+		return game.test_drive(details.mission, details.seed)
+	return game.start(details.mission, details.chassis, details.body, details.left, details.right, details.seed)
+
+
 func _build() -> void:
 	field.build(game.map_size(), game.tiles())
 	refresh()
-	field.far_edge = view.goal == "cross"
-	field.look(_mech().cell, true)
+	field.far_edge = view.goal != "clear"
+	if view.ended == "":
+		field.look(_mech().cell, true)
+	else:
+		_finish.call_deferred()      # It was closed after the last shot.
 
 
 func _mech() -> Dictionary:
@@ -65,6 +82,7 @@ func refresh() -> void:
 	view = game.view()
 	field.change_tiles(game.tiles())
 	field.sync(view.units)
+	field.show_caches(view.caches)
 	field.danger = {}
 	for unit: Dictionary in view.units:
 		for each: Dictionary in unit.danger:
@@ -85,6 +103,7 @@ func _look() -> void:
 	field.covered = {}
 	field.ghost.hide()
 	tags.clear()
+	tags.watching = []
 	_aim = {}
 	_going = -1
 	field.hover = _hover
@@ -95,6 +114,7 @@ func _look() -> void:
 		return
 	hud.show_losses(view, game.forecast())
 	hud.mech.adding = 0
+	_watch(_mech().cell)
 	_describe(_hover)
 	if arm >= 0:
 		_look_at_shot()
@@ -121,7 +141,18 @@ func _look_at_move() -> void:
 	field.ghost.show_as(unit, field.height(_hover))
 	field.ghost.show()
 	hud.show_losses(view, there.losses, true)
+	_watch(_hover)
+	for e: Dictionary in there.happens:
+		_preview(e)
 	tags.previews.append({"at": _hover, "words": Words.count(there.cost, "move"), "colour": Look.GUARD})
+
+
+## Draws a line from each gun that would follow the mech to a tile.
+func _watch(cell: Vector2i) -> void:
+	tags.watching = []
+	for unit: Dictionary in view.units:
+		if unit.watched.any(func(each: Dictionary) -> bool: return each.cell == cell):
+			tags.watching.append({"unit": unit.id, "cell": cell})
 
 
 func _look_at_shot() -> void:
@@ -162,6 +193,7 @@ func _preview(e: Dictionary) -> void:
 		"drowned": tags.previews.append({"at": e.cell, "words": "Drowned", "colour": Look.MEND})
 		"wrecked": tags.previews.append({"at": field.units[e.unit].cell, "words": "%s wrecked" % Words.PARTS[e.part], "colour": Look.MEND if e.unit != 0 else Look.HARM})
 		"felled": tags.previews.append({"at": e.cell, "words": "Tree falls", "colour": Look.FAINT})
+		"opened": tags.previews.append({"at": e.cell, "words": "+%d scrap" % e.scrap, "colour": Look.MEND})
 		"shoved": tags.arrows.append({"from": e.from, "to": e.to, "colour": Look.LAMP})
 
 
@@ -172,7 +204,7 @@ func _describe(cell: Vector2i) -> void:
 		return
 	for unit: Dictionary in view.units:
 		if unit.cell == cell and unit.id != 0:
-			for each: Dictionary in unit.danger:
+			for each: Dictionary in unit.danger + unit.watched:
 				field.picked_out[each.cell] = each.damage
 			hud.about(unit.name, _about(unit))
 			return
@@ -189,10 +221,14 @@ func _describe(cell: Vector2i) -> void:
 		1: words.append("Scrub stops wheels and slows legs. Tracks crush it.")
 		2: words.append("The tree stops a shot, and falls to it.")
 		3: words.append("The wall stops everything, for good.")
+	if field.caches.has(cell):
+		words.append("Pass over it to open it. There's scrap inside.")
 	if field.danger.has(cell):
 		words.append("%d damage is aimed here." % field.danger[cell])
 	var title: String = ["Grass", "Road", "Mud", "Water"][field.ground(cell)]
 	title = {1: "Scrub", 2: "Tree", 3: "Ruin"}.get(field.feature(cell), title)
+	if field.caches.has(cell):
+		title = "Cache"
 	hud.about(title if not words.is_empty() else "", "\n".join(words))
 
 
@@ -284,6 +320,7 @@ func end_turn() -> void:
 
 func undo() -> void:
 	if not busy and game.undo():
+		_save()
 		refresh()
 		field.look(_mech().cell)
 
@@ -383,6 +420,7 @@ func _perform(events: Array) -> void:
 		hud.note(game.last_problem(), Look.HARM)
 		return
 	busy = true
+	_save()      # Before it's shown, in case the game is closed while it is.
 	hud.lock(true)
 	hud.note("")
 	field.reach = {}
@@ -398,6 +436,11 @@ func _perform(events: Array) -> void:
 	refresh()
 	if view.ended != "":
 		_finish()
+
+
+func _save() -> void:
+	if not _run.is_empty():
+		app.save()
 
 
 func _play(events: Array) -> void:
@@ -515,6 +558,11 @@ func _play_one(e: Dictionary) -> void:
 			field.effect("burst", 0.6, [Iso.middle(e.cell, 8)], Look.LAMP)
 			_shake(5.0)
 			await Motion.wait(self, 0.25)
+		"opened":
+			field.effect("burst", 0.5, [Iso.middle(e.cell, field.height(e.cell) + 8)], Look.MEND)
+			tags.rise(e.cell, "+%d scrap" % e.scrap, Look.MEND, 22)
+			field.show_caches(field.caches.keys().filter(func(cell: Vector2i) -> bool: return cell != e.cell))
+			await Motion.wait(self, 0.2)
 		"woke":
 			var shown: UnitView = field.units[e.unit]
 			shown.unit.awake = true
@@ -585,43 +633,30 @@ func _shake(by: float) -> void:
 func _finish() -> void:
 	hud.lock(true)
 	var won: bool = view.ended == "won"
-	var words := "%s, in %s. %d scrap picked up." % ["Reached the far edge" if view.goal == "cross" else "Nothing left standing", Words.count(view.turn, "turn"), view.scrap] if won else "The body gave out on turn %d." % view.turn
-	_ask("Mission done" if won else "Mech lost", words, [
-		["New map", func() -> void: app.fight()],
-		["Same map again", func() -> void: app.fight(true)],
-		["Change mech", func() -> void: app.go(BenchScreen.new())],
+	var reached: String = {"cross": "Reached the far edge", "find": "Every cache opened"}.get(view.goal, "Nothing left standing")
+	var words := "%s, in %s. %d scrap picked up." % [reached, Words.count(view.turn, "turn"), view.scrap] if won else "The body gave out on turn %d." % view.turn
+	var title := "Mission done" if won else "Mech lost"
+	if not _run.is_empty():
+		_ask(title, words, [["Carry on", func() -> void:
+			game.finish()
+			app.save()
+			app.follow()]])
+		return
+	_ask(title, words, [
+		["New map", func() -> void:
+			if details.has("drive"):
+				app.test_drive(details.mission)
+			else:
+				app.fight()],
+		["Same map again", func() -> void: app.go(BattleScreen.new(), details)],
+		["Back to the garage", func() -> void: app.go(GarageScreen.new())],
 	])
 
 
-## A panel in the middle with a choice of buttons. Each is [words, what it does].
 func _ask(title: String, words: String, choices: Array) -> void:
-	_over = CenterContainer.new()
-	_over.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_over.mouse_filter = Control.MOUSE_FILTER_STOP
-	var panel := PanelContainer.new()
-	panel.theme_type_variation = "HazardPanel"
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 16)
-	var heading := Label.new()
-	heading.theme_type_variation = "TitleLabel"
-	heading.text = title
-	var body := Label.new()
-	body.text = words
-	body.custom_minimum_size.x = 520
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	var row := HBoxContainer.new()
+	var mine := []
 	for choice: Array in choices:
-		var button := Button.new()
-		button.text = choice[0]
-		button.theme_type_variation = "PrimaryButton" if row.get_child_count() == 0 else "Button"
-		button.pressed.connect(func() -> void:
-			_over.queue_free()
+		mine.append([choice[0], func() -> void:
 			_over = null
-			(choice[1] as Callable).call())
-		row.add_child(button)
-	for each: Control in [heading, body, row]:
-		column.add_child(each)
-	panel.add_child(column)
-	_over.add_child(panel)
-	add_child(_over)
-	(row.get_child(0) as Button).grab_focus()
+			(choice[1] as Callable).call()])
+	_over = AskBox.put(self, title, words, mine)

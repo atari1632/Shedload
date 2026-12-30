@@ -7,7 +7,11 @@ extends SceneTree
 ## How many turns to give one battle. Some mechs can't finish, and that's fine here.
 const LONGEST := 40
 
+const OwnFolder := preload("res://tests/own_folder.gd")
+const Pointer := preload("res://tests/pointer.gd")
+
 var _rng := RandomNumberGenerator.new()
+var _pointer := Pointer.new(root)
 var _shots := 0
 var _moves := 0
 var _undone := 0
@@ -24,11 +28,12 @@ func _initialize() -> void:
 			first = int(word.get_slice("=", 1))
 	# The app reads these words too, but neither is one it knows.
 	var app: App = load("res://app/app.tscn").instantiate()
+	app.saves.folder = OwnFolder.make("battles")
 	root.add_child(app)
 	await process_frame
 	var wrong: Array[String] = []
-	if not app.screen is BenchScreen:
-		wrong.append("The bench didn't open.")
+	if not app.screen is GarageScreen:
+		wrong.append("The garage didn't open.")
 	else:
 		wrong.append_array(await _use_mouse_and_keys(app))
 		var catalogue := app.game.catalogue()
@@ -57,6 +62,7 @@ func _initialize() -> void:
 		wrong.append("Hardly anything was played.")
 	for each in wrong:
 		printerr(each)
+	OwnFolder.clear(app.saves.folder)
 	quit(1 if not wrong.is_empty() else 0)
 
 
@@ -75,62 +81,62 @@ func _use_mouse_and_keys(app: App) -> Array[String]:
 	var start: Dictionary = screen._mech().duplicate(true)
 	var to: Vector2i = start.cell + Vector2i(1, 1)
 
-	_move_to(_over(screen, to))
+	_pointer.move(_over(screen, to))
 	check.call(screen._hover == to, "pointing at %s found %s." % [to, screen._hover])
 	check.call(screen.field.ghost.visible, "no ghost shows where the mech would go.")
-	_click(MOUSE_BUTTON_LEFT, true)
-	_move_to(_over(screen, to + Vector2i(0, 2)))
+	_pointer.click(MOUSE_BUTTON_LEFT, true)
+	_pointer.move(_over(screen, to + Vector2i(0, 2)))
 	check.call(screen._going == 1, "dragging south faced %d." % screen._going)
-	_click(MOUSE_BUTTON_LEFT, false)
+	_pointer.click(MOUSE_BUTTON_LEFT, false)
 	await process_frame
 	check.call(screen._mech().cell == to and screen._mech().facing == 1, "the drag ended at %s facing %d." % [screen._mech().cell, screen._mech().facing])
-	_type(KEY_Z)
+	_pointer.type(KEY_Z)
 	check.call(screen._mech() == start, "Z didn't take the move back.")
 
 	# What's under a panel can't be clicked by accident.
-	_move_to(screen.hud.mech.get_global_rect().get_center())
-	_click(MOUSE_BUTTON_LEFT, true)
-	_click(MOUSE_BUTTON_LEFT, false)
+	_pointer.move(screen.hud.mech.get_global_rect().get_center())
+	_pointer.click(MOUSE_BUTTON_LEFT, true)
+	_pointer.click(MOUSE_BUTTON_LEFT, false)
 	await process_frame
 	check.call(screen._mech() == start, "a click on a panel moved the mech.")
 
-	_type(KEY_1)
+	_pointer.type(KEY_1)
 	check.call(screen.arm == 0 and not screen.field.aims.is_empty(), "1 didn't aim the left weapon.")
-	_move_to(_over(screen, to))
-	_click(MOUSE_BUTTON_RIGHT, true)
-	_click(MOUSE_BUTTON_RIGHT, false)
+	_pointer.move(_over(screen, to))
+	_pointer.click(MOUSE_BUTTON_RIGHT, true)
+	_pointer.click(MOUSE_BUTTON_RIGHT, false)
 	check.call(screen.arm == -1, "a right-click didn't stop aiming.")
-	_press_button(screen.hud.weapons[1])
+	_pointer.press(screen.hud.weapons[1])
 	check.call(screen.arm == 1, "its button didn't aim the right weapon.")
-	_type(KEY_ESCAPE)
-	_click(MOUSE_BUTTON_WHEEL_DOWN, true)
-	_click(MOUSE_BUTTON_WHEEL_DOWN, false)
+	_pointer.type(KEY_ESCAPE)
+	_pointer.click(MOUSE_BUTTON_WHEEL_DOWN, true)
+	_pointer.click(MOUSE_BUTTON_WHEEL_DOWN, false)
 	check.call(screen.field.stretch_shrink == 1, "the wheel didn't zoom out.")
 	await process_frame
-	_move_to(_over(screen, to))
+	_pointer.move(_over(screen, to))
 	check.call(screen._hover == to, "zoomed out, pointing at %s found %s." % [to, screen._hover])
-	_click(MOUSE_BUTTON_WHEEL_UP, true)
-	_click(MOUSE_BUTTON_WHEEL_UP, false)
-	_type(KEY_V)
+	_pointer.click(MOUSE_BUTTON_WHEEL_UP, true)
+	_pointer.click(MOUSE_BUTTON_WHEEL_UP, false)
+	_pointer.type(KEY_V)
 	check.call(not Iso.down and screen._mech() == start, "V didn't flip the view.")
 	await process_frame
 	await process_frame
-	_move_to(_over(screen, to))
+	_pointer.move(_over(screen, to))
 	check.call(screen._hover == to, "flipped, pointing at %s found %s." % [to, screen._hover])
-	_type(KEY_V)
-	_type(KEY_SPACE)
+	_pointer.type(KEY_V)
+	_pointer.type(KEY_SPACE)
 	await process_frame
 	check.call(screen.view.turn == 2, "Space didn't end the turn.")
-	_press_button(screen.hud.end_turn)
+	_pointer.press(screen.hud.end_turn)
 	await process_frame
 	check.call(screen.view.turn == 2, "a press straight after a turn ended another.")
 	await create_timer(0.7).timeout
-	_press_button(screen.hud.end_turn)
+	_pointer.press(screen.hud.end_turn)
 	await process_frame
 	check.call(screen.view.turn == 3, "End turn didn't end the turn.")
-	_type(KEY_H)
+	_pointer.type(KEY_H)
 	check.call(screen._over != null, "H didn't show the controls.")
-	_type(KEY_SPACE)
+	_pointer.type(KEY_SPACE)
 	await process_frame
 	check.call(screen._over == null, "Space didn't close the controls.")
 
@@ -146,43 +152,8 @@ func _use_mouse_and_keys(app: App) -> Array[String]:
 	return wrong
 
 
-var _pointer := Vector2.ZERO
-
-
 func _over(screen: BattleScreen, cell: Vector2i) -> Vector2:
 	return screen.field.to_screen(Iso.middle(cell, screen.field.height(cell)))
-
-
-func _move_to(at: Vector2) -> void:
-	var event := InputEventMouseMotion.new()
-	event.position = at
-	event.global_position = at
-	event.relative = at - _pointer
-	_pointer = at
-	root.push_input(event, true)
-
-
-func _click(button: MouseButton, down: bool) -> void:
-	var event := InputEventMouseButton.new()
-	event.position = _pointer
-	event.global_position = _pointer
-	event.button_index = button
-	event.pressed = down
-	root.push_input(event, true)
-
-
-func _press_button(button: Button) -> void:
-	_move_to(button.get_global_rect().get_center())
-	_click(MOUSE_BUTTON_LEFT, true)
-	_click(MOUSE_BUTTON_LEFT, false)
-
-
-func _type(key: Key) -> void:
-	for down: bool in [true, false]:
-		var event := InputEventKey.new()
-		event.keycode = key
-		event.pressed = down
-		root.push_input(event, true)
 
 
 func _play(screen: BattleScreen, runs: bool) -> void:

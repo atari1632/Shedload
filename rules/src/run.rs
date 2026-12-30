@@ -141,11 +141,15 @@ impl Run {
         &self.content.missions[self.chapter.maps[map.min(self.chapter.maps.len() - 1)]]
     }
 
-    pub fn battle(&self) -> Option<&Battle> {
+    pub fn session(&self) -> Option<&Session> {
         match &self.stage {
-            Stage::Battle(session) => Some(session.battle()),
+            Stage::Battle(session) => Some(session),
             _ => None,
         }
+    }
+
+    pub fn battle(&self) -> Option<&Battle> {
+        self.session().map(Session::battle)
     }
 
     /// Whether it's over, and if so whether it was won.

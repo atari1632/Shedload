@@ -8,6 +8,8 @@ var field: Field
 var previews: Array[Dictionary] = []
 ## Arrows from one tile to another, for shoves.
 var arrows: Array[Dictionary] = []
+## Guns that will follow the mech to a tile: {unit, cell}.
+var watching: Array[Dictionary] = []
 
 var _floats: Array[Dictionary] = []
 
@@ -38,6 +40,13 @@ func rise(cell: Vector2i, words: String, colour: Color, size := 24) -> void:
 func _draw() -> void:
 	if field == null:
 		return
+	for each in watching:
+		if field.units.has(each.unit):
+			var from := field.to_screen((field.units[each.unit] as UnitView).top()) + Vector2(0, 16)
+			draw_dashed_line(from, _over(each.cell, 40), Color(Look.OUTLINE, 0.7), 6, 14)
+			draw_dashed_line(from, _over(each.cell, 40), Look.HARM, 3, 14)
+	for cell: Vector2i in field.caches:
+		_point_to(cell)
 	for id: int in field.units:
 		_badge(field.units[id])
 	for arrow in arrows:
@@ -57,6 +66,20 @@ func _draw() -> void:
 		var t: float = each.age / each.life
 		var at := _over(each.cell, 44) + Vector2(0, each.down - 46 * (1 - pow(1 - t, 3)))
 		Look.text_edged(self, at, each.words, each.size, Color(each.colour, 1 - pow(t, 4)), 1, Look.BOLD, 7)
+
+
+## An arrow at the edge of the view towards a cache that's out of sight.
+func _point_to(cell: Vector2i) -> void:
+	var there := _over(cell, 10)
+	if Rect2(Vector2.ZERO, size).has_point(there):
+		return
+	# Clear of the panels.
+	var at := there.clamp(Vector2(30, 160), Vector2(size.x - 30, size.y - 230))
+	var way := (there - at).normalized()
+	var side := way.orthogonal() * 11
+	for grown: Array in [[5.0, Look.OUTLINE], [0.0, Look.HAZARD]]:
+		var by: float = grown[0]
+		draw_colored_polygon(PackedVector2Array([at + way * (14 + by), at - way * (8 + by) + side * (1 + by / 11), at - way * (8 + by) - side * (1 + by / 11)]), grown[1])
 
 
 ## A point above a tile, in this control's pixels.

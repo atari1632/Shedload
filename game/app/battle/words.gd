@@ -4,6 +4,39 @@ extends RefCounted
 
 const PARTS := {"body": "Body", "chassis": "Chassis", "left": "Left weapon", "right": "Right weapon"}
 
+const KINDS := {"body": "Body", "chassis": "Chassis", "weapon": "Weapon"}
+const DIALS := {
+	"firepower": "Firepower", "reload": "Reload", "range": "Range", "heat": "Heat", "speed": "Speed", "capacity": "Capacity",
+	"grip": "Grip", "armour": "Armour", "cooling": "Cooling", "heat_limit": "Heat limit", "weight": "Weight",
+}
+
+
+## What a dial comes to: "3 damage".
+static func dial(d: Dictionary) -> String:
+	match d.id:
+		"firepower": return "%d damage" % d.value
+		"reload": return "Every turn" if d.value == 0 else "Waits %s" % count(d.value, "turn")
+		"range": return count(d.value, "tile")
+		"heat": return "%d a shot" % d.value
+		"speed": return count(d.value, "move")
+		"capacity": return "Carries %d" % d.value
+		"grip": return "Normal" if d.value == 0 else "%+d" % d.value
+		"cooling": return "%d a turn" % d.value
+	return str(d.value)
+
+
+## A part's own numbers in one line.
+static func facts(item: Dictionary) -> String:
+	var each: Array[String] = []
+	for fact: Dictionary in item.facts:
+		if fact.id in ["each_turn", "heat_each_turn"]:
+			continue
+		if fact.id == "reload":
+			each.append("Fires every turn" if fact.value == 0 else "Reload %s" % fact.words)
+		else:
+			each.append("%s %s" % [fact.name, fact.words])
+	return ", ".join(each)
+
 
 ## What an attack does, in a few words: "3 damage, first thing in a line of 7".
 static func attack(a: Dictionary) -> String:
@@ -18,6 +51,7 @@ static func attack(a: Dictionary) -> String:
 		"cross": "all four lanes, %d long" % a.reach,
 		"lob": "any tile %d to %d away" % [a.near, a.reach],
 		"burst": "every tile around it",
+		"track": "wherever you are, within %d and in sight" % a.reach,
 	}.get(a.shape, "")
 	var extra := ""
 	if a.falloff > 0:
@@ -28,6 +62,8 @@ static func attack(a: Dictionary) -> String:
 		extra += ", shoves %d" % a.push
 	if a.pull > 0:
 		extra += ", drags %d" % a.pull
+	if a.through > 0:
+		extra += ", and %d more behind it" % a.through
 	return "%d damage, %s%s" % [a.damage, where, extra]
 
 

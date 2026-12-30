@@ -201,7 +201,7 @@ impl Item {
         }
         let left = self.spare(content) - spec.price * by.signum();
         if left < 0 {
-            return no(format!("That takes {} more. Turn something else down to pay for it.", -left));
+            return no(format!("That takes {} more point{}. Turn something else down to pay for it.", -left, if left == -1 { "" } else { "s" }));
         }
         self.dials[dial as usize] = to as i8;
         Ok(())

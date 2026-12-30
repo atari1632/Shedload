@@ -1,13 +1,14 @@
 class_name App
 extends Control
-## The whole game: loads the scripts, and shows one screen at a time.
+## The whole game: loads the scripts and the saves, and shows one screen at a time.
 ##
 ## After `--` on the command line, `mission=cross chassis=legs body=hauler left=shotgun
-## right=laser seed=3` goes straight to a battle.
+## right=laser seed=3` goes straight to a practice battle.
 
 var game := Game.new()
+var saves := Saves.new()
 var screen: Screen
-## The last mech and mission picked, so that nobody has to pick them twice.
+## A practice battle asked for on the command line, or by a test.
 var picked := {"mission": "cross", "chassis": "legs", "body": "hauler", "left": "shotgun", "right": "laser", "seed": 0}
 
 
@@ -27,13 +28,18 @@ func _ready() -> void:
 		if half.size() == 2 and picked.has(half[0]):
 			picked[half[0]] = int(half[1]) if half[0] == "seed" else half[1]
 			straight = true
+	saves.open(game)
 	if straight:
 		fight()
 	else:
-		go(BenchScreen.new())
+		go(GarageScreen.new())
+	for words: String in saves.notices:
+		AskBox.put(screen, "About your save", words, [["Carry on", func() -> void: pass]])
 
 
 func go(next: Screen, details := {}) -> void:
+	if not next is BattleScreen:
+		game.stop_practice()
 	if screen != null:
 		screen.queue_free()
 		remove_child(screen)
@@ -44,8 +50,32 @@ func go(next: Screen, details := {}) -> void:
 	add_child(screen)
 
 
-## A battle with the mech that was last picked. A new map unless `again`.
+## Shows whatever the run needs now, or the garage if there's no run.
+func follow() -> void:
+	game.stop_practice()
+	match game.run().get("stage", ""):
+		"battle": go(BattleScreen.new())
+		"salvage": go(SalvageScreen.new())
+		"workshop": go(WorkshopScreen.new())
+		"over": go(ResultScreen.new())
+		_: go(GarageScreen.new())
+
+
+func save() -> void:
+	var why := saves.write(game)
+	if why != "":
+		push_warning(why)
+		if screen != null:
+			AskBox.put(screen, "Not saved", why, [["Carry on", func() -> void: pass]])
+
+
+## A practice battle with the parts that were picked. A new map unless `again`.
 func fight(again := false) -> void:
 	if not again and picked.seed == 0 or not again and screen is BattleScreen:
 		picked.seed = randi_range(1, 999_999)
 	go(BattleScreen.new(), picked)
+
+
+## The same with the mech in the garage.
+func test_drive(mission: String) -> void:
+	go(BattleScreen.new(), {"drive": true, "mission": mission, "seed": randi_range(1, 999_999)})

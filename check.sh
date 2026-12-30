@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Checks the scripts, the rules and the battle screen, all at once.
+# Checks the scripts, the rules and the real screens, all at once.
 set -uo pipefail
 cd "$(dirname "$0")"
 godot=tools/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64
@@ -18,8 +18,9 @@ godot_run() {
 run scripts tools/luau-0.751/luau-analyze --mode=strict $(find game/content -name "*.luau" | sort)
 run rules cargo test --quiet --locked --lib -p rules
 run battle-screen godot_run res://tests/play_battle_screen.gd
+run whole-runs godot_run res://tests/play_run.gd
 failed=0
-for name in scripts rules battle-screen; do
+for name in scripts rules battle-screen whole-runs; do
   if wait "${jobs[$name]}"; then echo "ok      $name"; else echo "FAILED  $name"; cat "$out/$name"; failed=1; fi
 done
 exit $failed
