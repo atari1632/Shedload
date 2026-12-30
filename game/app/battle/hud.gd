@@ -158,6 +158,7 @@ func about(title: String, words: String) -> void:
 func lock(on: bool) -> void:
 	end_turn.disabled = on
 	if on:
+		_forecast.text = ""
 		undo.disabled = true
 		for button in weapons:
 			button.disabled = true

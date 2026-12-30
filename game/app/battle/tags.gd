@@ -31,8 +31,8 @@ func clear() -> void:
 ## Words that rise from a tile and fade.
 func rise(cell: Vector2i, words: String, colour: Color, size := 24) -> void:
 	# Later ones at the same place start lower, so that none hides another.
-	var together := _floats.filter(func(f: Dictionary) -> bool: return f.cell == cell and f.age < 0.5).size()
-	_floats.append({"cell": cell, "words": words, "colour": colour, "size": size, "age": 0.0, "life": maxf(Motion.time(1.3), 0.7), "down": together * 24})
+	var together := _floats.filter(func(f: Dictionary) -> bool: return f.cell == cell and f.age < f.life * 0.8).size()
+	_floats.append({"cell": cell, "words": words, "colour": colour, "size": size, "age": 0.0, "life": maxf(Motion.time(1.3), 0.7), "down": together * 30})
 
 
 func _draw() -> void:
