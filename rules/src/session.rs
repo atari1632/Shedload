@@ -15,7 +15,11 @@ pub struct Session {
 
 impl Session {
     pub fn new(content: &Arc<Content>, mission: &Mission, rig: Rig, seed: u64) -> Self {
-        Session { battle: Battle::new(content, mission, rig, seed), before: Vec::new(), actions: Vec::new() }
+        Self::on(Battle::new(content, mission, rig, seed))
+    }
+
+    pub fn on(battle: Battle) -> Self {
+        Session { battle, before: Vec::new(), actions: Vec::new() }
     }
 
     pub fn battle(&self) -> &Battle {

@@ -6,6 +6,8 @@
 use crate::battle::{Action, Aim, Battle, Event, Outcome};
 use crate::grid::Cell;
 use crate::parts::{Goal, Part, Side};
+use crate::run::{Choice, Offer, Run, Stage};
+use crate::tuning::{Dial, Tinker};
 
 /// How it plays.
 #[derive(Clone, Copy, Debug)]
@@ -249,4 +251,95 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
 /// How much damage is aimed at a tile.
 pub fn threatened(battle: &Battle, cell: Cell) -> i32 {
     battle.enemies().flat_map(|u| battle.danger(u)).filter(|d| d.0 == cell).map(|d| d.1).sum()
+}
+
+// ---- Whole runs ----
+
+/// How a run went, map by map.
+#[derive(Clone, Debug, Default)]
+pub struct RunReport {
+    pub won: bool,
+    pub maps: Vec<Report>,
+    /// Scrap in hand on arriving at each workshop, and on leaving.
+    pub scrap: Vec<(i32, i32)>,
+}
+
+/// Plays a run to its end, calling `see` after every choice.
+pub fn play_run(run: &mut Run, player: Player, mut see: impl FnMut(&Run)) -> RunReport {
+    let mut report = RunReport::default();
+    loop {
+        match &run.stage {
+            Stage::Over { won } => {
+                report.won = *won;
+                return report;
+            }
+            Stage::Battle(session) => {
+                let start = session.battle().clone();
+                let mut done = Vec::new();
+                let map = play(start, player, |_, action, _| done.push(action));
+                for action in done {
+                    run.choose(Choice::Battle(action)).expect("it was possible a moment ago");
+                    see(run);
+                }
+                let ended = run.battle().is_some_and(|b| b.ended.is_some());
+                run.choose(if ended { Choice::Finish } else { Choice::GiveUp }).expect("it's over");
+                report.maps.push(map);
+                see(run);
+            }
+            Stage::Salvage { offers, .. } => {
+                let best = (0..offers.len()).max_by_key(|i| (wish(run, &offers[*i]), std::cmp::Reverse(*i))).unwrap_or(0);
+                run.choose(Choice::Take(best)).expect("there's something there");
+                see(run);
+            }
+            Stage::Workshop { .. } => {
+                let before = run.scrap;
+                visit(run, &mut see);
+                report.scrap.push((before, run.scrap));
+                run.choose(Choice::Leave).expect("nothing stops it leaving");
+                see(run);
+            }
+        }
+    }
+}
+
+/// How much it wants something from the salvage. A mod it has room for comes first.
+fn wish(run: &Run, offer: &Offer) -> i32 {
+    match offer {
+        Offer::Mod(id) => {
+            let Some(m) = run.content().find_mod(id) else { return 0 };
+            let fits = Part::ALL.iter().filter_map(|p| run.bench.item(*p)).any(|i| i.can_fit(run.content(), m).is_ok());
+            if fits { 30 } else { 1 }
+        }
+        Offer::Scrap(n) => 2 * n,
+        Offer::Part(item) => run.worth(item),
+    }
+}
+
+/// Repairs, fits what mods it can, then spends what's left on points. It never changes a
+/// part for another, so it does worse than a person who builds with care.
+fn visit(run: &mut Run, see: &mut impl FnMut(&Run)) {
+    let mut wrecks: Vec<Part> = Part::ALL.to_vec();
+    wrecks.sort_by_key(|p| (*p != Part::Body, !run.bench.item(*p).is_some_and(|i| i.wrecked)));
+    for part in wrecks {
+        if run.choose(Choice::Repair(part)).is_ok() {
+            see(run);
+        }
+    }
+    for from in (0..run.bench.mods.len()).rev() {
+        for part in [Part::Left, Part::Right, Part::Body, Part::Chassis] {
+            if run.choose(Choice::Tinker(Tinker::AddMod { part, from })).is_ok() {
+                see(run);
+                break;
+            }
+        }
+    }
+    let wants = [(Part::Body, Dial::Armour), (Part::Left, Dial::Firepower), (Part::Right, Dial::Firepower), (Part::Chassis, Dial::Armour)];
+    for (part, dial) in wants {
+        while run.hone_cost(part).is_some_and(|cost| cost <= run.scrap) && run.choose(Choice::Hone(part)).is_ok() {
+            see(run);
+            if run.choose(Choice::Tinker(Tinker::Turn { part, dial, by: 1 })).is_ok() {
+                see(run);
+            }
+        }
+    }
 }

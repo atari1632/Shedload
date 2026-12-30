@@ -15,6 +15,14 @@ pub enum Part {
 
 impl Part {
     pub const ALL: [Part; 4] = [Part::Body, Part::Chassis, Part::Left, Part::Right];
+
+    pub fn id(self) -> &'static str {
+        ["body", "chassis", "left", "right"][self as usize]
+    }
+
+    pub fn find(id: &str) -> Option<Part> {
+        Part::ALL.into_iter().find(|p| p.id() == id)
+    }
 }
 
 /// Which side of the body a weapon is on.
@@ -280,6 +288,14 @@ pub enum Kind {
 
 impl Kind {
     pub const ALL: [Kind; 3] = [Kind::Chassis, Kind::Body, Kind::Weapon];
+
+    pub fn id(self) -> &'static str {
+        ["chassis", "body", "weapon"][self as usize]
+    }
+
+    pub fn find(id: &str) -> Option<Kind> {
+        Kind::ALL.into_iter().find(|k| k.id() == id)
+    }
 }
 
 impl Part {

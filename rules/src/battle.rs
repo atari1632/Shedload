@@ -93,6 +93,19 @@ pub enum Refused {
     OutOfReach,
 }
 
+impl Refused {
+    /// The same, for the player.
+    pub fn words(self) -> String {
+        match self {
+            Refused::Over => "The battle is over.".into(),
+            Refused::CantReach => "That's too far this turn.".into(),
+            Refused::Reloading(1) => "It's ready next turn.".into(),
+            Refused::Reloading(n) => format!("It's ready in {n} turns."),
+            Refused::OutOfReach => "It can't reach there from this side.".into(),
+        }
+    }
+}
+
 /// What happened, in order, for the screen to show.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {

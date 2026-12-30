@@ -357,6 +357,11 @@ impl Bench {
         }
     }
 
+    /// Every part, fitted or not.
+    pub(crate) fn items_mut(&mut self) -> impl Iterator<Item = &mut Item> {
+        [&mut self.chassis, &mut self.body].into_iter().chain(&mut self.left).chain(&mut self.right).chain(&mut self.stash)
+    }
+
     pub fn rig(&self, content: &Content) -> Rig {
         Rig {
             chassis: self.chassis.chassis(content),
