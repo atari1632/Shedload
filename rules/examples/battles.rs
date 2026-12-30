@@ -1,14 +1,15 @@
-//! Plays many automatic battles with mechs built at random, and says how each part does.
+//! Plays many automatic battles with mechs built at random, and says how each frame and type
+//! of weapon does.
 //!
-//!     cargo run --release --example battles -- <how many> [mission] [expert|careful|clumsy] [more=1] [list]
+//!     cargo run --release --example battles -- <how many> [mission] [expert|careful|clumsy] [plain] [more=1] [list]
 //!
-//! `more` adds that many enemies to every group, copied from the ones in it.
+//! `plain` uses only the types, with nothing but plain components on them. `more` adds that many enemies to every group, copied from the ones in it.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use rules::{Battle, Content, Rng, planner};
+use rules::{Battle, Bench, Content, Part, Rng, any_mech, planner};
 
 #[derive(Default)]
 struct Tally {
@@ -36,6 +37,7 @@ fn main() {
             group.push(group[i]);
         }
     }
+    let plain = has("plain");
     let tallies: Mutex<BTreeMap<String, Tally>> = Mutex::default();
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() - 2).max(1)) as u64;
     let began = std::time::Instant::now();
@@ -47,14 +49,17 @@ fn main() {
                 let content = Arc::new(loaded.clone());
                 for seed in (t..count).step_by(threads as usize) {
                     let mut dice = Rng::new(seed ^ 0xBEEF);
-                    let (c, b) = (dice.below(content.chassis.len()), dice.below(content.bodies.len()));
-                    let (l, r) = (dice.below(content.weapons.len()), dice.below(content.weapons.len()));
+                    let mut bench = any_mech(&content, &mut dice);
+                    let main = |b: &Bench, p: Part| b.item(p).expect("all but the roof").main(&content).id.clone();
+                    let ids = [Part::Chassis, Part::Body, Part::Left, Part::Right].map(|p| main(&bench, p));
+                    if plain {
+                        bench = Bench::new(&content, &[&ids[0]], &[&ids[1]], [&[&ids[2]], &[&ids[3]], &[]]).expect("good parts");
+                    }
                     let missions: Vec<_> = content.missions.iter().filter(|m| only.as_ref().is_none_or(|o| m.id == *o)).collect();
                     let mission = missions[seed as usize % missions.len()];
-                    let ids = [&content.chassis[c].id, &content.bodies[b].id, &content.weapons[l].id, &content.weapons[r].id];
-                    let rig = content.rig(ids[0], ids[1], ids[2], ids[3]).expect("good parts");
+                    let rig = bench.rig(&content);
                     let speed = rig.speed();
-                    let which = format!("{} {seed} {}", mission.id, ids.map(String::as_str).join(" "));
+                    let which = format!("{} {seed} {}", mission.id, ids.join(" "));
                     let report = planner::play(Battle::new(&content, mission, rig, seed), player, |_, _, _| {});
                     if !report.won && report.turns >= planner::LONGEST && has("list") {
                         println!("no end: {which}");
@@ -89,11 +94,11 @@ fn main() {
             });
         }
     });
-    println!("{:<16}{:>8}{:>7}{:>9}{:>7}{:>11}{:>13}{:>9}{:>7}{:>7}", "", "battles", "won", "no end", "turns", "body lost", "others lost", "wrecked", "shots", "dealt");
+    println!("{:<20}{:>8}{:>7}{:>9}{:>7}{:>11}{:>13}{:>9}{:>7}{:>7}", "", "battles", "won", "no end", "turns", "body lost", "others lost", "wrecked", "shots", "dealt");
     for (key, t) in tallies.into_inner().expect("no panics") {
         let each = |n: f64| n / t.battles;
         println!(
-            "{:<16}{:>8}{:>6.0}%{:>8.0}%{:>7.1}{:>11.1}{:>13.1}{:>9.2}{:>7.1}{:>7.1}",
+            "{:<20}{:>8}{:>6.0}%{:>8.0}%{:>7.1}{:>11.1}{:>13.1}{:>9.2}{:>7.1}{:>7.1}",
             &key[2..], t.battles, 100.0 * each(t.won), 100.0 * each(t.late), each(t.turns), each(t.body), each(t.others), each(t.wrecked), each(t.shots), each(t.dealt),
         );
     }

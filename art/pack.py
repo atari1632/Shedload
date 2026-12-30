@@ -9,6 +9,9 @@ Machines: one picture a frame, named <what>_<front or back>_<frame>.png. Frame 0
 still and the rest are its walk. They become one strip each. art/source/joints.json says
 where the parts meet, in each picture's own pixels.
 
+Weapons: a gun is painted without its barrel. BARRELS says which painted barrel each
+component is, how long it's cut, and how many there are side by side.
+
 Ground: the tiles are pulled towards one set of colours, and the ragged edges where one
 kind of ground meets another are cut from them here.
 """
@@ -35,6 +38,25 @@ DEEP_WALLS = [12, 13, 15]
 TREES = [0, 1, 2, 12, 14, 5, 11, 13]
 SCRUB = [0, 2, 3, 5, 1]
 ROCKS = [6, 7, 9, 14, 15]
+# Each barrel or nozzle: its picture, how many pixels it sticks out (10, 15, 20, 25 or 35), and
+# where each one goes if there's more than one.
+SIDE_BY_SIDE, THREE = [(3, -2), (-3, 2)], [(4, -1), (-4, -1), (0, 4)]
+BARRELS = {
+    "carbine_barrel": ("light", 15, None), "snub_barrel": ("light", 10, None), "long_light_barrel": ("light", 25, None),
+    "twin_light_barrel": ("light", 15, SIDE_BY_SIDE), "rotary_cluster": ("cluster", 15, None), "drainpipe": ("drainpipe", 15, None),
+    "standard_barrel": ("medium", 15, None), "short_barrel": ("medium", 10, None), "long_barrel": ("medium", 25, None),
+    "twin_barrel": ("light", 20, SIDE_BY_SIDE), "triple_barrel": ("light", 20, THREE), "ported_barrel": ("ported", 20, None),
+    "choked_barrel": ("ported", 10, None), "flared_bell": ("bell", 20, None), "bent_barrel": ("drainpipe", 25, None),
+    "siege_barrel": ("heavy", 15, None), "stub_barrel": ("heavy", 10, None), "extra_long_barrel": ("heavy", 35, None),
+    "twin_heavy_barrel": ("medium", 20, [(4, -3), (-4, 3)]), "fluted_barrel": ("fluted", 20, None),
+    "fan_nozzle": ("bell", 15, None), "jet_nozzle": ("light", 10, None), "fogger": ("ported", 10, None), "dripper": ("drainpipe", 10, None),
+    "twin_nozzle": ("light", 10, SIDE_BY_SIDE), "long_lance": ("light", 25, None), "sprinkler": ("cluster", 10, None),
+    "high_pressure_nozzle": ("fluted", 15, None),
+}
+# Where a painted barrel starts and ends. All of them lie the same way.
+BREECH, MUZZLE = (6, 16), (41, 37)
+# The same gun in another colour: its picture, and what green turns into.
+RECOLOURED = {"arm_fire": ("arm_acid", 0.06), "arm_foam": ("arm_acid", 0.54)}
 WIDE, TALL, MIDDLE = 64, 40, 24  # A tile's picture, and where its middle is.
 
 
@@ -119,20 +141,105 @@ def repainted(image):
     return out
 
 
+def recoloured(image, hue):
+    """What's green in it, in another colour."""
+    out = image.copy()
+    colours = []
+    for r, g, b, a in image.get_flattened_data():
+        h, s, v = colorsys.rgb_to_hsv(r / 255, g / 255, b / 255)
+        if a and 0.2 < h < 0.45 and s > 0.12:
+            r, g, b = (round(c * 255) for c in colorsys.hsv_to_rgb(hue + (0.33 - h) * 0.12, s, v))
+        colours.append((r, g, b, a))
+    out.putdata(colours)
+    return out
+
+
+def shortened(barrel, long):
+    """Takes a piece out of a barrel's middle, so that both its ends stay as they're painted."""
+    cut = MUZZLE[0] - BREECH[0] - long
+    if cut <= 0:
+        return barrel
+    start = BREECH[0] + 5
+    out = Image.new("RGBA", barrel.size)
+    out.paste(barrel.crop((0, 0, start, barrel.height)), (0, 0))
+    rest = barrel.crop((start + cut, 0, barrel.width, barrel.height))
+    out.paste(rest, (start, -(cut * 3 // 5)))
+    return out
+
+
+def stopped(barrel, long):
+    """The same barrel with nothing to see into at its end."""
+    out, end = barrel.copy(), BREECH[0] + long
+    metal = [p for x in range(BREECH[0] + 3, end - 3) for y in range(barrel.height) if (p := barrel.getpixel((x, y)))[3] and max(p[:3]) > 60]
+    dull = sorted(metal, key=sum)[len(metal) // 2]
+    for x in range(end - 8, barrel.width):
+        column = [y for y in range(barrel.height) if barrel.getpixel((x, y))[3]]
+        for y in column[2:-2]:
+            if max(barrel.getpixel((x, y))[:3]) < 60 and all(barrel.getpixel((min(x + i, barrel.width - 1), y))[3] for i in (1, 2)):
+                out.putpixel((x, y), dull)
+    return out
+
+
+def from_behind(barrel, long, flared):
+    """The same barrel going away, and its two ends. An even one is only mirrored, which puts
+    its far end where you'd see it and keeps the light above. A flared one is turned over."""
+    end = (BREECH[0] + long, BREECH[1] + long * 3 // 5)
+    if flared:
+        return stopped(barrel, long).transpose(Image.Transpose.FLIP_TOP_BOTTOM), (BREECH[0], barrel.height - 1 - BREECH[1]), (end[0], barrel.height - 1 - end[1])
+    return stopped(barrel, long).transpose(Image.Transpose.FLIP_LEFT_RIGHT), (barrel.width - 1 - end[0], end[1]), (barrel.width - 1 - BREECH[0], BREECH[1])
+
+
+def barrels(joints):
+    for name, (picture, long, places) in BARRELS.items():
+        whole = shortened(load(f"barrels/{picture}.png"), long)
+        for view in ("front", "back"):
+            one, start, end = whole, BREECH, (BREECH[0] + long, BREECH[1] + long * 3 // 5)
+            if view == "back":
+                one, start, end = from_behind(whole, long, picture == "bell")
+            out = Image.new("RGBA", (60, 60))
+            # The far one first.
+            for x, y in sorted(places or [(0, 0)], key=lambda p: p[1]):
+                spot = Image.new("RGBA", out.size)
+                spot.paste(one, (6 + (x if view == "front" else -x), 6 + y))
+                out.alpha_composite(spot)
+            at = {"at": [start[0] + 6, start[1] + 6], "muzzle": [end[0] + 6, end[1] + 6]}
+            save_machine(f"barrel_{name}", view, [out], at)
+            joints.setdefault(f"barrel_{name}", {})[view] = at
+
+
+def feeds(joints):
+    for path in sorted((FROM / "feeds").glob("*.png")):
+        for view in ("front", "back"):
+            at = {"at": [7, 3]}
+            save_machine(f"feed_{path.stem}", view, [load(path.relative_to(FROM))], at)
+            joints.setdefault(f"feed_{path.stem}", {})[view] = at
+
+
+def save_machine(name, view, frames, at):
+    strip(frames, f"machines/{name}_{view}.png")
+    if not name.startswith("foe_"):
+        strip([repainted(f) for f in frames], f"machines/{name}_{view}_enemy.png")
+    left, top, right, bottom = frames[0].getbbox()
+    at["wide"], at["frames"], at["box"] = frames[0].width, len(frames), [left, top, right - left, bottom - top]
+
+
 def machines():
     joints = json.loads((FROM / "joints.json").read_text())
+    for name, (like, hue) in RECOLOURED.items():
+        joints[name] = json.loads(json.dumps(joints[like]))
     for name, views in joints.items():
         for view, at in views.items():
-            frames = [biggest_piece(load(p.relative_to(FROM))) for p in sorted((FROM / "machines").glob(f"{name}_{view}_[0-9][0-9].png"))]
+            like, hue = RECOLOURED.get(name, (name, None))
+            frames = [biggest_piece(load(p.relative_to(FROM))) for p in sorted((FROM / "machines").glob(f"{like}_{view}_[0-9][0-9].png"))]
+            if hue is not None:
+                frames = [recoloured(f, hue) for f in frames]
             if name == "chassis_tracks":
                 frames = only_belts(frames)
             if "top" in at and len(frames) > 1:
                 at["rises"] = rises(frames, at["top"])
-            strip(frames, f"machines/{name}_{view}.png")
-            if not name.startswith("foe_"):
-                strip([repainted(f) for f in frames], f"machines/{name}_{view}_enemy.png")
-            left, top, right, bottom = frames[0].getbbox()
-            at["wide"], at["frames"], at["box"] = frames[0].width, len(frames), [left, top, right - left, bottom - top]
+            save_machine(name, view, frames, at)
+    barrels(joints)
+    feeds(joints)
     (TO / "machines" / "joints.json").write_text(json.dumps(joints, indent="\t", sort_keys=True) + "\n")
 
 

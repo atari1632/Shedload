@@ -2,6 +2,7 @@
 
 use crate::battle::{Battle, Unit};
 use crate::grid::{Cell, Dir};
+use crate::hazards::Lying;
 use crate::map::Drive;
 
 const FAR: u8 = u8::MAX;
@@ -33,6 +34,10 @@ impl Reach {
         let mut taken = vec![false; map.size()];
         for u in battle.units.iter().filter(|u| u.id != unit.id) {
             taken[map.index(u.cell)] = true;
+        }
+        // Enemies know where their own mines are.
+        for h in battle.hazards.iter().filter(|h| unit.foe.is_some() && h.what == Lying::Mine && !h.ours) {
+            taken[map.index(h.cell)] = true;
         }
         let start = place(unit.cell, unit.facing);
         reach.costs[start] = 0;

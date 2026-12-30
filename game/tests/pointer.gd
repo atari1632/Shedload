@@ -3,6 +3,7 @@ extends RefCounted
 
 var root: Window
 var at := Vector2.ZERO
+var _held := 0
 
 
 func _init(window: Window) -> void:
@@ -14,6 +15,7 @@ func move(to: Vector2) -> void:
 	event.position = to
 	event.global_position = to
 	event.relative = to - at
+	event.button_mask = _held
 	at = to
 	root.push_input(event, true)
 
@@ -24,7 +26,19 @@ func click(button: MouseButton, down: bool) -> void:
 	event.global_position = at
 	event.button_index = button
 	event.pressed = down
+	if button == MOUSE_BUTTON_LEFT:
+		_held = MOUSE_BUTTON_MASK_LEFT if down else 0
+	event.button_mask = _held
 	root.push_input(event, true)
+
+
+## Picks something up at one place and lets go of it at another.
+func drag(from: Vector2, to: Vector2) -> void:
+	move(from)
+	click(MOUSE_BUTTON_LEFT, true)
+	for step in [0.2, 0.5, 0.8, 1.0]:
+		move(from.lerp(to, step))
+	click(MOUSE_BUTTON_LEFT, false)
 
 
 func press(what: Control) -> void:

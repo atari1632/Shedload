@@ -1,83 +1,51 @@
 use super::*;
-use crate::sample::FIXED as CONTENT;
 use crate::rng::Rng;
-use crate::{Choice, Dial, garage_text, read_garage};
+use crate::sample::FIXED as CONTENT;
+use crate::{Choice, Part, Place, garage_text, read_garage};
 
-fn rich() -> Garage {
+fn fit(g: &mut Garage, part: Part, piece: &str) {
+    g.tinker(&CONTENT, &Tinker::Fit { part, piece: piece.into() }).unwrap();
+}
+
+#[test]
+fn building_costs_cores() {
     let mut g = Garage::new(&CONTENT);
+    assert!(g.build(Upgrade::Stores).is_err());
     g.cores = 500;
-    g.known = vec!["autoloader".into(), "heat_sink".into(), "sawn_off".into()];
-    g.set_loose();
-    g
-}
-
-#[test]
-fn unlocking_and_building_cost_cores() {
-    let mut g = Garage::new(&CONTENT);
-    assert!(g.fit(&CONTENT, Part::Left, "mortar").is_err(), "not unlocked");
-    assert!(g.unlock(&CONTENT, Kind::Weapon, "mortar").is_err(), "no cores");
-    let cost = CONTENT.find_weapon("mortar").unwrap().make.unlock;
-    g.cores = cost;
-    g.unlock(&CONTENT, Kind::Weapon, "mortar").unwrap();
-    assert_eq!(g.cores, 0);
-    g.fit(&CONTENT, Part::Left, "mortar").unwrap();
-    let mut g = rich();
-    for upgrade in Upgrade::ALL {
-        while g.cost(upgrade).is_some() {
-            g.build(upgrade).unwrap();
-        }
-        assert_eq!(g.level(upgrade) as usize, upgrade.costs().len());
+    while g.cost(Upgrade::Stores).is_some() {
+        g.build(Upgrade::Stores).unwrap();
     }
+    assert_eq!((g.level(Upgrade::Stores), g.cores), (3, 500 - 3 - 5 - 8));
     let run = g.set_out(&CONTENT, "overgrown_war", 1).unwrap();
-    assert_eq!((run.scrap, run.bench.body.points), (30, 2));
+    assert_eq!((run.scrap, run.bench.bins.len()), (30, 0), "the bins stay at home");
 }
 
 #[test]
-fn a_part_remembers_how_it_was_tuned() {
-    let mut g = rich();
-    g.tinker(&CONTENT, Tinker::Turn { part: Part::Right, dial: Dial::Range, by: -1 }).unwrap();
-    let tuned = g.bench.right.clone();
-    g.fit(&CONTENT, Part::Right, "chainsaw").unwrap();
-    g.fit(&CONTENT, Part::Right, "").unwrap();
-    assert!(g.bench.right.is_none());
-    g.fit(&CONTENT, Part::Right, "laser").unwrap();
-    assert_eq!(g.bench.right, tuned);
-    assert!(g.fit(&CONTENT, Part::Body, "").is_err());
-}
-
-#[test]
-fn the_rack_limits_how_many_mods_set_out() {
-    let mut g = rich();
-    let add = |g: &mut Garage, part, id: &str| {
-        let from = g.bench.mods.iter().position(|m| m == id).unwrap();
-        g.tinker(&CONTENT, Tinker::AddMod { part, from })
-    };
-    assert!(add(&mut g, Part::Body, "heat_sink").is_err());
-    g.build(Upgrade::ModRack).unwrap();
-    add(&mut g, Part::Body, "heat_sink").unwrap();
-    assert!(add(&mut g, Part::Left, "sawn_off").is_err());
-    let run = g.set_out(&CONTENT, "overgrown_war", 1).unwrap();
-    assert_eq!(run.held_mods(), vec!["heat_sink".to_string()], "the loose ones stay at home");
-    g.fit(&CONTENT, Part::Body, "scout").unwrap();
-    assert_eq!((g.fitted(), g.bench.mods.len()), (0, 3), "it comes off with the body");
+fn there_are_two_of_everything_for_now() {
+    let g = Garage::new(&CONTENT);
+    let rest = CONTENT.components.iter().filter(|c| !c.plain);
+    assert!(rest.clone().count() > 100);
+    assert!(rest.clone().all(|c| g.bench.spare(&CONTENT, &c.id) == Some(2)));
 }
 
 #[test]
 fn blueprints_bring_a_mech_back() {
-    let mut g = rich();
-    g.tinker(&CONTENT, Tinker::Turn { part: Part::Body, dial: Dial::Armour, by: -1 }).unwrap();
+    let mut g = Garage::new(&CONTENT);
+    fit(&mut g, Part::Left, "swivel_mount");
+    g.tinker(&CONTENT, &Tinker::Name { part: Part::Left, name: "Doris".into() }).unwrap();
     g.keep("  Glass  ").unwrap();
     let kept = g.bench.clone();
-    g.fit(&CONTENT, Part::Chassis, "tracks").unwrap();
-    g.tinker(&CONTENT, Tinker::Swap).unwrap();
+    fit(&mut g, Part::Chassis, "crawler");
+    g.tinker(&CONTENT, &Tinker::Swap).unwrap();
+    g.tinker(&CONTENT, &Tinker::Strip { part: Part::Right }).unwrap();
     g.keep("Tank").unwrap();
-    g.follow(0).unwrap();
+    g.follow(&CONTENT, 0).unwrap();
     assert_eq!(g.bench, kept);
     assert_eq!(g.blueprints[0].name, "Glass");
     g.keep("Tank").unwrap();
-    assert_eq!((g.blueprints.len(), &g.blueprints[1].bench.chassis.id), (2, &"legs".to_string()));
+    assert_eq!((g.blueprints.len(), &g.blueprints[1].bench), (2, &kept.bare()));
     g.discard(0).unwrap();
-    assert!(g.follow(1).is_err());
+    assert!(g.follow(&CONTENT, 1).is_err());
     assert!(g.keep(" ").is_err());
 }
 
@@ -87,12 +55,12 @@ fn a_run_comes_home_once() {
     let mut run = g.set_out(&CONTENT, "overgrown_war", 4).unwrap();
     assert_eq!(g.welcome(&CONTENT, &run), Homecoming::default(), "it isn't over");
     run.finished = 2;
-    run.bench.mods = vec!["autoloader".into()];
-    run.trophies = vec!["mortar".into()];
+    run.bench.give(&CONTENT, "drum");
+    run.trophies = vec!["belt".into()];
     run.choose(Choice::GiveUp).unwrap();
     let home = g.welcome(&CONTENT, &run);
-    assert_eq!((home.cores, home.mods.len(), home.weapons.len()), (5, 1, 0), "trophies are only for winning");
-    assert_eq!((g.cores, g.runs, g.won), (5, 1, 0));
+    assert_eq!((home.cores, home.pieces), (5, vec!["drum".to_string()]), "trophies have to be picked up");
+    assert_eq!((g.cores, g.runs, g.won, g.bench.spare(&CONTENT, "drum")), (5, 1, 0, Some(3)));
     assert_eq!(g.welcome(&CONTENT, &run), Homecoming::default());
     assert_eq!(g.cores, 5);
 }
@@ -100,46 +68,54 @@ fn a_run_comes_home_once() {
 #[test]
 fn a_garage_is_saved_whole() {
     let mut rng = Rng::new(11);
-    let mut g = rich();
-    for round in 0..400 {
-        let part = Part::ALL[rng.below(4)];
-        let _ = match rng.below(9) {
-            0 => {
-                let ids = CONTENT.ids(part.kind());
-                g.fit(&CONTENT, part, ids[rng.below(ids.len())])
-            }
-            1 => g.keep(["One", "Two two", "Three"][rng.below(3)]),
-            2 if round > 100 => g.build(Upgrade::ALL[rng.below(3)]),
-            3 => g.tinker(&CONTENT, Tinker::AddMod { part, from: rng.below(3) }),
-            4 => g.unlock(&CONTENT, Kind::Weapon, "mortar"),
-            5 if !g.blueprints.is_empty() => g.follow(rng.below(g.blueprints.len())),
-            _ => g.tinker(&CONTENT, Tinker::Turn { part, dial: Dial::ALL[rng.below(11)], by: if rng.below(2) == 0 { 1 } else { -1 } }),
+    let mut g = Garage::new(&CONTENT);
+    g.cores = 500;
+    for round in 0..300 {
+        let part = Part::ALL[rng.below(5)];
+        let what = match rng.below(12) {
+            0 => Tinker::Swap,
+            1 => Tinker::Strip { part },
+            2 => Tinker::Name { part, name: ["", "Doris", "Big  Red 2"][rng.below(3)].into() },
+            3 => Tinker::Drop { part, place: Place::ALL[rng.below(12)] },
+            _ => Tinker::Fit { part, piece: CONTENT.components[rng.below(CONTENT.components.len())].id.clone() },
         };
-        assert_eq!(read_garage(&CONTENT, &garage_text(&g)).unwrap(), g, "round {round}");
-        assert!(g.fitted() <= g.rack());
+        let _ = g.tinker(&CONTENT, &what);
+        let _ = match rng.below(12) {
+            0 => g.keep(["One", "Two two", "Three"][rng.below(3)]),
+            1 if round > 100 => g.build(Upgrade::Stores),
+            2 if !g.blueprints.is_empty() => g.follow(&CONTENT, rng.below(g.blueprints.len())),
+            _ => Ok(()),
+        };
+        if round % 5 == 0 {
+            assert_eq!(read_garage(&CONTENT, &garage_text(&g)).unwrap(), g, "round {round}");
+        }
     }
 }
 
 /// Someone may edit the scripts between two sessions, and a save mustn't be lost for it.
 #[test]
 fn a_garage_survives_a_change_of_scripts() {
-    let mut g = rich();
-    g.build(Upgrade::ModRack).unwrap();
-    g.tinker(&CONTENT, Tinker::AddMod { part: Part::Left, from: 0 }).unwrap();
-    for _ in 0..3 {
-        g.tinker(&CONTENT, Tinker::Turn { part: Part::Right, dial: Dial::Range, by: -1 }).unwrap();
-    }
-    g.tinker(&CONTENT, Tinker::Turn { part: Part::Right, dial: Dial::Firepower, by: 1 }).unwrap();
+    let mut g = Garage::new(&CONTENT);
+    g.cores = 7;
+    fit(&mut g, Part::Left, "swivel_mount");
+    fit(&mut g, Part::Right, "cracked_lens");
     g.keep("Mine").unwrap();
     let text = garage_text(&g);
     let mut changed = (**CONTENT).clone();
-    changed.mods.retain(|m| m.id != "autoloader");
-    changed.weapons.retain(|w| w.id != "shotgun");
-    changed.weapons.iter_mut().filter(|w| w.id == "laser").for_each(|w| w.make.dials.iter_mut().for_each(|d| d.price *= 4));
+    changed.components.retain(|c| !["scattergun", "cracked_lens"].contains(&c.id.as_str()));
+    // What a garage starts with has to exist.
+    changed.components.push(CONTENT.component("scattergun").unwrap().clone());
     let back = read_garage(&changed, &text).unwrap();
-    assert_eq!((back.bench.left.as_ref(), back.blueprints.len(), back.cores), (None, 1, g.cores));
-    assert_eq!(back.known.len(), 2);
-    for item in Part::ALL.iter().filter_map(|p| back.bench.item(*p)) {
-        assert!(item.spare(&changed) >= 0);
-    }
+    assert_eq!((back.blueprints.len(), back.cores), (1, 7));
+    let lens = back.bench.item(Part::Right).unwrap().at(&changed, Place::Lens).unwrap();
+    assert!(lens.plain, "something plain in its place");
+    assert!(back.bench.spare(&changed, "cracked_lens") == Some(0));
+}
+
+/// Written before anything was put together from components.
+#[test]
+fn an_old_garage_keeps_its_cores_and_upgrades() {
+    let body = "cores 4\nruns 9\nwon 2\nlevel tool_bench 1\nlevel mod_rack 2\nlevel stores 2\nknown autoloader\n";
+    let g = read_garage(&CONTENT, &crate::save::seal("garage", 1, body)).unwrap();
+    assert_eq!((g.cores, g.runs, g.won, g.level(Upgrade::Stores)), (4 + 8 + 5 + 10, 9, 2, 2));
 }

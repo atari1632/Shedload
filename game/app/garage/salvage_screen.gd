@@ -14,6 +14,8 @@ var _offers := HFlowContainer.new()
 var _sides := HBoxContainer.new()
 var _note := Label.new()
 var _bench := {}
+## Each part to what would go on it.
+var _fits := {}
 
 
 func _ready() -> void:
@@ -58,23 +60,28 @@ func _ready() -> void:
 func refresh() -> void:
 	var run := game.run()
 	_bench = game.bench(false)
+	for part: String in ["left", "right", "roof", "body", "chassis"]:
+		_fits[part] = game.fits(false, part)
+	facts.parts.assign([_side])
 	_purse.text = "%d scrap" % run.scrap
 	_picks.text = "Take %s" % ("one thing" if run.picks == 1 else "%d things" % run.picks)
 	route.show_run(run)
 	facts.show_facts(_bench.facts)
-	TinkerBench._empty(_offers)
+	TinkerBench.empty(_offers)
 	cards.clear()
 	for i: int in run.offers.size():
-		var card := _card(run.offers[i], i)
+		var card := _card(run.offers[i])
 		cards.append(card)
 		_offers.add_child(card)
 		card.pressed.connect(func() -> void: _then(game.take(i)))
-	TinkerBench._empty(_sides)
+	TinkerBench.empty(_sides)
 	var words := Label.new()
 	words.theme_type_variation = "SmallLabel"
-	words.text = "Compare weapons on the"
+	words.text = "Compare on the"
 	_sides.add_child(words)
-	for side: String in ["left", "right"]:
+	for side: String in ["left", "right", "roof"]:
+		if _bench.parts[side].is_empty() and side == "roof":
+			continue
 		var button := Button.new()
 		button.text = side.capitalize()
 		button.theme_type_variation = "TagButton"
@@ -86,34 +93,34 @@ func refresh() -> void:
 		_sides.add_child(button)
 
 
-func _card(offer: Dictionary, at: int) -> Card:
+func _card(offer: Dictionary) -> Card:
 	# With more than two rows of them there's no room for large pictures.
 	var tall: bool = game.run().offers.size() <= 6
 	var area := Vector2(281, 238 if tall else 164)
-	var card := _offer_card(offer, at, area)
+	var card := _offer_card(offer, area)
 	card.tall = tall
-	card.times = 2 if tall else 1
+	card.times = 3 if tall else 2
 	return card
 
 
-func _offer_card(offer: Dictionary, at: int, area: Vector2) -> Card:
-	match offer.type:
-		"part":
-			var item: Dictionary = offer.item
-			var hurt: bool = item.repair > 0
-			var card := Card.make(area, {
-				"title": item.name, "corner": Words.KINDS[item.kind], "words": "%s\n%s" % [item.text, Words.facts(item)],
-				"foot": "%d scrap to repair" % item.repair if hurt else "In good order", "foot_colour": Look.HARM if hurt else Look.MEND,
-				"picture": Thumb.part(item.kind, item.id), "tint": UnitView.WRECKED if item.wrecked else Color.WHITE})
-			var place: String = _side if item.kind == "weapon" else item.kind
-			for enter: Signal in [card.mouse_entered, card.focus_entered]:
-				enter.connect(func() -> void: facts.show_facts(_bench.facts, game.try_out(false, {"do": "fit", "part": place, "offer": at})))
-			for leave: Signal in [card.mouse_exited, card.focus_exited]:
-				leave.connect(func() -> void: facts.show_facts(_bench.facts))
-			return card
-		"mod":
-			return Card.make(area, {"title": offer.mod.name, "corner": "Mod", "words": offer.mod.text, "foot": "Goes on a %s" % Words.KINDS[offer.mod.fits].to_lower(), "picture": Thumb.icon(offer.mod.id)})
-	return Card.make(area, {"title": "%d scrap" % offer.scrap, "words": "For repairs, parts and points.", "picture": Thumb.icon("scrap")})
+func _offer_card(offer: Dictionary, area: Vector2) -> Card:
+	if offer.type == "scrap":
+		return Card.make(area, {"title": "%d scrap" % offer.scrap, "words": "For repairs and components.", "picture": Thumb.icon("scrap")})
+	var part := Kit.one(offer.piece)
+	var place: String = _side if part.kind == "weapon" else part.kind
+	var why: String = _fits.get(place, {}).get(offer.piece, "")
+	var on := {"left": "left weapon", "right": "right weapon", "roof": "roof gun", "body": "body", "chassis": "chassis"}[place] as String
+	var card := Card.make(area, {
+		"title": part.name, "corner": "%s, %s" % [part.place_name, Kit.sizes(offer.piece).to_lower()] if part.kind == "weapon" else part.place_name,
+		"words": Kit.about(offer.piece), "foot": "Fits your %s now" % on if why == "" else "Won't go on your %s as it is" % on,
+		"foot_colour": Look.MEND if why == "" else Look.FAINT, "picture": Kit.icon(offer.piece)})
+	card.tooltip_text = part.text + ("" if why == "" else "\n" + why)
+	if why == "":
+		for enter: Signal in [card.mouse_entered, card.focus_entered]:
+			enter.connect(func() -> void: facts.show_facts(_bench.facts, game.try_out(false, {"do": "fit", "part": place, "piece": offer.piece})))
+		for leave: Signal in [card.mouse_exited, card.focus_exited]:
+			leave.connect(func() -> void: facts.show_facts(_bench.facts))
+	return card
 
 
 func _then(worked: bool) -> void:

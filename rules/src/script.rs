@@ -14,15 +14,8 @@ const PATIENCE: u32 = 10_000;
 const MEMORY: usize = 32 << 20;
 
 /// Each folder of scripts, and the functions a script in it can call to make something.
-pub(crate) const MAKERS: [(&str, &[&str]); 7] = [
-    ("chassis", &["chassis"]),
-    ("bodies", &["body"]),
-    ("weapons", &["weapon"]),
-    ("mods", &["mod"]),
-    ("enemies", &["enemy", "rival"]),
-    ("missions", &["mission"]),
-    ("chapters", &["chapter"]),
-];
+pub(crate) const MAKERS: [(&str, &[&str]); 4] =
+    [("components", &["components"]), ("enemies", &["enemy", "rival", "target"]), ("missions", &["mission"]), ("chapters", &["chapter"])];
 
 pub(crate) struct Sandbox {
     lua: Lua,

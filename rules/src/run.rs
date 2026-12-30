@@ -7,17 +7,19 @@ use std::sync::Arc;
 
 use crate::battle::{Action, Battle, Event, Outcome};
 use crate::content::Content;
-use crate::parts::{Chapter, Kind, Mission, Part};
+use crate::parts::{Chapter, Mission, PARTS, Part};
 use crate::rng::Rng;
 use crate::session::Session;
-use crate::tuning::{Bench, Item, Tinker};
+use crate::build::{Bench, Tinker};
+use crate::components::Component;
 
-/// The points one part can be given in workshops, on top of what the garage gives it.
-pub const MOST_HONED: i32 = 3;
 /// What it takes to get a wrecked part working, before repairing its armour.
 pub const REBUILD: i32 = 4;
-/// Parts for sale in each workshop.
-const STOCK: usize = 3;
+/// Armour that one scrap repairs.
+pub const MENDS: i32 = 10;
+/// Components for sale in each workshop, and found on each map.
+const STOCK: usize = 5;
+const FINDS: usize = 3;
 
 /// Everything decided before the first map.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,21 +30,19 @@ pub struct Start {
     pub seed: u64,
     pub bench: Bench,
     pub scrap: i32,
-    /// Points to spend that every part has, wherever it's from.
-    pub points: i32,
 }
 
 /// Something that can be taken from the salvage.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Offer {
-    Part(Item),
-    Mod(String),
+    /// A component, by id.
+    Piece(String),
     Scrap(i32),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ware {
-    pub item: Item,
+    pub piece: String,
     pub price: i32,
 }
 
@@ -58,10 +58,8 @@ pub enum Choice {
     /// Repairs as much of a fitted part as there's scrap for.
     Repair(Part),
     Buy(usize),
-    /// Sells something from the stash.
+    /// Sells something from the bins.
     Sell(usize),
-    /// Buys a fitted part one more point to spend on its dials.
-    Hone(Part),
     Tinker(Tinker),
     GiveUp,
 }
@@ -85,7 +83,7 @@ pub struct Run {
     /// How many maps have been finished.
     pub finished: usize,
     pub stage: Stage,
-    /// Weapons left working on the enemy mechs beaten on the last map, by id.
+    /// Components left working on the enemy mechs beaten on the last map, by id.
     pub trophies: Vec<String>,
 }
 
@@ -200,6 +198,7 @@ impl Run {
 
     fn carry_out(&mut self, choice: &Choice) -> Result<Vec<Event>, String> {
         const ELSEWHERE: &str = "That can't be done here.";
+        let content = self.content.clone();
         match (choice, &mut self.stage) {
             (_, Stage::Over { .. }) => return no("This run is already over."),
             (Choice::GiveUp, _) => self.stage = Stage::Over { won: false },
@@ -212,8 +211,7 @@ impl Run {
                 *picks -= 1;
                 let (offer, done) = (offers.remove(*at), *picks == 0 || offers.is_empty());
                 match offer {
-                    Offer::Part(item) => self.bench.stash.push(item),
-                    Offer::Mod(id) => self.bench.mods.push(id),
+                    Offer::Piece(id) => self.bench.give(&content, &id),
                     Offer::Scrap(n) => self.scrap += n,
                 }
                 if done {
@@ -228,40 +226,29 @@ impl Run {
                     return no(format!("That takes {} more scrap.", price - self.scrap));
                 }
                 self.scrap -= price;
-                self.bench.stash.push(stock.remove(*at).item);
+                self.bench.give(&content, &stock.remove(*at).piece);
             }
             (Choice::Sell(at), Stage::Workshop { .. }) => {
-                let item = self.bench.stash.get(*at).ok_or("That isn't in the stash.")?;
-                self.scrap += self.worth(item);
-                let sold = self.bench.stash.remove(*at);
-                self.bench.mods.extend(sold.mods);
+                let piece = self.bench.bins.get(*at).ok_or("That isn't in the bins.")?;
+                self.scrap += self.worth(piece);
+                self.bench.bins.remove(*at);
             }
             (Choice::Repair(part), Stage::Workshop { .. }) => {
-                let cost = self.bench.item(*part).map_or(0, repair_cost);
+                let cost = repair_cost(&self.bench, *part);
                 if cost == 0 {
                     return no("There's nothing to repair.");
                 }
+                let at = *part as usize;
+                let first = if self.bench.wrecked[at] { REBUILD } else { 0 };
                 let paid = cost.min(self.scrap);
-                let item = self.bench.item_mut(*part).expect("it was just found");
-                if paid < if item.wrecked { REBUILD + 1 } else { 1 } {
+                if paid <= first {
                     return no("There isn't enough scrap.");
                 }
-                item.damage -= paid - if item.wrecked { REBUILD } else { 0 };
-                item.wrecked = false;
+                self.bench.damage[at] = (self.bench.damage[at] - (paid - first) * MENDS).max(0);
+                self.bench.wrecked[at] = false;
                 self.scrap -= paid;
             }
-            (Choice::Hone(part), Stage::Workshop { .. }) => {
-                let cost = self.hone_cost(*part).ok_or("It can't be made any better.")?;
-                if cost > self.scrap {
-                    return no(format!("That takes {} more scrap.", cost - self.scrap));
-                }
-                self.scrap -= cost;
-                self.bench.item_mut(*part).expect("it has a price").points += 1;
-            }
-            (Choice::Tinker(what), Stage::Workshop { .. }) => {
-                let content = self.content.clone();
-                self.bench.tinker(&content, *what)?;
-            }
+            (Choice::Tinker(what), Stage::Workshop { .. }) => self.bench.tinker(&content, what)?,
             _ => return no(ELSEWHERE),
         }
         Ok(Vec::new())
@@ -270,7 +257,7 @@ impl Run {
     fn finish(&mut self) -> Result<(), String> {
         let battle = self.battle().ok_or("There's no battle.")?;
         let outcome = battle.ended.ok_or("The battle isn't over yet.")?;
-        let (left, scrap, spoils) = (battle.mech().map_or([0; 4], |m| m.armour), battle.scrap, battle.spoils.clone());
+        let (left, scrap, spoils) = (battle.mech().map_or([0; PARTS], |m| m.armour), battle.scrap, battle.spoils.clone());
         let content = self.content.clone();
         self.bench.take_damage(&content, left);
         self.scrap += scrap;
@@ -295,73 +282,57 @@ impl Run {
     fn open_workshop(&mut self) {
         // The stock is for the map ahead.
         self.map += 1;
-        let mut luck = self.luck(Luck::Stock);
-        let mut stock: Vec<Ware> = Vec::new();
-        for _ in 0..STOCK {
-            let sold: Vec<&Item> = stock.iter().map(|w| &w.item).collect();
-            let Some(item) = self.find_part(&mut luck, &sold) else { break };
-            let price = item.make(&self.content).price;
-            stock.push(Ware { item, price });
-        }
-        self.stage = Stage::Workshop { stock };
+        let stock = self.find(&mut self.luck(Luck::Stock), STOCK, Vec::new());
+        let price = |id: &str| self.content.component(id).map_or(1, |c| c.price);
+        self.stage = Stage::Workshop { stock: stock.into_iter().map(|piece| Ware { price: price(&piece), piece }).collect() };
     }
 
     fn salvage(&self) -> Vec<Offer> {
-        let mut luck = self.luck(Luck::Salvage);
-        let trophies = self.trophies.iter().map(|id| Item { points: self.start.points, ..Item::new(Kind::Weapon, id) });
-        let mut offers: Vec<Offer> = trophies.map(Offer::Part).collect();
-        if let Some(mut item) = self.find_part(&mut luck, &[]) {
-            // It's been lying in a field.
-            item.damage = item.full(&self.content) / 3;
-            offers.push(Offer::Part(item));
-        }
-        let held = self.held_mods();
-        let mut mods: Vec<&crate::parts::Mod> = self.content.mods.iter().filter(|m| !held.contains(&m.id)).collect();
-        luck.shuffle(&mut mods);
-        // The first can always be used.
-        let bare = |part| self.bench.item(part).map(|i| Item { mods: Vec::new(), ..i.clone() });
-        let useful = |m: &&crate::parts::Mod| Part::ALL.iter().filter_map(|p| bare(*p)).any(|i| i.can_fit(&self.content, m).is_ok());
-        if let Some(at) = mods.iter().position(useful) {
-            mods.swap(0, at);
-        }
+        let mut found = self.trophies.clone();
+        found.sort();
+        found.dedup();
         let caches = usize::from(self.mission(self.map).caches > 0);
-        offers.extend(mods.iter().take(2 + caches).map(|m| Offer::Mod(m.id.clone())));
-        offers.push(Offer::Scrap(10));
-        offers
+        let count = found.len() + FINDS + caches;
+        let found = self.find(&mut self.luck(Luck::Salvage), count, found);
+        found.into_iter().map(Offer::Piece).chain([Offer::Scrap(10)]).collect()
     }
 
-    /// Every mod on the mech or beside it, by id.
-    pub fn held_mods(&self) -> Vec<String> {
-        let items = Part::ALL.iter().filter_map(|p| self.bench.item(*p)).chain(&self.bench.stash);
-        items.flat_map(|i| &i.mods).chain(&self.bench.mods).cloned().collect()
+    /// Adds components to a list until there are enough, all unlike any that are already
+    /// here. The first two it adds go on something the mech has now.
+    fn find(&self, luck: &mut Rng, count: usize, mut found: Vec<String>) -> Vec<String> {
+        let held = self.bench.everything(&self.content);
+        let mut all: Vec<&Component> = self.content.components.iter().filter(|c| !c.plain && !held.contains(&c.id) && !found.contains(&c.id)).collect();
+        luck.shuffle(&mut all);
+        let useful = |c: &&Component| c.place != crate::Place::main(c.place.kind()) && Part::ALL.iter().any(|p| self.bench.can_fit(&self.content, *p, c).is_ok());
+        let (fits, others): (Vec<&Component>, Vec<&Component>) = all.into_iter().partition(useful);
+        let mut fits = fits.into_iter();
+        let first: Vec<&Component> = fits.by_ref().take(2).collect();
+        let mut rest: Vec<&Component> = fits.chain(others).collect();
+        luck.shuffle(&mut rest);
+        found.extend(first.into_iter().chain(rest).map(|c| c.id.clone()).take(count.saturating_sub(found.len())));
+        found
     }
 
-    /// A part unlike any that's already here.
-    fn find_part(&self, luck: &mut Rng, others: &[&Item]) -> Option<Item> {
-        let kind = [Kind::Weapon, Kind::Weapon, Kind::Weapon, Kind::Chassis, Kind::Body][luck.below(5)];
-        let here = |id: &&str| {
-            let fitted = Part::ALL.iter().filter_map(|p| self.bench.item(*p));
-            !fitted.chain(&self.bench.stash).chain(others.iter().copied()).any(|i| i.kind == kind && i.id == *id)
-        };
-        let ids: Vec<&str> = self.content.ids(kind).into_iter().filter(here).collect();
-        (!ids.is_empty()).then(|| Item { points: self.start.points, ..Item::new(kind, ids[luck.below(ids.len())]) })
+    /// What selling a component brings in.
+    pub fn worth(&self, piece: &str) -> i32 {
+        self.content.component(piece).map_or(0, |c| (c.price / 2).max(1))
     }
 
-    /// What selling a part brings in.
-    pub fn worth(&self, item: &Item) -> i32 {
-        (item.make(&self.content).price / 2 - repair_cost(item)).max(1)
-    }
-
-    /// What one more point for a fitted part costs, or `None` if it can't have one.
-    pub fn hone_cost(&self, part: Part) -> Option<i32> {
-        let honed = self.bench.item(part)?.points - self.start.points;
-        (honed < MOST_HONED).then(|| 10 + 8 * honed)
+    /// Everything on the mech and in the bins that it didn't set out with.
+    pub fn brought(&self) -> Vec<String> {
+        let mut had = self.start.bench.everything(&self.content);
+        let mut now = self.bench.everything(&self.content);
+        now.retain(|id| had.iter().position(|h| h == id).map(|at| had.remove(at)).is_none());
+        now
     }
 }
 
 /// What it costs to make a part as good as new.
-pub fn repair_cost(item: &Item) -> i32 {
-    item.damage + if item.wrecked { REBUILD } else { 0 }
+pub fn repair_cost(bench: &Bench, part: Part) -> i32 {
+    if bench.item(part).is_none() {
+        return 0;
+    }
+    (bench.damage[part as usize] + MENDS - 1) / MENDS + if bench.wrecked[part as usize] { REBUILD } else { 0 }
 }
 
 #[cfg(test)]

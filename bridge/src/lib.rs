@@ -7,7 +7,7 @@ mod game;
 mod views;
 
 use godot::prelude::*;
-use rules::{Aim, Cell, Dir, Drive, Outcome, Shape, Side};
+use rules::{Aim, Arc, Cell, Damage, Dir, Drive, Outcome, Shape, Side};
 
 struct MechGame;
 
@@ -32,10 +32,11 @@ pub(crate) fn dir(way: i64) -> Dir {
 }
 
 pub(crate) fn side(n: i64) -> Side {
-    if n == 0 { Side::Left } else { Side::Right }
+    Side::ALL[n.clamp(0, 2) as usize]
 }
 
-/// An aim is a direction and a tile. The direction is -1 for a lob, which uses the tile.
+/// An aim is a direction and a tile. The direction is -1 for a weapon that's aimed at a
+/// tile instead, such as a lob.
 pub(crate) fn aim(way: i64, spot: Vector2i) -> Aim {
     if way < 0 { Aim::Spot(cell(spot)) } else { Aim::Way(dir(way)) }
 }
@@ -66,6 +67,25 @@ pub(crate) fn shape_name(shape: Shape) -> &'static str {
         Shape::Lob => "lob",
         Shape::Burst => "burst",
         Shape::Track => "track",
+        Shape::Corner => "corner",
+    }
+}
+
+pub(crate) fn damage_name(kind: Damage) -> &'static str {
+    match kind {
+        Damage::Ballistic => "ballistic",
+        Damage::Explosive => "explosive",
+        Damage::Energy => "energy",
+        Damage::Chemical => "chemical",
+    }
+}
+
+pub(crate) fn arc_name(arc: Arc) -> &'static str {
+    match arc {
+        Arc::Ahead => "ahead",
+        Arc::Side => "side",
+        Arc::Wide => "wide",
+        Arc::Every => "every",
     }
 }
 

@@ -2,14 +2,15 @@ class_name App
 extends Control
 ## The whole game: loads the scripts and the saves, and shows one screen at a time.
 ##
-## After `--` on the command line, `mission=cross chassis=legs body=hauler left=shotgun
-## right=laser seed=3` goes straight to a practice battle.
+## After `--` on the command line, `mission=cross chassis=strider body=hauler
+## left=autocannon,twin_barrel,belt right=laser seed=3` goes straight to a practice battle.
+## Each part is a list of components, with something plain wherever none is named.
 
 var game := Game.new()
 var saves := Saves.new()
 var screen: Screen
 ## A practice battle asked for on the command line, or by a test.
-var picked := {"mission": "cross", "chassis": "legs", "body": "hauler", "left": "shotgun", "right": "laser", "seed": 0}
+var picked := {"mission": "cross", "chassis": "strider", "body": "hauler", "left": "scattergun", "right": "laser", "seed": 0}
 
 
 func _ready() -> void:
@@ -22,6 +23,7 @@ func _ready() -> void:
 		add_child(words)
 		push_error(game.last_problem())
 		return
+	Kit.fill(game.catalogue())
 	var straight := false
 	for word in OS.get_cmdline_user_args():
 		var half := word.split("=")

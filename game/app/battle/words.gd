@@ -2,46 +2,17 @@ class_name Words
 extends RefCounted
 ## What the rules' short names are called on screen.
 
-const PARTS := {"body": "Body", "chassis": "Chassis", "left": "Left weapon", "right": "Right weapon"}
-
-const KINDS := {"body": "Body", "chassis": "Chassis", "weapon": "Weapon"}
-const DIALS := {
-	"firepower": "Firepower", "reload": "Reload", "range": "Range", "heat": "Heat", "speed": "Speed", "capacity": "Capacity",
-	"grip": "Grip", "armour": "Armour", "cooling": "Cooling", "heat_limit": "Heat limit", "weight": "Weight",
-}
+const PARTS := {"body": "Body", "chassis": "Chassis", "left": "Left weapon", "right": "Right weapon", "roof": "Roof gun"}
+const DAMAGE := {"ballistic": "ballistic", "explosive": "explosive", "energy": "energy", "chemical": "chemical"}
+## What's happened to a machine, and its icon.
+const AILMENTS := {"acid": "ground_acid", "stuck": "fx_shock", "slow": "fx_foam", "mark": "fx_mark"}
 
 
-## What a dial comes to: "3 damage".
-static func dial(d: Dictionary) -> String:
-	match d.id:
-		"firepower": return "%d damage" % d.value
-		"reload": return "Every turn" if d.value == 0 else "Waits %s" % count(d.value, "turn")
-		"range": return count(d.value, "tile")
-		"heat": return "%d a shot" % d.value
-		"speed": return count(d.value, "move")
-		"capacity": return "Carries %d" % d.value
-		"grip": return "Normal" if d.value == 0 else "%+d" % d.value
-		"cooling": return "%d a turn" % d.value
-	return str(d.value)
-
-
-## A part's own numbers in one line.
-static func facts(item: Dictionary) -> String:
-	var each: Array[String] = []
-	for fact: Dictionary in item.facts:
-		if fact.id in ["each_turn", "heat_each_turn"]:
-			continue
-		if fact.id == "reload":
-			each.append("Fires every turn" if fact.value == 0 else "Reload %s" % fact.words)
-		else:
-			each.append("%s %s" % [fact.name, fact.words])
-	return ", ".join(each)
-
-
-## What an attack does, in a few words: "3 damage, first thing in a line of 7".
+## What an attack does, in a few words: "30 ballistic damage, first thing within 7".
 static func attack(a: Dictionary) -> String:
 	if a.is_empty():
 		return ""
+	var much := "%d %s damage" % [a.damage, DAMAGE[a.kind]] if a.rounds == 1 else "%d rounds of %d %s damage" % [a.rounds, a.damage, DAMAGE[a.kind]]
 	var where: String = {
 		"next": "next tile",
 		"sweep": "three tiles in front",
@@ -52,19 +23,57 @@ static func attack(a: Dictionary) -> String:
 		"lob": "any tile %d to %d away" % [a.near, a.reach],
 		"burst": "every tile around it",
 		"track": "wherever you are, within %d and in sight" % a.reach,
+		"corner": "first thing within %d, round one corner" % a.reach,
 	}.get(a.shape, "")
-	var extra := ""
-	if a.falloff > 0:
-		extra += ", less further out"
-	if a.splash > 0:
-		extra += ", %d beside it" % a.splash
-	if a.push > 0:
-		extra += ", shoves %d" % a.push
-	if a.pull > 0:
-		extra += ", drags %d" % a.pull
-	if a.through > 0:
-		extra += ", and %d more behind it" % a.through
-	return "%d damage, %s%s" % [a.damage, where, extra]
+	if a.mines:
+		return "Lays a mine on any tile %d to %d away: %d %s damage to whatever steps on it" % [a.near, a.reach, a.damage * a.rounds, DAMAGE[a.kind]]
+	var each: Array[String] = [much, where]
+	if a.split: each.append("and to both sides")
+	if a.falloff > 0: each.append("less further out")
+	if a.splash > 0: each.append("%d beside it" % a.splash)
+	if a.push > 0: each.append("shoves %d" % a.push)
+	if a.pull > 0: each.append("drags %d" % a.pull)
+	if a.through > 0: each.append("goes through %d" % a.through)
+	if a.chain > 0: each.append("jumps to %d more" % a.chain)
+	if a.pierce > 0: each.append("ignores %d plating" % a.pierce)
+	if a.above: each.append("from above")
+	if a.acid > 0: each.append("%d acid" % a.acid)
+	if a.fire > 0: each.append("flames for %s" % count(a.fire, "turn"))
+	if a.pool > 0: each.append("an acid pool for %s" % count(a.pool, "turn"))
+	if a.smoke > 0: each.append("smoke for %s" % count(a.smoke, "turn"))
+	if a.shock: each.append("stops it moving")
+	if a.slow: each.append("halves its moves")
+	if a.mark > 0: each.append("next hits do %d%% more" % a.mark)
+	if a.bayonet > 0: each.append("%d more next to you" % a.bayonet)
+	return ", ".join(each)
+
+
+## The same, short enough for a button: "3 x 14, 7 tiles".
+static func attack_short(a: Dictionary) -> String:
+	if a.is_empty():
+		return ""
+	var much := str(a.damage) if a.rounds == 1 else "%d x %d" % [a.rounds, a.damage]
+	var where: String = {
+		"next": "next tile", "sweep": "sweep", "cone": "cone of %d" % a.reach, "line": "%d tiles" % a.reach, "beam": "beam of %d" % a.reach,
+		"cross": "four ways, %d" % a.reach, "lob": "lob %d to %d" % [a.near, a.reach], "burst": "all round", "corner": "corner, %d" % a.reach,
+	}.get(a.shape, "%d tiles" % a.reach)
+	return "%s damage, %s" % [much, where] if not a.mines else "%d mine, %d to %d" % [a.damage * a.rounds, a.near, a.reach]
+
+
+## What a hazard on the ground does.
+static func hazard(h: Dictionary) -> String:
+	var turns := count(h.turns, "more turn")
+	match h.what:
+		"fire": return "Burning for %s. It hurts whatever stands in it, and heats up a mech." % turns
+		"acid": return "Acid for %s. It eats into whatever stands in it." % turns
+		"smoke": return "Smoke for %s. Nothing can see or shoot straight through it." % turns
+		"mine": return "A mine. It goes off under whatever steps on it, even you." if h.ours else "One of their mines."
+	return ""
+
+
+## "a laser" or "an acid lobber".
+static func a(name: String) -> String:
+	return ("an " if name.left(1).to_lower() in ["a", "e", "i", "o", "u"] else "a ") + name
 
 
 static func count(n: int, one: String) -> String:

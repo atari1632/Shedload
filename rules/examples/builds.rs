@@ -1,16 +1,16 @@
-//! Tries many mechs, tuned and modded at random, and says what each part, mod and step of
-//! a dial is worth. Flags whatever seems always or never worth having.
+//! Tries many mechs, built at random, and says what each component is worth. Flags whatever
+//! seems always or never worth fitting.
 //!
 //!     cargo run --release --example builds -- <how many> [clumsy]
 //!
-//! A battle's score is 100 for winning, less 2 for each point of armour lost. What a step
-//! is worth comes from a straight-line fit over every mech with that part, so it's how
-//! much the score changes with everything else the same.
+//! A battle's score is 100 for winning, less 1 for each 5 points of armour lost. What a
+//! component is worth comes from a straight-line fit over every mech, so it's how much the
+//! score changes with everything else the same, against the middle of those in its place.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use rules::{Battle, Bench, Content, Dial, Item, Kind, Part, Rng, Tinker, planner};
+use rules::{Battle, Bench, Content, Part, Place, Rng, any_mech, planner};
 
 /// Solves for the weights that best explain the scores, with a little pull towards 0.
 fn fit(rows: &[(Vec<f64>, f64)]) -> (Vec<f64>, Vec<f64>) {
@@ -42,11 +42,14 @@ fn fit(rows: &[(Vec<f64>, f64)]) -> (Vec<f64>, Vec<f64>) {
     let weights: Vec<f64> = (0..n).map(|i| (0..n).map(|j| a[i][n + j] * b[j]).sum()).collect();
     let left: f64 = rows.iter().map(|(x, y)| (y - x.iter().zip(&weights).map(|(x, w)| x * w).sum::<f64>()).powi(2)).sum();
     let spread = left / (rows.len() - n) as f64;
-    let errors = (0..n).map(|i| (spread * a[i][n + i]).sqrt()).collect();
+    // Every mech has one from each place, so only the differences within a place mean
+    // anything. That's what this is the error of.
+    let errors = (0..n).map(|i| (spread / rows.iter().map(|r| r.0[i]).sum::<f64>().max(1.0)).sqrt()).collect();
     (weights, errors)
 }
 
 struct Tried {
+    seed: u64,
     bench: Bench,
     score: f64,
 }
@@ -64,87 +67,41 @@ fn main() {
             scope.spawn(move || {
                 let content = Arc::new(loaded.clone());
                 for seed in (t..count).step_by(threads as usize) {
-                    let mut dice = Rng::new(seed ^ 0xD1A1);
-                    let mut any = |kind| {
-                        let ids = content.ids(kind);
-                        ids[dice.below(ids.len())].to_string()
-                    };
-                    let mut bench = Bench::new(&any(Kind::Chassis), &any(Kind::Body), &any(Kind::Weapon), &any(Kind::Weapon));
-                    for part in Part::ALL {
-                        // Down before up, so there's something to spend.
-                        let item = bench.item_mut(part).expect("all four are there");
-                        for (by, tries) in [(-1, dice.below(5)), (1, 12)] {
-                            for _ in 0..tries {
-                                let _ = item.turn(&content, Dial::ALL[dice.below(11)], by);
-                            }
-                        }
-                        if dice.below(2) == 0 {
-                            bench.mods = vec![content.mods[dice.below(content.mods.len())].id.clone()];
-                            let _ = bench.tinker(&content, Tinker::AddMod { part, from: 0 });
-                        }
-                    }
+                    let bench = any_mech(&content, &mut Rng::new(seed ^ 0xD1A1));
                     let mission = &content.missions[seed as usize % content.missions.len()];
                     let report = planner::play(Battle::new(&content, mission, bench.rig(&content), seed), player, |_, _, _| {});
-                    let score = if report.won { 100.0 } else { 0.0 } - 2.0 * f64::from(report.lost.iter().sum::<i32>());
-                    tried.lock().expect("no panics").push(Tried { bench, score });
+                    let score = if report.won { 100.0 } else { 0.0 } - 0.2 * f64::from(report.lost.iter().sum::<i32>());
+                    tried.lock().expect("no panics").push(Tried { seed, bench, score });
                 }
             });
         }
     });
     let mut tried = tried.into_inner().expect("no panics");
-    tried.sort_by_key(|t| format!("{:?}", t.bench));
+    tried.sort_by_key(|t| t.seed);
     let mean = tried.iter().map(|t| t.score).sum::<f64>() / tried.len() as f64;
-    println!("{} battles, scoring {mean:.0} on average. ! marks what seems too good or too bad.\n", tried.len());
-    println!("{:<12}{:>6}{:>8}   a step up in each dial, with its price in points", "part", "tried", "score");
-    for kind in Kind::ALL {
-        for id in loaded.ids(kind) {
-            let make = loaded.make(kind, id).expect("it's there").0;
-            let mut rows = Vec::new();
-            for t in &tried {
-                for part in Part::ALL {
-                    let Some(item) = t.bench.item(part).filter(|i| i.kind == kind && i.id == id) else { continue };
-                    let mut x = vec![1.0];
-                    x.extend(make.dials.iter().map(|d| f64::from(item.dials[d.dial as usize])));
-                    rows.push((x, t.score));
-                }
+    let all = &loaded.components;
+    let rows: Vec<(Vec<f64>, f64)> = tried
+        .iter()
+        .map(|t| {
+            let mut x = vec![0.0; all.len()];
+            for id in Part::ALL.iter().filter_map(|p| t.bench.item(*p)).flat_map(|i| i.pieces()) {
+                x[all.iter().position(|c| c.id == *id).expect("a component that exists")] += 1.0;
             }
-            if rows.len() < 50 {
-                continue;
-            }
-            let score = rows.iter().map(|r| r.1).sum::<f64>() / rows.len() as f64;
-            let (weights, errors) = fit(&rows);
-            // Per point: what a fair dial would give is the middle of the part's own.
-            let each: Vec<(Dial, i32, f64, f64)> =
-                make.dials.iter().enumerate().map(|(i, d)| (d.dial, d.price, weights[i + 1] / f64::from(d.price), errors[i + 1] / f64::from(d.price))).collect();
-            let mut worth: Vec<f64> = each.iter().map(|e| e.2).collect();
-            worth.sort_by(f64::total_cmp);
-            let middle = worth[worth.len() / 2];
-            let said: Vec<String> = each
-                .iter()
-                .map(|(dial, price, per, error)| {
-                    let odd = (per - middle).abs() > 3.0 && (per - middle).abs() > 2.5 * error;
-                    format!("{} {:+.1}±{:.1} ({price}){}", dial.id(), per * f64::from(*price), error * f64::from(*price), if odd { "!" } else { "" })
-                })
-                .collect();
-            println!("{id:<12}{:>6}{score:>8.0}   {}", rows.len(), said.join("  "));
+            (x, t.score - mean)
+        })
+        .collect();
+    let (worth, errors) = fit(&rows);
+    println!("{} battles, scoring {mean:.0} on average. + marks what seems too good, and - too bad.\n", tried.len());
+    for place in Place::ALL {
+        let mut here: Vec<usize> = (0..all.len()).filter(|i| all[*i].place == place).collect();
+        here.sort_by(|a, b| worth[*b].total_cmp(&worth[*a]));
+        let middle = worth[here[here.len() / 2]];
+        println!("{}", place.id());
+        for i in here {
+            let (by, error) = (worth[i] - middle, errors[i]);
+            let odd = by.abs() > 10.0 && by.abs() > 2.5 * error;
+            let count = rows.iter().filter(|r| r.0[i] > 0.0).count();
+            println!("  {:<20}{count:>6}{by:>8.1} ±{error:.1} {}{}", all[i].id, if !odd { "" } else if by > 0.0 { "+" } else { "-" }, if all[i].plain { " (plain)" } else { "" });
         }
-    }
-    println!("\n{:<18}{:>6}{:>8}{:>14}", "mod", "tried", "score", "adds");
-    for m in &loaded.mods {
-        // Against mechs that could have had it there and had nothing.
-        let (mut with, mut without) = (Vec::new(), Vec::new());
-        for t in &tried {
-            for item in Part::ALL.iter().filter_map(|p| t.bench.item(*p)) {
-                if item.mods.contains(&m.id) {
-                    with.push(t.score);
-                } else if item.mods.is_empty() && Item::can_fit(item, &loaded, m).is_ok() {
-                    without.push(t.score);
-                }
-            }
-        }
-        let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
-        let error = |v: &[f64]| (v.iter().map(|s| (s - mean(v)).powi(2)).sum::<f64>()).sqrt() / v.len().max(1) as f64;
-        let (adds, give) = (mean(&with) - mean(&without), error(&with).hypot(error(&without)));
-        println!("{:<18}{:>6}{:>8.0}{:>9.1} ±{give:.1}{}", m.id, with.len(), mean(&with), adds, if adds < -1.5 * give { "!" } else { "" });
     }
 }

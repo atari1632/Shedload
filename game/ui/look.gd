@@ -289,6 +289,25 @@ static func fit(words: String, wide: float, size: int, smallest := 11, font: Fon
 	return size
 
 
+## Draws a title in stencil, on two lines if one would make it too small to read. `at` is
+## the left end of the first baseline. Gives how much lower than usual the title ends.
+static func title(item: CanvasItem, at: Vector2, words: String, wide: float, size: int, colour: Color) -> float:
+	var one := fit(words, wide, size, 9, letters(size))
+	if one >= mini(size, 14) or not words.contains(" "):
+		stencil(item, at, words, one, colour)
+		return 0.0
+	# Broken at the space that leaves the two lines most alike.
+	var best := -1
+	for i in words.length():
+		if words[i] == " " and (best < 0 or absi(2 * i - words.length()) < absi(2 * best - words.length())):
+			best = i
+	var lines := [words.left(best), words.substr(best + 1)]
+	var each := mini(fit(lines[0], wide, 14, 9, BLOCK), fit(lines[1], wide, 14, 9, BLOCK))
+	stencil(item, at - Vector2(0, 3), lines[0], each, colour)
+	stencil(item, at + Vector2(0, each - 1), lines[1], each, colour)
+	return each - 1.0
+
+
 ## Lays out a paragraph with numbers in bold.
 ## Gives {runs, height, lines, wide}. Draw it with `draw_flow`.
 static func flow(words: String, wide: float, size: int, centred := false) -> Dictionary:

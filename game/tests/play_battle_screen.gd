@@ -6,6 +6,8 @@ extends SceneTree
 
 ## How many turns to give one battle. Some mechs can't finish, and that's fine here.
 const LONGEST := 40
+## And with everything moving, which takes longer.
+const SHORTER := 9
 
 const OwnFolder := preload("res://tests/own_folder.gd")
 const Pointer := preload("res://tests/pointer.gd")
@@ -40,15 +42,14 @@ func _initialize() -> void:
 		for i in battles:
 			_rng.seed = first + i
 			# A few at a watchable pace, so that the moving itself is checked as well.
-			Motion.speed = 30.0 if i % 3 == 0 else 0.0
+			Motion.speed = 60.0 if i % 3 == 0 else 0.0
 			Iso.down = i % 2 == 0
-			for slot: String in ["chassis", "body", "left", "right", "mission"]:
-				var choices: Array = catalogue[{"chassis": "chassis", "body": "bodies", "mission": "missions"}.get(slot, "weapons")]
-				app.picked[slot] = choices[_rng.randi() % choices.size()].id
+			app.picked = _any_mech(app.game)
+			app.picked.mission = catalogue.missions[_rng.randi() % catalogue.missions.size()].id
 			# Some just run for it, because a player who acts at random never wins.
 			var runs := i % 4 == 1
 			if runs:
-				app.picked.merge({"mission": "cross", "chassis": "wheels", "body": "scout"}, true)
+				app.picked.merge({"mission": "cross", "chassis": "four_wheeler", "body": "scout", "left": "chainsaw", "right": "laser"}, true)
 			app.picked.seed = first + i
 			app.fight(true)
 			var screen: BattleScreen = app.screen
@@ -70,7 +71,7 @@ func _initialize() -> void:
 func _use_mouse_and_keys(app: App) -> Array[String]:
 	var wrong: Array[String] = []
 	Motion.speed = 0.0
-	app.picked = {"mission": "cross", "chassis": "legs", "body": "hauler", "left": "shotgun", "right": "laser", "seed": 3}
+	app.picked = {"mission": "cross", "chassis": "strider", "body": "hauler", "left": "scattergun", "right": "laser", "seed": 3}
 	app.fight(true)
 	var screen: BattleScreen = app.screen
 	await process_frame
@@ -152,12 +153,29 @@ func _use_mouse_and_keys(app: App) -> Array[String]:
 	return wrong
 
 
+## Built at random out of whatever fits, on the garage's own bench.
+func _any_mech(game: Game) -> Dictionary:
+	var picked := {}
+	for part: String in ["chassis", "body", "left", "right"]:
+		for i in 1 if part in ["chassis", "body"] else 6:
+			var fits := game.fits(true, part)
+			var those := fits.keys().filter(func(id: String) -> bool: return fits[id] == "")
+			# A type first, and then things to put on it.
+			var types := those.filter(func(id: String) -> bool: return Kit.one(id).place == "type")
+			if part in ["left", "right"]:
+				those = types if i == 0 else those.filter(func(id: String) -> bool: return not types.has(id))
+			game.tinker(true, {"do": "fit", "part": part, "piece": those[_rng.randi() % those.size()]})
+		var pieces: Array = game.bench(true).parts[part].places.map(func(p: Dictionary) -> String: return p.piece)
+		picked[part] = ",".join(pieces.filter(func(id: String) -> bool: return id != ""))
+	return picked
+
+
 func _over(screen: BattleScreen, cell: Vector2i) -> Vector2:
 	return screen.field.to_screen(Iso.middle(cell, screen.field.height(cell)))
 
 
 func _play(screen: BattleScreen, runs: bool) -> void:
-	while screen.view.ended == "" and screen.view.turn < LONGEST and screen.mistakes.is_empty():
+	while screen.view.ended == "" and screen.view.turn < (LONGEST if Motion.off() else SHORTER) and screen.mistakes.is_empty():
 		for tries in 1 if runs else _rng.randi_range(1, 4):
 			if screen.view.ended != "":
 				break
@@ -208,9 +226,10 @@ func _shoot(screen: BattleScreen, side: int) -> void:
 		screen.stop_aiming()
 		return
 	_shots += 1
+	var pulls: int = screen.view.arms[side].pulls
 	await screen.press()
-	if screen.view.ended == "" and screen.view.arms[side].ready:
-		screen.mistakes.append("A shot left the weapon ready.")
+	if screen.view.ended == "" and screen.view.arms[side].ready and screen.view.arms[side].pulls >= pulls:
+		screen.mistakes.append("A shot didn't count.")
 
 
 func _move(screen: BattleScreen) -> void:

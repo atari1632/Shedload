@@ -122,7 +122,7 @@ static func _arm(to: Array[Block], id: String, side: float, half: float, base: f
 		"chainsaw":
 			_add(to, Vector2(-0.1, 0.14), wide, Vector2(z, z + 9), Color("c4482d"))
 			_add(to, Vector2(0.14, 0.5), thin, Vector2(z + 1, z + 7), Color("d8dcd4"))
-		"shotgun":
+		"scattergun":
 			_add(to, Vector2(-0.12, 0.08), wide, Vector2(z, z + 10), Color("70543a"))
 			_add(to, Vector2(0.08, 0.36), Vector2(mid - 0.045, mid + 0.045), Vector2(z + 1, z + 9), METAL)
 		"laser":

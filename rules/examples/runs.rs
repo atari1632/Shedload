@@ -2,13 +2,13 @@
 //!
 //!     cargo run --release --example runs -- <how many> [expert|careful|clumsy] [all] [rich]
 //!
-//! Each starts with random parts from those there from the start, or from every part with
-//! `all`. `rich` starts with everything built in the garage.
+//! Each starts with a random mech made of plain components, or of any at all with `all`.
+//! `rich` starts with everything built in the garage.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use rules::{Bench, Content, Kind, Rng, Run, Start, planner};
+use rules::{Bench, Content, Part, Place, Rng, Run, Start, any_mech, planner};
 
 #[derive(Default)]
 struct Tally {
@@ -21,7 +21,7 @@ fn main() {
     let count: u64 = args.first().and_then(|a| a.parse().ok()).unwrap_or(400);
     let has = |word: &str| args.iter().any(|a| a == word);
     let player = if has("clumsy") { planner::CLUMSY } else if has("expert") { planner::EXPERT } else if has("careful") { planner::CAREFUL } else { planner::ORDINARY };
-    let (points, scrap) = if has("rich") { (2, 30) } else { (0, 0) };
+    let scrap = if has("rich") { 30 } else { 0 };
     let all = has("all");
     let loaded = Content::load(Path::new("game/content")).expect("good scripts");
     let results = Mutex::new(Vec::new());
@@ -34,17 +34,17 @@ fn main() {
                 let content = Arc::new(loaded.clone());
                 for seed in (t..count).step_by(threads as usize) {
                     let mut dice = Rng::new(seed ^ 0xBEEF);
-                    let mut any = |kind| {
-                        let ids = content.ids(kind);
-                        let ids: Vec<&str> = ids.into_iter().filter(|id| all || content.make(kind, id).is_some_and(|m| m.0.unlock == 0)).collect();
+                    let mut any = |place: Place| {
+                        let ids: Vec<&str> = content.parts(place).filter(|c| c.plain).map(|c| c.id.as_str()).collect();
                         ids[dice.below(ids.len())].to_string()
                     };
-                    let ids = [any(Kind::Chassis), any(Kind::Body), any(Kind::Weapon), any(Kind::Weapon)];
-                    let mut bench = Bench::new(&ids[0], &ids[1], &ids[2], &ids[3]);
-                    bench.chassis.points = points;
-                    bench.body.points = points;
-                    bench.left.iter_mut().chain(&mut bench.right).for_each(|i| i.points = points);
-                    let start = Start { ticket: 1, chapter: content.chapters[0].id.clone(), seed, bench, scrap, points };
+                    let ids = [any(Place::Chassis), any(Place::Body), any(Place::Type), any(Place::Type)];
+                    let mut bench = Bench::new(&content, &[&ids[0]], &[&ids[1]], [&[&ids[2]], &[&ids[3]], &[]]).expect("good parts");
+                    if all {
+                        bench = any_mech(&content, &mut dice);
+                    }
+                    let ids = [Part::Chassis, Part::Body, Part::Left, Part::Right].map(|p| bench.item(p).expect("all but the roof").main(&content).id.clone());
+                    let start = Start { ticket: 1, chapter: content.chapters[0].id.clone(), seed, bench, scrap };
                     let mut run = Run::new(&content, start).expect("a good start");
                     let report = planner::play_run(&mut run, player, |_| {});
                     results.lock().expect("no panics").push((ids, report));
@@ -82,6 +82,6 @@ fn main() {
     }
     println!("\nstarting with");
     for (name, t) in parts {
-        println!("  {:<12}{:>5} runs{:>6.0}% won", &name[2..], t.runs, percent(t.won, t.runs));
+        println!("  {:<18}{:>5} runs{:>6.0}% won", &name[2..], t.runs, percent(t.won, t.runs));
     }
 }

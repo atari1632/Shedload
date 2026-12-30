@@ -3,7 +3,7 @@ extends SceneTree
 ## rules' own careful player picks the moves, and the screens make them. The game is
 ## closed and opened again on the way, and must come back exactly as it was.
 ##
-##     <godot> --headless --path game --script res://tests/play_run.gd -- [runs=3] [first=1]
+##     <godot> --headless --path game --script res://tests/play_run.gd -- [runs=3] [first=7]
 
 const OwnFolder := preload("res://tests/own_folder.gd")
 const Pointer := preload("res://tests/pointer.gd")
@@ -13,12 +13,12 @@ var _folder := OwnFolder.make("run")
 var _pointer := Pointer.new(root)
 var _wrong: Array[String] = []
 var _where := ""
-var _count := {"won": 0, "lost": 0, "opened again": 0, "maps": 0, "taken": 0, "bought": 0, "sold": 0, "repaired": 0, "honed": 0, "fitted": 0, "dials": 0, "mods": 0}
+var _count := {"won": 0, "lost": 0, "opened again": 0, "maps": 0, "taken": 0, "bought": 0, "sold": 0, "repaired": 0, "fitted": 0}
 
 
 func _initialize() -> void:
 	var runs := 3
-	var first := 1
+	var first := 7
 	for word in OS.get_cmdline_user_args():
 		if word.begins_with("runs="):
 			runs = int(word.get_slice("=", 1))
@@ -28,6 +28,8 @@ func _initialize() -> void:
 	await _open()
 	_where = "In the garage"
 	await _use_garage()
+	_where = "Building"
+	await _build_and_fight()
 	for i in runs:
 		seed(first + i)
 		_where = "Run %d" % (first + i)
@@ -41,7 +43,7 @@ func _initialize() -> void:
 	_where = "Saves"
 	await _break_saves()
 	print(_count)
-	for what: String in ["won", "maps", "taken", "bought", "sold", "repaired", "honed", "fitted", "dials", "mods"]:
+	for what: String in ["won", "maps", "taken", "bought", "sold", "repaired", "fitted"]:
 		_check(runs < 3 or _count[what] > 0, "nothing was %s." % what)
 	for each in _wrong:
 		printerr(each)
@@ -90,27 +92,26 @@ func _use_garage() -> void:
 		_check(false, "it didn't open.")
 		return
 	var tinker := screen.tinker
-	for part: String in TinkerBench.PARTS:
+	for part: String in tinker.parts():
 		_pointer.press(tinker._tabs[part])
 		await _settle()
 		_check(tinker.part == part, "its tab didn't show the %s." % part)
-		_check(tinker.dials.size() == tinker.bench.parts[part].dials.size() and tinker.dials.size() >= 3, "the %s has %d dials." % [part, tinker.dials.size()])
-		for id: String in tinker.dials:
-			await _turn_and_back(tinker, id)
+		_check(tinker.drawing.sockets.size() == tinker.bench.parts[part].places.size(), "the %s has %d places on the drawing." % [part, tinker.drawing.sockets.size()])
+	_pointer.press(tinker._tabs.left)
+	await _settle()
+	# Every place in turn, with whatever goes there.
+	seed(1)
+	for round in 2:
+		for place: String in ["type", "barrel", "calibre", "feed", "load", "mount", "extra"]:
+			if tinker.drawing.sockets.has(place):
+				await _fit_something(screen, place)
 	_check(app.game.bench(true).facts == _facts_after_reopening(), "the mech wasn't saved as it's shown.")
 
-	# Unlocking takes cores, and there are none yet.
-	await _press("Legs", tinker)
-	await _press("Wheels")
-	_check(screen._note.text.contains("cores"), "it didn't say that Wheels cost cores.")
-	_check(app.game.garage().cores == 0 and app.game.bench(true).parts.chassis.id == "legs", "a locked part was fitted.")
-
-	# The other weapons.
-	await _press("Shotgun", tinker)
-	await _press("Chainsaw")
-	_check(app.game.bench(true).parts.left.id == "chainsaw", "the chainsaw didn't go on.")
 	await _press("Swap")
-	_check(app.game.bench(true).parts.right.id == "chainsaw", "the sides didn't swap.")
+	var first: String = tinker.bench.parts.right.plain_name
+	await _press("Strip")
+	_check(app.game.bench(true).parts.left.is_empty() and app.game.bench(true).parts.right.plain_name == first, "Strip took the wrong thing.")
+	_check(await _fit(screen, "type", "chainsaw"), "a weapon couldn't be started on a bare side.")
 	var kept: Dictionary = app.game.bench(true).facts
 	await _press("Blueprints")
 	screen.name_box.text = "Saw"
@@ -123,9 +124,7 @@ func _use_garage() -> void:
 	await _press("Throw away")
 	await _press("Throw it away")
 	_check(app.game.garage().blueprints.is_empty(), "the blueprint is still there.")
-	await _press("Swap")
-	await _press("Weapons to fit")
-	await _press("Shotgun")
+	await _press("Your bins")
 
 	await _press("Test drive")
 	await _press("Clear")
@@ -141,39 +140,150 @@ func _facts_after_reopening() -> Dictionary:
 	return other.bench(true).facts
 
 
-## What's shown before a step must be what the step then does.
-func _turn_and_back(tinker: TinkerBench, id: String) -> void:
-	var before: Dictionary = tinker.bench.facts
-	for by: int in [-1, 1]:
-		var row: DialRow = tinker.dials[id]
-		var button := row.more if by > 0 else row.less
-		var back := row.less if by > 0 else row.more
-		if button.disabled:
-			_check(button.tooltip_text != "", "a dial that can't turn doesn't say why.")
-			if button.tooltip_text.contains("point"):
-				_pointer.move(button.get_global_rect().get_center())
-				await process_frame
-				_check(tinker.facts.after.has("short"), "%s can't be looked at before there are points for it." % id)
-			continue
-		_pointer.move(button.get_global_rect().get_center())
+## Opens a place on the drawing, and fits something from the bins. What's shown before
+## must be what then happens.
+func _fit_something(screen: BenchScreen, place: String) -> void:
+	await _open_place(screen, place)
+	var there := _on_show(screen)
+	_check(not there.is_empty(), "there's nothing to go in %s." % place)
+	if there.is_empty():
+		return
+	var cell: PieceCell = there[randi() % there.size()]
+	var id := cell.id
+	_check(Kit.one(id).place == place, "%s was among the things for %s." % [id, place])
+	_pointer.move(cell.get_global_rect().get_center())
+	await process_frame
+	var promised: Dictionary = screen.tinker.facts.after
+	_check(not promised.is_empty(), "pointing at %s showed no comparison." % id)
+	_pointer.press(cell)
+	await _settle()
+	_check(screen.tinker.bench.facts == promised, "fitting %s did something other than what was shown." % id)
+	_check(_piece_in(screen, place) == id, "%s didn't go on." % id)
+	_count.fitted += 1
+
+
+func _open_place(screen: BenchScreen, place: String) -> void:
+	if screen.tab != BenchScreen.BINS or screen.bins.place != place:
+		_pointer.press(screen.tinker.drawing.sockets[place])
+		await _settle()
+	_check(screen.tab == BenchScreen.BINS and screen.bins.place == place, "a click on %s didn't show what goes there." % place)
+
+
+## The cells that can be pointed at without scrolling.
+func _on_show(screen: BenchScreen) -> Array:
+	var area := screen.bins._scroll.get_global_rect()
+	return screen.bins.cells.filter(func(c: PieceCell) -> bool: return area.has_point(c.get_global_rect().get_center()))
+
+
+func _cell(screen: BenchScreen, id: String) -> PieceCell:
+	for cell in screen.bins.cells:
+		if cell.id == id:
+			screen.bins._scroll.ensure_control_visible(cell)
+			return cell
+	return null
+
+
+## Clicks on one component in the bins. False if it isn't there.
+func _fit(screen: BenchScreen, place: String, id: String) -> bool:
+	await _open_place(screen, place)
+	var cell := _cell(screen, id)
+	if cell == null:
+		return false
+	await process_frame
+	_pointer.press(cell)
+	await _settle()
+	return _piece_in(screen, place) == id
+
+
+func _piece_in(screen: BenchScreen, place: String) -> String:
+	for each: Dictionary in app.game.bench(screen.tinker.home).parts[screen.tinker.part].places:
+		if each.place == place:
+			return each.piece
+	return ""
+
+
+## Drags pieces onto the drawing, names it, builds it, and checks that it's what fights.
+func _build_and_fight() -> void:
+	var screen := app.screen as GarageScreen
+	var drawing := screen.tinker.drawing
+	_pointer.press(screen.tinker._tabs.left)
+	await _settle()
+	await _fit(screen, "type", "autocannon")
+	for each: Array in [["barrel", "twin_barrel"], ["feed", "drum"], ["mount", "gimbal"], ["extra", "heat_fins"]]:
+		await _open_place(screen, each[0])
+		var cell := _cell(screen, each[1])
 		await process_frame
-		var promised: Dictionary = tinker.facts.after
-		_check(not promised.is_empty(), "pointing at %s showed no comparison." % id)
-		_pointer.press(button)
+		if cell == null:
+			_check(false, "%s isn't in the bins." % each[1])
+			continue
+		# Anywhere on the drawing will do.
+		_pointer.drag(cell.get_global_rect().get_center(), drawing.get_global_rect().position + drawing.size * Vector2(0.5, 0.55))
 		await _settle()
-		_check(tinker.bench.facts == promised, "turning %s by %d did something other than what was shown." % [id, by])
-		_check(tinker.bench.facts != before, "turning %s by %d changed nothing." % [id, by])
-		_count.dials += 1
-		_pointer.press(back)
-		await _settle()
-		_check(tinker.bench.facts == before, "turning %s back didn't put it back." % id)
+		_check(_piece_in(screen, each[0]) == each[1], "%s didn't go on when it was dropped." % each[1])
+	# One of them goes back.
+	var had: int = app.game.bench(true).bins.heat_fins
+	_pointer.drag(drawing.sockets.extra.get_global_rect().get_center(), screen.bins._scroll.get_global_rect().get_center())
+	await _settle()
+	_check(_piece_in(screen, "extra") == "" and app.game.bench(true).bins.heat_fins == had + 1, "dragging the heat fins away didn't put them back.")
+	# What doesn't fit says why.
+	await _open_place(screen, "barrel")
+	_pointer.press(Pointer.button(screen.bins, "Fits this"))
+	await _settle()
+	var small := _cell(screen, "drainpipe")
+	await process_frame
+	_pointer.press(small)
+	await _settle()
+	_check(_piece_in(screen, "barrel") == "twin_barrel" and screen._note.text != "", "a barrel of the wrong size went on, or nothing said why not.")
+	_pointer.press(Pointer.button(screen.bins, "Fits this"))
+	await _settle()
+	_pointer.press(drawing._title)
+	await _settle()
+	drawing.name_box.text = "Old Faithful"
+	drawing.name_box.text_submitted.emit(drawing.name_box.text)
+	await _settle()
+	_check(app.game.bench(true).parts.left.name == "Old Faithful", "it can't be named.")
+
+	# The montage, skipped half way.
+	Motion.speed = 1.0
+	await _press("Build it")
+	await create_timer(0.1).timeout
+	var shows := screen.find_children("*", "Montage", true, false)
+	_check(shows.size() == 1 and shows[0].pieces.has("twin_barrel"), "the montage didn't show what's new.")
+	_pointer.move(Vector2(640, 400))
+	_pointer.click(MOUSE_BUTTON_LEFT, true)
+	_pointer.click(MOUSE_BUTTON_LEFT, false)
+	await _settle()
+	Motion.speed = 0.0
+	_check(screen.find_children("*", "Montage", true, false).is_empty(), "a click didn't skip the montage.")
+	var made: Array = app.game.bench(true).parts.left.places.map(func(p: Dictionary) -> String: return p.piece).filter(func(id: String) -> bool: return id != "")
+	await _press("Test fire", screen.find_children("*", "AskBox", true, false)[0])
+	var range := app.screen as BattleScreen
+	_check(range != null, "the test range didn't open.")
+	if range == null:
+		return
+	var fights: Array = range.view.units[0].rig.left.pieces.duplicate()
+	fights.sort()
+	made.sort()
+	_check(fights == made and range.view.arms[0].weapon.name == "Old Faithful", "what was built isn't what fights: %s, not %s." % [fights, made])
+	_check(range.view.arms[0].attack.rounds == 4, "a twin autocannon fires %d rounds." % range.view.arms[0].attack.rounds)
+	range.aim(0)
+	for unit: Dictionary in range.view.units:
+		if unit.id != 0 and range.field.aims.has(unit.cell) and range.view.arms[0].ready:
+			range.point_at(unit.cell)
+			await range.press()
+			var after: Array = range.view.units.filter(func(u: Dictionary) -> bool: return u.id == unit.id)
+			_check(after.is_empty() or after[0].armour.body < unit.armour.body, "the target wasn't hurt.")
+	range._guard = PressGuard.new()
+	await range.end_turn()
+	await _press("Leave")
+	_check(app.screen is GarageScreen and app.game.bench(true).parts.left.armour == app.game.bench(true).parts.left.full, "the range didn't go back to the garage.")
 
 
 # ---- A run ----
 
 func _play_run() -> void:
 	var cores: int = app.game.garage().cores
-	await _press("Set out")
+	await _set_out()
 	var steps := 0
 	while steps < 400 and _wrong.size() < 20:
 		steps += 1
@@ -192,6 +302,14 @@ func _play_run() -> void:
 		_check(app.game.run().is_empty() and not FileAccess.file_exists(_folder.path_join(Saves.RUN)), "the run is still there.")
 		await _press("Back to the garage")
 		_check(app.game.garage().cores >= cores and app.screen is GarageScreen, "the garage didn't open.")
+
+
+func _set_out() -> void:
+	if Pointer.button(app, "Build it") != null:
+		await _press("Build it")
+		await _press("Set out", app.screen.find_children("*", "AskBox", true, false)[0])
+	else:
+		await _press("Set out")
 
 
 ## Closes the game in the middle of a run, and carries on from the save.
@@ -217,6 +335,13 @@ func _play_turn(screen: BattleScreen) -> void:
 		_count.won += int(won and run.finished + 1 == run.maps.size())
 		_count.lost += int(not won)
 		await _press("Carry on")
+		return
+	if screen.view.turn > 60:
+		# Nothing left to fight with, and nobody left who can reach it. A player would stop too.
+		_count.lost += 1
+		await _press("Leave")
+		await _press("Give up the run")
+		await _press("Give up", app.screen.find_children("*", "AskBox", true, false)[0])
 		return
 	if screen.view.turn == 4 and screen.view.moves == screen.view.full_moves:
 		await _reopen()
@@ -250,15 +375,13 @@ func _play_turn(screen: BattleScreen) -> void:
 func _use_salvage() -> void:
 	var screen := app.screen as SalvageScreen
 	var run := app.game.run()
-	for i: int in run.offers.size():
-		if run.offers[i].type == "part":
-			_pointer.move(screen.cards[i].get_global_rect().get_center())
-			await process_frame
-			_check(not screen.facts.after.is_empty(), "pointing at a part showed no comparison.")
-	# Mods first, because they're worth the most, and then whatever comes.
+	# The first that fits, or whatever comes.
 	var which := 0
 	for i: int in run.offers.size():
-		if run.offers[i].type == "mod":
+		if screen.cards[i].foot.begins_with("Fits"):
+			_pointer.move(screen.cards[i].get_global_rect().get_center())
+			await process_frame
+			_check(not screen.facts.after.is_empty(), "pointing at a component showed no comparison.")
 			which = i
 	_pointer.press(screen.cards[which])
 	await _settle()
@@ -269,7 +392,7 @@ func _use_salvage() -> void:
 
 func _use_workshop() -> void:
 	var screen := app.screen as WorkshopScreen
-	for part: String in TinkerBench.PARTS:
+	for part: String in screen.tinker.parts():
 		_pointer.press(screen.tinker._tabs[part])
 		await _settle()
 		var mend := Pointer.button(screen, "Repair")
@@ -281,45 +404,34 @@ func _use_workshop() -> void:
 				_count.repaired += 1
 			else:
 				_check(screen._note.text != "", "a repair did nothing and didn't say why.")
-		# Any mod that fits.
-		for loose in screen.tinker._loose.get_children():
-			if loose is Button and not loose.disabled:
-				_pointer.move((loose as Button).get_global_rect().get_center())
-				await process_frame
-				_check(not screen.tinker.facts.after.is_empty(), "pointing at a mod showed no comparison.")
-				_pointer.press(loose)
-				await _settle()
-				_count.mods += 1
-				break
-		var hone := Pointer.button(screen, "Add a point")
-		if part == "body" and hone != null and not hone.disabled:
-			_pointer.press(hone)
-			await _settle()
-			_count.honed += 1
-		var up: Dictionary = screen.tinker.bench.parts[part]
-		for dial: Dictionary in up.get("dials", []):
-			if dial.why_not_up == "" and dial.id in ["armour", "firepower", "speed"]:
-				_pointer.press((screen.tinker.dials[dial.id] as DialRow).more)
-				await _settle()
-				_count.dials += 1
-	# Buys something if there's money, looks at it on the mech, and sells what came off.
+	# Buys something if there's money, and sells it again.
 	await _press("For sale")
 	for ware: Dictionary in app.game.run().stock:
-		if ware.price <= app.game.run().scrap and _count.bought <= _count.maps:
-			var held: Array = app.game.shelf(false, "left" if ware.item.kind == "weapon" else ware.item.kind)
-			await _press(ware.item.name, screen._cards)
-			_count.bought += 1
-			_check(app.game.shelf(false, screen.tinker.part).size() == held.size() + 1, "what was bought isn't in the stash.")
-			_check(screen.tab == "stash", "the spares weren't shown.")
-			await _press(ware.item.name, screen._cards)
-			_check(app.game.bench(false).parts[screen.tinker.part].name == ware.item.name, "what was bought didn't go on.")
-			_count.fitted += 1
-			# Back as it was, and the new one's money back.
-			var old: Array = app.game.shelf(false, screen.tinker.part)
-			await _press(old[-1].name, screen._cards)
-			await _press("Sell for", screen._cards)
-			_count.sold += 1
+		if ware.price > app.game.run().scrap or _count.bought > _count.maps:
+			continue
+		var had: int = app.game.bench(false).bins.get(ware.piece, 0)
+		await _press(Kit.title(ware.piece), screen._cards)
+		_count.bought += 1
+		_check(app.game.bench(false).bins.get(ware.piece, 0) == had + 1, "what was bought isn't in the bins.")
+		_pointer.press(screen.tinker._tabs.left)
+		await _settle()
+		await _press("Your bins")
+		if screen.bins.fitting:
+			_pointer.press(Pointer.button(screen.bins, "Fits this"))
+			await _settle()
+		var cell := _cell(screen, ware.piece)
+		await process_frame
+		if cell == null:
+			_check(false, "what was bought isn't shown.")
 			break
+		var scrap: int = app.game.run().scrap
+		_pointer.move(cell.get_global_rect().get_center())
+		_pointer.click(MOUSE_BUTTON_RIGHT, true)
+		_pointer.click(MOUSE_BUTTON_RIGHT, false)
+		await _settle()
+		_check(app.game.run().scrap == scrap + Kit.one(ware.piece).worth and app.game.bench(false).bins.get(ware.piece, 0) == had, "it wasn't sold.")
+		_count.sold += 1
+		break
 	await _press("On to the next map")
 	if app.screen == screen:
 		await _press("Go on")
@@ -331,7 +443,7 @@ func _use_workshop() -> void:
 ## Walks up to the first enemies and stands there.
 func _lose() -> void:
 	seed(7)
-	await _press("Set out")
+	await _set_out()
 	var screen := app.screen as BattleScreen
 	while screen.view.ended == "" and screen.view.turn < 80:
 		if not screen.view.units.any(func(u: Dictionary) -> bool: return u.id != 0 and u.awake):
@@ -351,7 +463,7 @@ func _lose() -> void:
 
 
 func _give_up() -> void:
-	await _press("Set out")
+	await _set_out()
 	await _play_turn(app.screen)
 	await _press("Leave")
 	await _press("Give up the run")
@@ -367,15 +479,8 @@ func _spend() -> void:
 		_check(false, "there are only %d cores to spend." % before.cores)
 		return
 	await _press("Stores")
-	await _press("Build")
+	await _press("Build", app.screen.find_children("*", "AskBox", true, false)[0])
 	_check(app.game.garage().cores == before.cores - 3 and app.game.garage().upgrades[0].level == 1, "Stores wasn't built.")
-	if app.game.garage().cores >= 4:
-		_pointer.press((app.screen as GarageScreen).tinker._tabs.chassis)
-		await _settle()
-		await _press("Chassis to fit")
-		await _press("Wheels", (app.screen as GarageScreen)._cards)
-		await _press("Unlock")
-		_check(app.game.bench(true).parts.chassis.id == "wheels", "the wheels weren't unlocked and fitted.")
 
 
 func _break_saves() -> void:

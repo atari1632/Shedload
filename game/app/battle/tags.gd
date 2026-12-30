@@ -16,6 +16,7 @@ var _floats: Array[Dictionary] = []
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _process(delta: float) -> void:
@@ -35,6 +36,19 @@ func rise(cell: Vector2i, words: String, colour: Color, size := 24) -> void:
 	# Later ones at the same place start lower, so that none hides another.
 	var together := _floats.filter(func(f: Dictionary) -> bool: return f.cell == cell and f.age < f.life * 0.8).size()
 	_floats.append({"cell": cell, "words": words, "colour": colour, "size": size, "age": 0.0, "life": maxf(Motion.time(1.3), 0.7), "down": together * 30})
+
+
+## Damage that adds to what's already rising from the same shot.
+func tally(key: Array, cell: Vector2i, amount: int, part: String, colour: Color) -> void:
+	for each in _floats:
+		if each.get("key", []) == key and each.age < each.life * 0.8:
+			each.amount += amount
+			each.words = "-%d%s" % [each.amount, part]
+			each.size = clampi(18 + int(each.amount) / 6, 18, 36)
+			each.age = 0.0
+			return
+	rise(cell, "-%d%s" % [amount, part], colour, clampi(18 + amount / 6, 18, 36))
+	_floats[-1].merge({"key": key, "amount": amount})
 
 
 func _draw() -> void:
@@ -98,11 +112,19 @@ func _badge(shown: UnitView) -> void:
 		return
 	var at := field.to_screen(shown.top())
 	var words := str(shown.unit.armour.body)
-	var area := Rect2(at - Vector2(14, 20), Vector2(28, 21))
+	var wide := 34.0 if shown.unit.full.body > 99 else 28.0
+	var area := Rect2(at - Vector2(wide / 2, 20), Vector2(wide, 21))
 	draw_rect(area.grow(1), Look.OUTLINE)
 	draw_rect(area, Color("7d2f1e") if shown.unit.awake else Color("4a4d40"))
 	var full: float = shown.unit.full.body
-	draw_rect(Rect2(area.position + Vector2(0, 17), Vector2(28 * shown.unit.armour.body / maxf(full, 1), 4)), Look.HARM if shown.unit.awake else Look.FAINT)
+	draw_rect(Rect2(area.position + Vector2(0, 17), Vector2(wide * shown.unit.armour.body / maxf(full, 1), 4)), Look.HARM if shown.unit.awake else Look.FAINT)
 	Look.text(self, at - Vector2(0, 6), words, 16, Look.BONE, 1, Look.BOLD)
 	if not shown.unit.awake:
 		Look.text_edged(self, at - Vector2(-18, 14), "z", 16, Look.FAINT, 0, Look.BOLD)
+	var x := area.end.x + 2
+	for what: String in Words.AILMENTS:
+		var much: int = shown.unit.acid.body if what == "acid" else int(shown.unit[what])
+		var icon := Thumb.icon(Words.AILMENTS[what])
+		if much > 0 and icon != null:
+			draw_texture(icon, Vector2(x, area.position.y - 6))
+			x += 26

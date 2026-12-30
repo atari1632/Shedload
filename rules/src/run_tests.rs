@@ -1,27 +1,30 @@
 use super::*;
 use crate::sample::FIXED as CONTENT;
-use crate::{Dial, Garage, planner, read_run, run_text};
+use crate::{Garage, Place, planner, read_run, run_text};
 
 fn start(seed: u64) -> Start {
-    Start { ticket: 1, chapter: "overgrown_war".into(), seed, bench: Bench::new("legs", "hauler", "shotgun", "laser"), scrap: 0, points: 0 }
+    let bench = Bench::new(&CONTENT, &["strider"], &["hauler"], [&["scattergun"], &["laser"], &[]]).unwrap();
+    Start { ticket: 1, chapter: "overgrown_war".into(), seed, bench, scrap: 0 }
 }
 
-/// A run whose first map has just been finished, with this much armour left.
-fn salvaging(seed: u64, left: [i32; 4], scrap: i32) -> Run {
+/// A run whose first map has just been finished, with this much armour lost.
+fn salvaging(seed: u64, lost: [i32; PARTS], scrap: i32) -> Run {
     let mut run = Run::new(&CONTENT, Start { scrap, ..start(seed) }).unwrap();
-    run.bench.take_damage(&CONTENT, left);
+    let full = run.bench.armour(&CONTENT);
+    run.bench.take_damage(&CONTENT, std::array::from_fn(|i| (full[i] - lost[i]).max(0)));
     run.finished = 1;
     run.stage = Stage::Salvage { offers: run.salvage(), picks: 1 };
     run
 }
 
-fn working(seed: u64, left: [i32; 4], scrap: i32) -> Run {
-    let mut run = salvaging(seed, left, scrap);
+fn working(seed: u64, lost: [i32; PARTS], scrap: i32) -> Run {
+    let mut run = salvaging(seed, lost, scrap);
     run.choose(Choice::Leave).unwrap();
     run
 }
 
-const WHOLE: [i32; 4] = [14, 8, 7, 4];
+const NOTHING: [i32; PARTS] = [0; PARTS];
+const GONE: i32 = 999;
 
 #[test]
 fn a_run_is_its_maps_with_salvage_and_a_workshop_between_each_two() {
@@ -49,74 +52,95 @@ fn a_run_is_its_maps_with_salvage_and_a_workshop_between_each_two() {
 
 #[test]
 fn damage_lasts_until_its_repaired() {
-    let mut run = working(1, [10, 8, 0, 4], 30);
-    let (item, content) = (run.bench.item(Part::Left).unwrap().clone(), CONTENT.clone());
-    assert!(item.wrecked);
+    let mut run = working(1, [35, 0, GONE, 0, 0], 60);
+    let full = run.start().bench.armour(&CONTENT);
+    assert!(run.bench.wrecked[Part::Left as usize]);
     run.choose(Choice::Repair(Part::Body)).unwrap();
-    assert_eq!((run.bench.body.left(&content), run.scrap), (14, 26));
+    assert_eq!((run.bench.armour(&CONTENT)[0], run.scrap), (full[0], 56), "a scrap for every ten, and the odd five");
     run.choose(Choice::Repair(Part::Left)).unwrap();
-    assert_eq!((run.bench.item(Part::Left).unwrap().left(&content), run.scrap), (7, 26 - REBUILD - 7));
+    assert_eq!((run.bench.armour(&CONTENT)[2], run.scrap), (full[2], 56 - REBUILD - (full[2] + 9) / 10));
     assert!(run.choose(Choice::Repair(Part::Left)).is_err(), "it's whole");
-    run.bench.take_damage(&content, [9, 8, 7, 4]);
+    let left = [90, 40, 30, 20, 0];
+    run.bench.take_damage(&CONTENT, left);
     run.choose(Choice::Leave).unwrap();
-    assert_eq!(run.battle().unwrap().mech().unwrap().armour, [9, 8, 7, 4]);
+    assert_eq!(run.battle().unwrap().mech().unwrap().armour, left);
 }
 
 #[test]
 fn a_little_scrap_repairs_a_little() {
-    let mut run = working(1, [10, 0, 7, 4], REBUILD);
+    let lost = [40, GONE, 0, 0, 0];
+    let mut run = working(1, lost, REBUILD);
     assert!(run.choose(Choice::Repair(Part::Chassis)).is_err(), "not enough to leave it with any armour");
     run.choose(Choice::Repair(Part::Body)).unwrap();
-    assert_eq!((run.bench.armour(&CONTENT)[0], run.scrap), (14, 0));
-    let mut run = working(1, [10, 0, 7, 4], REBUILD + 2);
+    assert_eq!((run.bench.damage[0], run.scrap), (0, 0));
+    let mut run = working(1, lost, REBUILD + 2);
     run.choose(Choice::Repair(Part::Chassis)).unwrap();
-    assert_eq!((run.bench.armour(&CONTENT)[1], run.scrap), (2, 0));
+    assert_eq!((run.bench.armour(&CONTENT)[1], run.scrap), (20, 0));
 }
 
 #[test]
 fn salvage_gives_one_pick_and_then_the_workshop_opens() {
-    for at in 0..4 {
-        let mut run = salvaging(3, WHOLE, 0);
+    let count = {
+        let Stage::Salvage { offers, .. } = salvaging(3, NOTHING, 0).stage else { panic!() };
+        offers.len()
+    };
+    assert!(count >= 4, "three components and some scrap");
+    for at in 0..count {
+        let mut run = salvaging(3, NOTHING, 0);
         let Stage::Salvage { offers, .. } = &run.stage else { panic!() };
-        assert_eq!(offers.len(), 4, "a part, two mods and some scrap");
         let offer = offers[at].clone();
         run.choose(Choice::Take(at)).unwrap();
         assert!(matches!(run.stage, Stage::Workshop { .. }));
         match offer {
-            Offer::Part(item) => assert_eq!(run.bench.stash, vec![item]),
-            Offer::Mod(id) => assert_eq!(run.bench.mods, vec![id]),
+            Offer::Piece(id) => assert_eq!((run.brought(), run.bench.bins), (vec![id.clone()], vec![id])),
             Offer::Scrap(n) => assert_eq!(run.scrap, n),
         }
     }
 }
 
 #[test]
-fn what_an_enemy_mech_was_still_holding_can_be_salvaged() {
-    let mut run = Run::new(&CONTENT, start(1)).unwrap();
-    run.trophies = vec!["autocannon".into()];
-    let offers = run.salvage();
-    assert!(matches!(&offers[0], Offer::Part(i) if i.id == "autocannon" && i.damage == 0));
+fn salvage_always_has_something_that_fits() {
+    for seed in 0..60 {
+        let run = salvaging(seed, NOTHING, 0);
+        let Stage::Salvage { offers, .. } = &run.stage else { panic!() };
+        let fits = |o: &Offer| match o {
+            Offer::Piece(id) => Part::ALL.iter().any(|p| run.bench.can_fit(&CONTENT, *p, CONTENT.component(id).unwrap()).is_ok()),
+            Offer::Scrap(_) => false,
+        };
+        assert!(offers.iter().filter(|o| fits(o)).count() >= 2, "seed {seed}");
+    }
 }
 
 #[test]
-fn buying_selling_and_honing_cost_what_they_say() {
-    let mut run = working(2, WHOLE, 200);
+fn what_an_enemy_mech_was_still_holding_can_be_salvaged() {
+    let mut run = Run::new(&CONTENT, start(1)).unwrap();
+    run.trophies = vec!["drum".into(), "drum".into()];
+    let offers = run.salvage();
+    assert_eq!(offers[0], Offer::Piece("drum".into()));
+    assert!(!offers[1..].contains(&offers[0]));
+}
+
+#[test]
+fn buying_and_selling_cost_what_they_say() {
+    let mut run = working(2, NOTHING, 200);
     let Stage::Workshop { stock } = &run.stage else { panic!() };
     let ware = stock[0].clone();
     run.choose(Choice::Buy(0)).unwrap();
-    assert_eq!((run.scrap, &run.bench.stash[0]), (200 - ware.price, &ware.item));
+    assert_eq!((run.scrap, &run.bench.bins), (200 - ware.price, &vec![ware.piece.clone()]));
     run.choose(Choice::Sell(0)).unwrap();
     assert!(run.scrap < 200, "buying and selling mustn't pay");
-    let before = run.scrap;
-    assert!(run.choose(Choice::Tinker(Tinker::Turn { part: Part::Body, dial: Dial::HeatLimit, by: 1 })).is_err());
-    let mut paid = 0;
-    for _ in 0..MOST_HONED {
-        paid += run.hone_cost(Part::Body).unwrap();
-        run.choose(Choice::Hone(Part::Body)).unwrap();
-        run.choose(Choice::Tinker(Tinker::Turn { part: Part::Body, dial: Dial::HeatLimit, by: 1 })).unwrap();
-    }
-    assert_eq!(run.scrap, before - paid);
-    assert!(run.choose(Choice::Hone(Part::Body)).is_err());
+    assert!(run.bench.bins.is_empty() && run.choose(Choice::Sell(0)).is_err());
+}
+
+#[test]
+fn a_mech_can_be_rebuilt_in_a_workshop() {
+    let mut run = working(2, NOTHING, 0);
+    run.bench.give(&CONTENT, "quick_release");
+    run.choose(Choice::Tinker(Tinker::Fit { part: Part::Left, piece: "quick_release".into() })).unwrap();
+    assert_eq!(run.bench.item(Part::Left).unwrap().at(&CONTENT, Place::Mount).unwrap().id, "quick_release");
+    let rig = run.bench.rig(&CONTENT);
+    run.choose(Choice::Leave).unwrap();
+    assert!(*run.battle().unwrap().rig == rig);
 }
 
 #[test]
@@ -126,7 +150,7 @@ fn nothing_can_be_done_in_the_wrong_place() {
         assert!(run.choose(choice).is_err());
     }
     assert!(run.choices().is_empty());
-    let mut run = working(1, WHOLE, 0);
+    let mut run = working(1, NOTHING, 0);
     for choice in [Choice::Battle(Action::EndTurn), Choice::Finish, Choice::Take(0), Choice::Buy(0), Choice::Sell(9)] {
         assert!(run.choose(choice).is_err());
     }
@@ -169,7 +193,7 @@ fn a_damaged_save_is_refused() {
 
 #[test]
 fn giving_up_keeps_what_was_earned() {
-    let mut run = working(1, WHOLE, 0);
+    let mut run = working(1, NOTHING, 0);
     run.choose(Choice::GiveUp).unwrap();
     assert_eq!((run.over(), run.cores()), (Some(false), 2));
 }

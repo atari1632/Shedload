@@ -54,7 +54,7 @@ func _initialize() -> void:
 			if drive == "legs":
 				await _save("body_" + body, top)
 			if drive == "legs" and body == "hauler":
-				for weapon: String in ["chainsaw", "shotgun", "laser", "autocannon", "mortar", "harpoon"]:
+				for weapon: String in ["chainsaw", "scattergun", "laser", "autocannon", "mortar", "harpoon"]:
 					var arm := none.duplicate()
 					Models._arm(arm, weapon, 1.0, half, base, Models.PAINT, true)
 					await _save("arm_%s_right" % weapon, arm)
@@ -62,7 +62,7 @@ func _initialize() -> void:
 					Models._arm(arm, weapon, -1.0, half, base, Models.PAINT, true)
 					await _save("arm_%s_left" % weapon, arm)
 			var whole: Array[Models.Block] = alone + top
-			Models._arm(whole, "shotgun", 1.0, half, base, Models.PAINT, true)
+			Models._arm(whole, "scattergun", 1.0, half, base, Models.PAINT, true)
 			Models._arm(whole, "autocannon", -1.0, half, base, Models.PAINT, true)
 			await _save("mech_%s_%s" % [drive, body], whole)
 	for kind: String in FOES:

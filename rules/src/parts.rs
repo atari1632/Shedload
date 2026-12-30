@@ -2,7 +2,6 @@
 //! scripts in `game/content`.
 
 use crate::map::Drive;
-use crate::tuning::DialSpec;
 
 /// The part of a mech that a hit strikes. An ordinary enemy only has a body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -11,13 +10,17 @@ pub enum Part {
     Chassis,
     Left,
     Right,
+    Roof,
 }
 
+/// How many parts there are.
+pub const PARTS: usize = 5;
+
 impl Part {
-    pub const ALL: [Part; 4] = [Part::Body, Part::Chassis, Part::Left, Part::Right];
+    pub const ALL: [Part; PARTS] = [Part::Body, Part::Chassis, Part::Left, Part::Right, Part::Roof];
 
     pub fn id(self) -> &'static str {
-        ["body", "chassis", "left", "right"][self as usize]
+        ["body", "chassis", "left", "right", "roof"][self as usize]
     }
 
     pub fn find(id: &str) -> Option<Part> {
@@ -25,25 +28,61 @@ impl Part {
     }
 }
 
-/// Which side of the body a weapon is on.
+/// Where on the body a weapon is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Side {
     Left,
     Right,
+    Roof,
 }
 
+/// How many weapons there can be.
+pub const SIDES: usize = 3;
+
 impl Side {
-    pub const BOTH: [Side; 2] = [Side::Left, Side::Right];
+    pub const ALL: [Side; SIDES] = [Side::Left, Side::Right, Side::Roof];
 
     pub fn part(self) -> Part {
         match self {
             Side::Left => Part::Left,
             Side::Right => Part::Right,
+            Side::Roof => Part::Roof,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The four kinds of damage. Armour can be better against one and worse against another.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Damage {
+    #[default]
+    Ballistic,
+    Explosive,
+    Energy,
+    /// Acid and fire.
+    Chemical,
+}
+
+impl Damage {
+    pub const ALL: [Damage; 4] = [Damage::Ballistic, Damage::Explosive, Damage::Energy, Damage::Chemical];
+
+    pub fn id(self) -> &'static str {
+        ["ballistic", "explosive", "energy", "chemical"][self as usize]
+    }
+}
+
+/// The ways a weapon can be pointed, from the way its mech faces.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Arc {
+    Ahead,
+    /// Ahead, and to its own side.
+    #[default]
+    Side,
+    /// Ahead, and to both sides.
+    Wide,
+    Every,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Shape {
     /// The next tile.
     Next,
@@ -52,11 +91,14 @@ pub enum Shape {
     /// One tile, then three across, weaker further out.
     Cone,
     /// The first thing in a straight line.
+    #[default]
     Line,
     /// Everything in a straight line.
     Beam,
     /// The first thing in all four straight lines at once.
     Cross,
+    /// The first thing on the way to a chosen tile, ahead and then across.
+    Corner,
     /// A chosen tile and the four beside it, from above.
     Lob,
     /// The four tiles around it. The attacker doesn't survive.
@@ -66,16 +108,20 @@ pub enum Shape {
 }
 
 /// One attack, whoever makes it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Attack {
     pub shape: Shape,
+    pub kind: Damage,
+    /// Done by each round.
     pub damage: i32,
+    /// Rounds that land one after another each time it's made.
+    pub rounds: i32,
     pub reach: i32,
     /// The closest a lob can land.
     pub near: i32,
     /// Damage lost for each tile further out in a cone.
     pub falloff: i32,
-    /// Damage to the tiles beside a lob.
+    /// Damage to the tiles beside where it lands.
     pub splash: i32,
     /// How many tiles it shoves what it hits. In a cone, only what's closest.
     pub push: i32,
@@ -83,26 +129,40 @@ pub struct Attack {
     pub pull: i32,
     /// How many more things in a line it hits after the first.
     pub through: i32,
-}
-
-/// What every part has besides its numbers.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Make {
-    /// The dials that can be turned, in the order of [`crate::Dial`].
-    pub dials: Vec<DialSpec>,
-    /// How many mods fit in it.
-    pub slots: i32,
-    /// What it costs in a workshop, in scrap.
-    pub price: i32,
-    /// What it costs to unlock in the garage, in cores. 0 is there from the start.
-    pub unlock: i32,
+    /// How many times it jumps from what it hits to the next nearest.
+    pub chain: i32,
+    /// Plating it ignores.
+    pub pierce: i32,
+    /// Extra damage to anything on the next tile.
+    pub bayonet: i32,
+    /// Acid it leaves on what it hits.
+    pub acid: i32,
+    /// Turns of flames, acid and smoke that it leaves on the ground.
+    pub fire: i32,
+    pub pool: i32,
+    pub smoke: i32,
+    /// How much more the next hits on it do this turn, in percent.
+    pub mark: i32,
+    /// Lays a mine that does its damage, and hits nothing itself.
+    pub mines: bool,
+    /// Fires to both sides too.
+    pub split: bool,
+    /// Comes down on what it hits, over any shield.
+    pub above: bool,
+    /// Keeps what it hits from moving, or halves its moves.
+    pub shock: bool,
+    pub slow: bool,
+    /// Smoke doesn't stop it.
+    pub sees: bool,
+    /// What it hits doesn't wake up.
+    pub quiet: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chassis {
     pub id: String,
     pub name: String,
-    pub text: String,
+    pub look: String,
     pub drive: Drive,
     pub speed: i32,
     /// Weight it carries before it slows down.
@@ -114,42 +174,70 @@ pub struct Chassis {
     pub free_turns: bool,
     /// Damage to each enemy it moves past, once a turn.
     pub spikes: i32,
-    pub make: Make,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Body {
     pub id: String,
     pub name: String,
-    pub text: String,
+    pub look: String,
     pub armour: i32,
     /// Heat lost at the end of each turn.
     pub cooling: i32,
     pub heat_limit: i32,
+    /// Power for whatever draws it. Anything over it comes out as heat.
+    pub supply: i32,
     pub weight: i32,
     /// The first shot of each turn adds no heat.
     pub cool_first: bool,
     /// Taken off the first hit on the body each turn.
     pub plate: i32,
-    pub make: Make,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Weapon {
+    /// The id of its type.
     pub id: String,
     pub name: String,
-    pub text: String,
     pub attack: Attack,
-    /// Turns it waits after being fired. 0 fires every turn.
+    /// Ways it can be pointed.
+    pub arc: Arc,
+    /// Shots it can take before it reloads, or 0 for any number.
+    pub holds: i32,
+    /// How many of those each shot uses. One for each barrel.
+    pub uses: i32,
+    /// Turns it waits to reload, once it's empty.
     pub reload: i32,
+    /// Shots it can take in one turn.
+    pub pulls: i32,
+    /// Added by each shot.
     pub heat: i32,
+    /// The first shot of each turn adds no heat.
+    pub cool_first: bool,
+    /// Tiles the mech is kicked back by a shot.
+    pub recoil: i32,
+    /// Can't be fired once the mech has moved.
+    pub settles: bool,
+    /// Power it draws.
+    pub draw: i32,
     pub weight: i32,
     pub armour: i32,
-    /// Can fire a second time in the same turn, before it reloads.
-    pub double: bool,
-    /// Can fire in every direction.
-    pub swivel: bool,
-    pub make: Make,
+    /// Scrap for each enemy it destroys.
+    pub scrap: i32,
+    /// What it's made of, by id.
+    pub pieces: Vec<String>,
+}
+
+impl Weapon {
+    /// Shots a turn, if it's fired whenever it can be.
+    pub fn rate(&self) -> f64 {
+        let pulls = f64::from(self.pulls);
+        if self.holds == 0 {
+            return pulls;
+        }
+        let shots = f64::from((self.holds + self.uses - 1) / self.uses);
+        shots / ((shots / pulls).ceil() + f64::from(self.reload))
+    }
 }
 
 /// A whole mech, ready to fight.
@@ -157,28 +245,52 @@ pub struct Weapon {
 pub struct Rig {
     pub chassis: Chassis,
     pub body: Body,
-    pub left: Option<Weapon>,
-    pub right: Option<Weapon>,
+    /// In the order of [`Side::ALL`].
+    pub weapons: [Option<Weapon>; SIDES],
 }
 
 /// What a side with no working weapon can still do, so that a battle can always be won.
-pub const RAM: Attack = Attack { shape: Shape::Next, damage: 1, reach: 1, near: 0, falloff: 0, splash: 0, push: 1, pull: 0, through: 0 };
+pub const RAM: Attack = Attack {
+    shape: Shape::Next,
+    kind: Damage::Ballistic,
+    damage: 10,
+    rounds: 1,
+    reach: 1,
+    push: 1,
+    near: 0,
+    falloff: 0,
+    splash: 0,
+    pull: 0,
+    through: 0,
+    chain: 0,
+    pierce: 0,
+    bayonet: 0,
+    acid: 0,
+    fire: 0,
+    pool: 0,
+    smoke: 0,
+    mark: 0,
+    mines: false,
+    split: false,
+    above: false,
+    shock: false,
+    slow: false,
+    sees: false,
+    quiet: false,
+};
 
 /// Every this much weight past what the chassis carries costs a move.
-pub const OVERWEIGHT_STEP: i32 = 2;
+pub const OVERWEIGHT_STEP: i32 = 20;
 /// What a turn that starts on road is worth to wheels.
 pub const ROAD_BONUS: i32 = 2;
 
 impl Rig {
     pub fn weapon(&self, side: Side) -> Option<&Weapon> {
-        match side {
-            Side::Left => self.left.as_ref(),
-            Side::Right => self.right.as_ref(),
-        }
+        self.weapons[side as usize].as_ref()
     }
 
     pub fn weight(&self) -> i32 {
-        self.body.weight + Side::BOTH.iter().filter_map(|s| self.weapon(*s)).map(|w| w.weight).sum::<i32>()
+        self.body.weight + self.weapons.iter().flatten().map(|w| w.weight).sum::<i32>()
     }
 
     /// Moves each turn, after weight.
@@ -187,10 +299,19 @@ impl Rig {
         (self.chassis.speed - (over + OVERWEIGHT_STEP - 1) / OVERWEIGHT_STEP).max(1)
     }
 
+    pub fn draw(&self) -> i32 {
+        self.weapons.iter().flatten().map(|w| w.draw).sum()
+    }
+
+    /// Heat it can't help making each turn, from drawing more power than it has.
+    pub fn strain(&self) -> i32 {
+        (self.draw() - self.body.supply).max(0)
+    }
+
     /// Full armour, in the order of [`Part::ALL`].
-    pub fn armour(&self) -> [i32; 4] {
+    pub fn armour(&self) -> [i32; PARTS] {
         let arm = |side| self.weapon(side).map_or(0, |w: &Weapon| w.armour);
-        [self.body.armour, self.chassis.armour, arm(Side::Left), arm(Side::Right)]
+        [self.body.armour, self.chassis.armour, arm(Side::Left), arm(Side::Right), arm(Side::Roof)]
     }
 }
 
@@ -199,6 +320,8 @@ impl Rig {
 pub struct Nature {
     /// Never moves, and can't be moved.
     pub fixed: bool,
+    /// Only there to be shot at. It never wakes, and has no attack.
+    pub target: bool,
     /// Nothing gets through its front.
     pub shield: bool,
     /// Makes its attack when it's destroyed.
@@ -211,6 +334,10 @@ pub struct Foe {
     pub name: String,
     pub text: String,
     pub armour: i32,
+    /// Taken off every round that hits it.
+    pub plating: i32,
+    /// How much less of each kind of damage it takes, in percent. Below 0, it takes more.
+    pub resist: [i32; 4],
     pub speed: i32,
     pub drive: Drive,
     /// How far from the mech it likes to be.
@@ -255,39 +382,6 @@ pub struct Mission {
     pub picks: i32,
 }
 
-impl Weapon {
-    /// Shots a turn, if it's fired whenever it can be.
-    pub fn rate(&self) -> f64 {
-        f64::from(if self.double { 2 } else { 1 }) / f64::from(self.reload + 1)
-    }
-}
-
-/// Something fitted into a part's slot. The numbers are added to the part's own.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Mod {
-    pub id: String,
-    pub name: String,
-    pub text: String,
-    pub fits: Kind,
-    /// The shapes of weapon, or the kinds of chassis, that it fits. Empty for all of them.
-    pub shapes: Vec<Shape>,
-    pub drives: Vec<Drive>,
-    pub damage: i32,
-    pub reach: i32,
-    pub push: i32,
-    pub through: i32,
-    pub reload: i32,
-    pub heat: i32,
-    pub weight: i32,
-    pub grip: i32,
-    pub spikes: i32,
-    pub plate: i32,
-    pub double: bool,
-    pub swivel: bool,
-    pub cool_first: bool,
-    pub free_turns: bool,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Kind {
     Chassis,
@@ -313,7 +407,7 @@ impl Part {
         match self {
             Part::Chassis => Kind::Chassis,
             Part::Body => Kind::Body,
-            Part::Left | Part::Right => Kind::Weapon,
+            _ => Kind::Weapon,
         }
     }
 }

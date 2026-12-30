@@ -3,13 +3,15 @@
 //!
 //!     cargo run --release --example hand -- <mission> <seed> <chassis> <body> <left> <right> [choices]
 //!
+//! Each part is a list of components, such as `autocannon,twin,belt`.
+//!
 //! `m5,3e` moves to a tile and faces east, `m5,3` faces whichever way is cheapest, `le` fires
 //! the left weapon east, `r7,2` drops a lob on a tile and `end` ends the turn.
 
 use std::path::Path;
 use std::sync::Arc;
 
-use rules::{Action, Aim, Battle, Cell, Content, Dir, Event, Feature, Ground, MECH, Side, planner};
+use rules::{Action, Aim, Battle, Bench, Cell, Content, Dir, Event, Feature, Ground, MECH, Side, planner};
 
 fn dir(c: &str) -> Option<Dir> {
     "eswn".find(c).filter(|_| c.len() == 1).map(|i| Dir::ALL[i])
@@ -69,7 +71,8 @@ fn draw(b: &Battle) {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let content = Arc::new(Content::load(Path::new("game/content")).expect("good scripts"));
-    let rig = content.rig(&args[2], &args[3], &args[4], &args[5]).expect("good parts");
+    let parts: Vec<Vec<&str>> = args[2..6].iter().map(|a| a.split(',').collect()).collect();
+    let rig = Bench::new(&content, &parts[0], &parts[1], [&parts[2], &parts[3], &[]]).expect("good parts").rig(&content);
     let mission = content.find_mission(&args[0]).expect("a mission");
     let mut b = Battle::new(&content, mission, rig, args[1].parse().expect("a number"));
     let mut happened = Vec::new();
@@ -91,7 +94,7 @@ fn main() {
     }
     draw(&b);
     if let Some(m) = b.mech() {
-        println!("turn {}  body, chassis, left, right {:?}  heat {}  moves {}  waits {:?}", b.turn, m.armour, m.heat, b.moves, m.waits);
+        println!("turn {}  body, chassis, left, right, roof {:?}  heat {}  moves {}  waits {:?}  shots {:?}", b.turn, m.armour, m.heat, b.moves, m.waits, m.shots);
         let after = b.forecast().0;
         println!("ending now leaves {:?}", after.mech().map(|m| m.armour));
     }

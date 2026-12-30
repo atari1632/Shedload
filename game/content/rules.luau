@@ -1,111 +1,148 @@
 --!strict
 -- What each script can hold. The game never runs this file: it's here so Luau's checker
 -- knows what belongs where, and as a reference. Every number is whole, and
--- not negative except in a mod.
+-- only a component's can be negative.
 
 export type Drive = "wheels" | "tracks" | "legs"
 
--- next:  the next tile
--- sweep: the three tiles across its front
--- cone:  one tile, then three across, losing `falloff` damage for each tile further out
--- line:  the first thing in a straight line
--- beam:  everything in a straight line
--- cross: the first thing in all four straight lines at once
--- lob:   a chosen tile and the four beside it, from above, no closer than `near`
--- burst: the four tiles around it, which destroys the attacker
--- track: wherever the mech is by then, if it's in range and nothing is in the way
+-- next:   the next tile
+-- sweep:  the three tiles across its front
+-- cone:   one tile, then three across, losing damage for each tile further out
+-- line:   the first thing in a straight line
+-- beam:   everything in a straight line
+-- cross:  the first thing in all four straight lines at once
+-- corner: the first thing on the way to a chosen tile, ahead and then across
+-- lob:    a chosen tile and the four beside it, from above, no closer than `near`
+-- burst:  the four tiles around it, which destroys the attacker
+-- track:  wherever the mech is by then, if it's in range and nothing is in the way
 --
 -- "burst" and "track" are only for enemies.
-export type Shape = "next" | "sweep" | "cone" | "line" | "beam" | "cross" | "lob" | "burst" | "track"
+export type Shape = "next" | "sweep" | "cone" | "line" | "beam" | "cross" | "corner" | "lob" | "burst" | "track"
 
-type Attack = {
-	shape: Shape,
-	damage: number,
-	reach: number?, -- In tiles. Not for "next", "sweep" or "burst".
+export type Damage = "ballistic" | "explosive" | "energy" | "chemical"
+
+export type Size = "light" | "medium" | "heavy"
+
+-- Where a weapon can be pointed: ahead, ahead and to its own side, ahead and to both
+-- sides, or anywhere.
+export type Arc = "ahead" | "side" | "wide" | "every"
+
+-- Where a component goes. "type", "chassis" and "body" are the main ones, that everything
+-- else on a part is fitted around.
+export type Place =
+	"type" | "load" | "barrel" | "lens" | "nozzle" | "head" | "calibre" | "feed" | "mount" | "extra"
+	| "chassis" | "body"
+
+-- Each number is added to those of everything else on the same part, so most can be
+-- negative. A percentage is written as a whole number.
+export type Component = {
+	name: string,
+	text: string,
+	price: number, -- In a workshop, in scrap.
+	plain: boolean?, -- There's always another one of these.
+	sizes: { Size }?, -- The sizes it fits. Left out, all of them. A type has exactly one.
+	fits: { string }?, -- It fits any main component with one of these tags. Left out, all of them.
+	word: string?, -- What it adds to the name of a weapon.
+	look: string?, -- The picture it uses on a mech, if it isn't its own name.
+	shape: Shape?, -- Changes how the weapon reaches. A barrel beats a load, and a load beats a type.
+	kind: Damage?,
+	arc: Arc?,
+
+	-- For a main component:
+	tags: { string }?, -- What it counts as. An extra uses it to be a "sleeve" or a "collar".
+	takes: { Place }?, -- The other places it has.
+	drive: Drive?, -- For a chassis.
+
+	-- For a weapon:
+	damage: number?, -- Done by each round.
+	power: number?, -- Percent more damage.
+	rounds: number?, -- Fired by one shot, one after another.
+	barrels: number?, -- Extra ones. Each fires all the rounds again, and uses up another shot.
+	pulls: number?, -- Extra shots in one turn.
+	holds: number?, -- Shots before it reloads.
+	ammo: number?, -- Percent more shots before it reloads.
+	endless: boolean?, -- Never reloads.
+	reload: number?, -- Turns it takes.
+	heat: number?, -- From each round.
+	warmth: number?, -- Percent more heat.
+	cool_first: boolean?, -- The first shot of each turn adds no heat. Also for a body.
+	reach: number?, -- In tiles. "next" and "sweep" don't use it, and a cone stops at 5.
 	near: number?, -- For "lob".
-	falloff: number?, -- For "cone".
-	splash: number?, -- For "lob": damage to the tiles beside it.
+	splash: number?, -- Percent of its damage that the tiles beside it take. For "lob", "line" and "corner".
+	falloff: number?, -- Percent more damage a cone loses for each tile out, on top of 25.
 	push: number?, -- Tiles it shoves what it hits. In a cone, only what's closest.
 	pull: number?, -- For "line": tiles it drags what it hits.
 	through: number?, -- For "line": how many more things it hits after the first.
-}
+	chain: number?, -- Times it jumps from what it hits to the next nearest.
+	split: boolean?, -- For "line" and "beam": fires to both sides too.
+	pierce: number?, -- Plating it ignores.
+	above: boolean?, -- Comes down on what it hits, over any shield.
+	acid: number?, -- Left on what it hits. It eats that much armour each turn, and halves.
+	fire: number?, -- Turns of flames it leaves on the ground.
+	pool: number?, -- Turns of acid it leaves on the ground.
+	smoke: number?, -- Turns of smoke it leaves.
+	mines: boolean?, -- Lays a mine that does its damage, and hits nothing itself.
+	shock: boolean?, -- What it hits can't move next turn.
+	slow: boolean?, -- What it hits only gets half its moves next turn.
+	mark: number?, -- Percent more damage it takes from anything else this turn.
+	bayonet: number?, -- Extra damage to whatever is on the next tile.
+	sees: boolean?, -- Smoke doesn't stop it.
+	quiet: boolean?, -- What it hits doesn't wake up.
+	recoil: number?, -- Tiles it kicks the mech back.
+	settles: boolean?, -- Can't be fired once the mech has moved.
+	steady: boolean?, -- Lets one that settles fire after all.
+	draw: number?, -- Power it uses.
+	scrap: number?, -- For each enemy it destroys.
 
--- One dial. Turning it a step up costs `price` points, and a step down gives them back.
--- Up is always better for the mech, so a step up in weight, heat or reload is a step less.
-export type Dial = {
-	step: number, -- What each step changes the stat by.
-	price: number,
-	up: number?, -- How far it turns each way. 3 if it's left out.
-	down: number?,
-}
+	weight: number?, -- For a weapon or a body.
+	armour: number?,
 
--- What every part has besides its own numbers.
-type Make = {
-	slots: number, -- For mods.
-	price: number, -- In a workshop, in scrap.
-	unlock: number?, -- In the garage, in cores. Left out, it's there from the start.
-}
-
-export type Chassis = Make & {
-	name: string,
-	text: string,
-	drive: Drive,
-	speed: number, -- Moves each turn.
-	capacity: number, -- Weight it carries before it slows down.
-	armour: number,
-	dials: { speed: Dial?, capacity: Dial?, grip: Dial?, armour: Dial? },
-}
-
-export type Body = Make & {
-	name: string,
-	text: string,
-	armour: number, -- Losing it ends the run.
-	cooling: number, -- Heat lost at the end of each turn.
-	heat_limit: number,
-	weight: number,
-	dials: { armour: Dial?, cooling: Dial?, heat_limit: Dial?, weight: Dial? },
-}
-
-export type Weapon = Attack & Make & {
-	name: string,
-	text: string,
-	reload: number, -- Turns it waits after firing. 0 fires every turn.
-	heat: number,
-	weight: number,
-	armour: number,
-	dials: { firepower: Dial?, reload: Dial?, range: Dial?, heat: Dial?, weight: Dial? },
-}
-
--- The numbers are added to the part's own, and can be negative.
-export type Mod = {
-	name: string,
-	text: string,
-	fits: "chassis" | "body" | "weapon",
 	-- For a chassis:
-	drives: { Drive }?, -- Which it fits. Left out, all of them.
+	speed: number?, -- Moves each turn.
+	carries: number?, -- Weight it takes before it slows down.
 	grip: number?, -- Makes mud, scrub and ledges cost this much less.
 	spikes: number?, -- Damage to each enemy it moves past, once a turn.
 	free_turns: boolean?,
+
 	-- For a body:
+	cooling: number?, -- Heat lost at the end of each turn.
+	heat_limit: number?,
+	supply: number?, -- Power it gives. Drawing more than that comes out as heat.
 	plate: number?, -- Taken off the first hit on the body each turn.
-	cool_first: boolean?, -- The first shot of each turn adds no heat.
-	-- For a weapon:
-	shapes: { Shape }?, -- Which it fits. Left out, all of them.
-	damage: number?,
-	reach: number?,
+}
+
+export type Components = { place: Place, list: { Component } }
+
+type Attack = {
+	shape: Shape,
+	kind: Damage?, -- "ballistic" if it's left out.
+	damage: number,
+	rounds: number?, -- How many times it does it. 1 if it's left out.
+	reach: number?, -- In tiles. Not for "next", "sweep" or "burst".
+	near: number?, -- For "lob".
+	falloff: number?, -- For "cone": damage lost for each tile further out.
+	splash: number?, -- For "lob" and "line": damage to the tiles beside it.
+	-- These all work as they do for a component.
 	push: number?,
-	through: number?, -- Only does anything for a "line".
-	reload: number?,
-	heat: number?,
-	weight: number?,
-	double: boolean?, -- Can fire twice in a turn before it reloads.
-	swivel: boolean?, -- Can fire in every direction.
+	pull: number?,
+	through: number?,
+	pierce: number?,
+	acid: number?,
+	fire: number?,
+	pool: number?,
+	smoke: number?,
+	shock: boolean?,
+	slow: boolean?,
+	above: boolean?,
 }
 
 export type Enemy = Attack & {
 	name: string,
 	text: string,
 	armour: number,
+	plating: number?, -- Taken off every round that hits it.
+	-- Percent less of each kind of damage it takes. Below 0, it takes more.
+	resist: { ballistic: number?, explosive: number?, energy: number?, chemical: number? }?,
 	keeps: number, -- How far from the mech it likes to be.
 	scrap: number,
 	drive: Drive,
@@ -115,14 +152,23 @@ export type Enemy = Attack & {
 	bursts: boolean?, -- Makes its attack when it's destroyed.
 }
 
--- An enemy that's a mech, from the names of its parts. `armour` is its body's.
+-- Something on the test range. It only stands there.
+export type Target = {
+	name: string,
+	text: string,
+	armour: number,
+	plating: number?,
+}
+
+-- An enemy that's a mech, from the names of its components, main ones first. Something
+-- plain goes wherever nothing is named. `armour` is its body's.
 export type Rival = {
 	name: string,
 	text: string,
 	armour: number,
 	keeps: number,
 	scrap: number,
-	mech: { chassis: string, body: string, left: string?, right: string? },
+	mech: { chassis: { string }, body: { string }, left: { string }?, right: { string }?, roof: { string }? },
 }
 
 export type Mission = {
@@ -148,19 +194,7 @@ export type Chapter = {
 
 local rules = {}
 
-function rules.chassis(t: Chassis): Chassis
-	return t
-end
-
-function rules.body(t: Body): Body
-	return t
-end
-
-function rules.weapon(t: Weapon): Weapon
-	return t
-end
-
-function rules.mod(t: Mod): Mod
+function rules.components(t: Components): Components
 	return t
 end
 
@@ -169,6 +203,10 @@ function rules.enemy(t: Enemy): Enemy
 end
 
 function rules.rival(t: Rival): Rival
+	return t
+end
+
+function rules.target(t: Target): Target
 	return t
 end
 

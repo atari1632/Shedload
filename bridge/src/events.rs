@@ -1,9 +1,9 @@
 //! What happened, as dictionaries.
 
 use godot::prelude::*;
-use rules::{Event, Source};
+use rules::{Ailment, Event, How, Source};
 
-use crate::{aim_parts, outcome_name, point, points, shape_name};
+use crate::{aim_parts, damage_name, outcome_name, point, points, shape_name};
 
 pub(crate) fn all(happened: Vec<Event>) -> Array<VarDictionary> {
     happened.into_iter().map(event).collect()
@@ -16,20 +16,32 @@ fn event(e: Event) -> VarDictionary {
             vdict! { "type" => "moved", "unit" => unit, "path" => &points(&path), "facing" => facing as i64 }
         }
         Event::Crushed { cell } => vdict! { "type" => "crushed", "cell" => point(cell) },
-        Event::Fired { unit, source, shape, from, aim, cells } => {
+        Event::Fired { unit, source, shape, kind, round, from, aim, cells } => {
             let (way, spot) = aim_parts(aim);
-            // Which side it came from: 0 left, 1 right, or -1 for an ordinary enemy.
+            // Which side it came from: 0 left, 1 right, 2 the roof, or -1 for an ordinary enemy.
             let side = match source {
                 Source::Own => -1,
                 Source::Arm(side) => side as i64,
             };
             vdict! {
-                "type" => "fired", "unit" => unit, "side" => side, "shape" => shape_name(shape),
+                "type" => "fired", "unit" => unit, "side" => side, "shape" => shape_name(shape), "kind" => damage_name(kind), "round" => round,
                 "from" => point(from), "way" => way, "spot" => spot, "cells" => &points(&cells),
             }
         }
-        Event::Hit { unit, part, amount, left, cell } => vdict! {
-            "type" => "hit", "unit" => unit, "part" => part.id(), "amount" => amount, "left" => left, "cell" => point(cell),
+        Event::Jumped { from, to } => vdict! { "type" => "jumped", "from" => point(from), "to" => point(to) },
+        Event::Suffers { unit, what, cell } => {
+            let (what, amount) = match what {
+                Ailment::Acid(n) => ("acid", n),
+                Ailment::Stuck => ("stuck", 1),
+                Ailment::Slow => ("slow", 1),
+                Ailment::Marked(n) => ("mark", n),
+            };
+            vdict! { "type" => "suffers", "unit" => unit, "what" => what, "amount" => amount, "cell" => point(cell) }
+        }
+        Event::Laid { cell, what, turns } => vdict! { "type" => "laid", "cell" => point(cell), "what" => what.id(), "turns" => turns },
+        Event::Cleared { cell, what } => vdict! { "type" => "cleared", "cell" => point(cell), "what" => what.id() },
+        Event::Hit { unit, part, how, amount, left, cell } => vdict! {
+            "type" => "hit", "unit" => unit, "part" => part.id(), "how" => how_name(how), "amount" => amount, "left" => left, "cell" => point(cell),
         },
         Event::Blocked { unit, cell } => vdict! { "type" => "blocked", "unit" => unit, "cell" => point(cell) },
         Event::Wrecked { unit, part } => vdict! { "type" => "wrecked", "unit" => unit, "part" => part.id() },
@@ -45,5 +57,16 @@ fn event(e: Event) -> VarDictionary {
         Event::Threatened { unit } => vdict! { "type" => "threatened", "unit" => unit },
         Event::Arrived { unit, cell } => vdict! { "type" => "arrived", "unit" => unit, "cell" => point(cell) },
         Event::Ended(o) => vdict! { "type" => "ended", "outcome" => outcome_name(o) },
+    }
+}
+
+/// What did it: a kind of damage, or `acid`, `burnt`, `bumped` or `overheated`.
+fn how_name(how: How) -> &'static str {
+    match how {
+        How::Shot(kind) => damage_name(kind),
+        How::Acid => "acid",
+        How::Burnt => "burnt",
+        How::Bumped => "bumped",
+        How::Overheated => "overheated",
     }
 }

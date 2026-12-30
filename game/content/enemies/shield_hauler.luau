@@ -4,13 +4,15 @@ local rules = require("../rules")
 return rules.enemy({
 	name = "Shield Hauler",
 	text = "Nothing gets through its front. Shoves you two tiles.",
-	armour = 6,
+	armour = 60,
+	plating = 4,
+	resist = { ballistic = 20, chemical = -30 },
 	drive = "tracks",
 	speed = 3,
 	keeps = 1,
 	shield = true,
 	scrap = 3,
 	shape = "next",
-	damage = 2,
+	damage = 20,
 	push = 2,
 })

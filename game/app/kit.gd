@@ -1,0 +1,71 @@
+class_name Kit
+extends RefCounted
+## Every component there is, by its id, as `game.catalogue()` gives them, and the words
+## for what one does.
+##
+##     Kit.one("drum").name                ## "Drum"
+##     for line in Kit.lines("drum"): ...  ## {words, good}: "+6 holds", 1
+
+const SIZES := {"light": "Light", "medium": "Medium", "heavy": "Heavy"}
+const DAMAGE := {"ballistic": "Ballistic", "explosive": "Explosive", "energy": "Energy", "chemical": "Acid and fire"}
+## The lights that go with them.
+const COLOURS := {"ballistic": Color("d9b56a"), "explosive": Color("f28a3c"), "energy": Color("6fd3ee"), "chemical": Color("8ddb4e")}
+const SHAPES := {
+	"next": "Hits the next tile", "sweep": "Sweeps three tiles in front", "cone": "Sprays a cone", "line": "Fires straight", "beam": "Goes through everything in line",
+	"cross": "Fires four ways", "lob": "Lobs over anything", "burst": "Hits every tile around", "track": "Follows its target", "corner": "Fires round one corner",
+}
+const ARCS := {"ahead": "", "side": "Can also turn to its own side", "wide": "Turns to three sides", "every": "Points any way"}
+
+static var all := {}
+## Their ids in order: by place, then as the scripts have them.
+static var order: Array[String] = []
+
+
+static func fill(catalogue: Dictionary) -> void:
+	all.clear()
+	order.clear()
+	for each: Dictionary in catalogue.components:
+		all[each.id] = each
+		order.append(each.id)
+
+
+static func one(id: String) -> Dictionary:
+	return all.get(id, {})
+
+
+static func title(id: String) -> String:
+	return one(id).get("name", id)
+
+
+static func icon(id: String) -> Texture2D:
+	return Thumb.icon(id)
+
+
+## "Light or medium", or "Any size".
+static func sizes(id: String) -> String:
+	var each: Array = one(id).sizes
+	if each.size() == SIZES.size() or each.is_empty():
+		return "Any size"
+	return SIZES[each[0]] if each.size() == 1 else "%s or %s" % [SIZES[each[0]], SIZES[each[1]].to_lower()]
+
+
+## What it does, a line at a time: {words, good}. `good` is above 0 if that's welcome.
+static func lines(id: String) -> Array[Dictionary]:
+	var part := one(id)
+	var made: Array[Dictionary] = []
+	if part.shape != "":
+		made.append({"words": SHAPES[part.shape], "good": 0})
+	if part.damage != "":
+		made.append({"words": "%s damage" % DAMAGE[part.damage], "good": 0})
+	if part.arc != "" and ARCS[part.arc] != "":
+		made.append({"words": ARCS[part.arc], "good": 1})
+	for add: Dictionary in part.adds:
+		match add.unit:
+			"!": made.append({"words": add.name if add.value > 0 else "Not: " + add.name.to_lower(), "good": add.good})
+			_: made.append({"words": "%s %+d%s" % [add.name, add.value, add.unit], "good": add.good})
+	return made
+
+
+## The same in one line.
+static func about(id: String) -> String:
+	return ", ".join(lines(id).map(func(l: Dictionary) -> String: return l.words))

@@ -8,6 +8,7 @@ const PLACES := {
 	"body": Rect2(56, 36, 68, 78),
 	"left": Rect2(12, 28, 40, 86),
 	"right": Rect2(128, 28, 40, 86),
+	"roof": Rect2(70, 86, 40, 26),
 }
 
 var view := {}
@@ -44,6 +45,8 @@ func _draw() -> void:
 	var pen := Ink.new()
 	for part: String in PLACES:
 		var full: int = mech.full[part]
+		if part == "roof" and full == 0:
+			continue
 		var left: int = mech.armour[part]
 		var colour := Color("42463a")
 		if left > 0:
@@ -55,7 +58,11 @@ func _draw() -> void:
 	for part: String in PLACES:
 		var middle: Vector2 = PLACES[part].get_center()
 		var lost: int = losses.get(part, 0)
-		var name_of: String = {"left": "L", "right": "R", "body": "BODY", "chassis": "BASE"}[part]
+		var name_of: String = {"left": "L", "right": "R", "body": "BODY", "chassis": "BASE", "roof": "ROOF"}[part]
+		if part == "roof":
+			if mech.full.roof > 0:
+				Look.text(self, middle + Vector2(0, 5), str(mech.armour.roof), 14, Look.BONE if mech.armour.roof > 0 else Look.HARM, 1, Look.BOLD)
+			continue
 		if mech.full[part] == 0:
 			Look.stencil(self, middle + Vector2(0, 5), "NONE", 13, Look.FAINT, 1)
 			continue
@@ -64,10 +71,10 @@ func _draw() -> void:
 		if mech.armour[part] == 0:
 			Look.stencil(self, middle + Vector2(0, 8), "OUT", 16, Look.HARM, 1)
 			continue
-		Look.text(self, middle + Vector2(0, 9), str(mech.armour[part]), 26, Look.BONE, 1, Look.BOLD)
+		Look.text(self, middle + Vector2(0, 9), str(mech.armour[part]), 19 if part in ["left", "right"] else 24, Look.BONE, 1, Look.BOLD)
 		if lost > 0:
-			var at := middle + (Vector2(30, 9) if part == "chassis" else Vector2(0, 30))
-			Look.text_edged(self, at, "-%d" % lost, 19, Look.HARM, 1, Look.BOLD)
+			var at := middle + (Vector2(32, 9) if part == "chassis" else Vector2(0, 30))
+			Look.text_edged(self, at, "-%d" % lost, 17, Look.HARM, 1, Look.BOLD)
 	_draw_gauges()
 
 
@@ -75,21 +82,24 @@ func _draw_gauges() -> void:
 	const X := 190.0
 	Look.stencil(self, Vector2(X, 34), "HEAT", 15, Look.FAINT)
 	Look.text(self, Vector2(size.x - 18, 34), "%d of %d" % [view.heat, view.heat_limit], 16, Look.BONE, 2, Look.BOLD)
-	var wide: float = (size.x - 18 - X) / view.heat_limit
-	for i: int in view.heat_limit:
-		var box := Rect2(X + i * wide, 42, wide - 2, 16)
-		var colour := Color("12150e")
-		if i < view.heat:
-			colour = Look.HEAT
-		elif i < view.heat + adding:
-			colour = Look.LAMP
-		draw_rect(box, colour)
-		draw_rect(box, Look.STEEL, false, 1)
+	var bar := Rect2(X, 42, size.x - 18 - X, 16)
+	var most := float(maxi(maxi(view.heat + adding, view.heat_limit), 1))
+	draw_rect(bar, Color("12150e"))
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * view.heat / most, bar.size.y)), Look.HEAT)
+	draw_rect(Rect2(bar.position + Vector2(bar.size.x * view.heat / most, 0), Vector2(bar.size.x * adding / most, bar.size.y)), Look.LAMP)
+	# A notch for every ten, and a thick one where it gets too hot.
+	for i in range(10, int(most), 10):
+		draw_line(bar.position + Vector2(bar.size.x * i / most, 0), bar.position + Vector2(bar.size.x * i / most, bar.size.y), Look.OUTLINE, 1)
+	draw_rect(bar, Look.STEEL, false, 1)
+	var limit: float = bar.position.x + bar.size.x * view.heat_limit / most
+	draw_line(Vector2(limit, 38), Vector2(limit, 62), Look.HARM, 3)
 	var over: int = view.heat + adding - view.heat_limit
 	if adding > 0 and over > 0:
-		Look.text(self, Vector2(X, 76), "%d too hot: that weapon loses %d" % [over, over], 14, Look.HARM)
+		Look.text(self, Vector2(X, 78), "%d too hot: that weapon loses %d" % [over, over], 13, Look.HARM)
+	elif view.strain > 0:
+		Look.text(self, Vector2(X, 78), "Cools %d, less %d for power" % [view.cooling, view.strain], 13, Look.HARM)
 	else:
-		Look.text(self, Vector2(X, 76), "Cools %d a turn" % view.cooling, 14, Look.FAINT)
+		Look.text(self, Vector2(X, 78), "Cools %d a turn" % view.cooling, 14, Look.FAINT)
 	Look.stencil(self, Vector2(X, 110), "MOVES", 15, Look.FAINT)
 	Look.text(self, Vector2(size.x - 18, 110), "%d of %d" % [view.moves, view.full_moves], 16, Look.BONE, 2, Look.BOLD)
 	for i: int in maxi(view.full_moves, 1):

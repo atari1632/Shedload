@@ -36,10 +36,12 @@ pub struct Tile {
     pub high: bool,
     /// A low tile that leads up to the high ones beside it.
     pub ramp: bool,
+    /// Hides whatever is on it, for a while.
+    pub smoke: bool,
 }
 
 impl Tile {
-    pub const GRASS: Tile = Tile { ground: Ground::Grass, feature: Feature::Clear, high: false, ramp: false };
+    pub const GRASS: Tile = Tile { ground: Ground::Grass, feature: Feature::Clear, high: false, ramp: false, smoke: false };
 
     pub fn on(ground: Ground) -> Tile {
         Tile { ground, ..Tile::GRASS }

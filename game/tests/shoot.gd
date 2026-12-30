@@ -3,7 +3,8 @@ extends SceneTree
 ##
 ##     WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/shoot.gd -- <folder> [seed=3] [up]
 ##
-## With `run`, it shows the garage and a whole run. Without, one battle.
+## With `run`, it shows the garage and a whole run, with `bench` only the bench, the montage
+## and the test range, and without either, one battle.
 
 const OwnFolder := preload("res://tests/own_folder.gd")
 
@@ -24,6 +25,16 @@ func _initialize() -> void:
 		Motion.speed = 0.0
 		seed(5)
 		await _shoot_run(app)
+		OwnFolder.clear(app.saves.folder)
+		quit()
+		return
+	if words.has("bench"):
+		await _shoot_bench(app)
+		OwnFolder.clear(app.saves.folder)
+		quit()
+		return
+	if words.has("effects"):
+		await _shoot_effects(app)
 		OwnFolder.clear(app.saves.folder)
 		quit()
 		return
@@ -86,32 +97,121 @@ func _shoot(name: String) -> void:
 	root.get_texture().get_image().save_png("%s/%02d-%s.png" % [_folder, _count, name])
 
 
+## Fits a list of components to one part.
+func _fit(tinker: TinkerBench, part: String, pieces: Array[String]) -> void:
+	tinker.pick(part)
+	for id in pieces:
+		tinker.fit(id)
+
+
+func _shoot_bench(app: App) -> void:
+	var garage: GarageScreen = app.screen
+	var tinker := garage.tinker
+	await _shoot("garage")
+	_fit(tinker, "left", ["autocannon", "twin_barrel", "30_mm", "drum", "hollow_point", "gimbal", "heat_fins"])
+	tinker.drawing.place_picked.emit("barrel")
+	tinker.look_at_piece("triple_barrel")
+	garage.bins.point_at("triple_barrel")
+	await _shoot("barrels")
+	tinker.look_at_piece("")
+	garage.bins.point_at("")
+	_fit(tinker, "right", ["acid_lobber"])
+	await _shoot("lobber")
+	# Half way through dragging something onto the drawing.
+	garage.bins.only("")
+	await process_frame
+	var pointer := preload("res://tests/pointer.gd").new(root)
+	var from: Vector2 = garage.bins.cells[3].get_global_rect().get_center()
+	pointer.move(from)
+	pointer.click(MOUSE_BUTTON_LEFT, true)
+	for step: float in [0.2, 0.6, 1.0]:
+		pointer.move(from.lerp(Vector2(560, 300), step))
+	await _shoot("drag")
+	pointer.click(MOUSE_BUTTON_LEFT, false)
+	for part: String in ["chassis", "body"]:
+		tinker.pick(part)
+		await _shoot(part)
+	tinker.pick("left")
+	garage.ready_to_go()
+	for i in 6:
+		await create_timer(0.55).timeout
+		await _shoot("montage")
+	for child in garage.get_children():
+		if child is Montage:
+			child.end()
+	await _shoot("ready")
+	garage.test_fire()
+	await _shoot("range")
+	var screen: BattleScreen = app.screen
+	for turn in 4:
+		for side in 2:
+			await _fire(screen, side)
+		screen._guard = PressGuard.new()
+		await screen.end_turn()
+	await _shoot("range")
+
+
+## One picture of each kind of effect, on the range.
+func _shoot_effects(app: App) -> void:
+	var garage: GarageScreen = app.screen
+	Motion.speed = 1.0
+	for build: Array in [["flamethrower"], ["napalm_lobber"], ["acid_sprayer"], ["foam_gun"], ["arc_coil"], ["mortar", "smoke"], ["mine_layer"], ["autocannon", "bent_barrel"], ["rotary_gun"], ["laser", "splitter_prism"], ["rocket_rack"], ["harpoon"]]:
+		var pieces: Array[String] = []
+		pieces.assign(build)
+		_fit(garage.tinker, "right", pieces)
+		print(garage.tinker.bench.parts.right.name, ": ", garage._note.text)
+		garage.test_fire()
+		var screen: BattleScreen = app.screen
+		for tries in 3:
+			if await _hit(screen, build[0]):
+				break
+		await _shoot("after-" + build[0])
+		screen.stop_aiming()
+		await screen.end_turn()
+		await _shoot("later-" + build[0])
+		screen._leave()
+		garage = app.screen
+
+
+## Fires the right weapon at whatever it can hit, moving up if there's nothing. Takes a
+## picture half way through the shot.
+func _hit(screen: BattleScreen, name: String) -> bool:
+	var near: Array = screen.view.units.filter(func(u: Dictionary) -> bool: return u.id != 0)
+	if screen.view.arms[1].ready:
+		screen.aim(1)
+		var spots: Array = near.map(func(u: Dictionary) -> Vector2i: return u.cell)
+		if name == "mine_layer":
+			spots = [screen.view.units[0].cell + Vector2i(2, 1)]
+		for spot: Vector2i in spots:
+			if screen.field.aims.has(spot):
+				screen.point_at(spot)
+				if not screen.tags.previews.is_empty() or name == "mine_layer":
+					await _shoot("aim-" + name)
+					screen.press()
+					await create_timer(0.3).timeout
+					await _shoot("shot-" + name)
+					while screen.busy:
+						await process_frame
+					return true
+		screen.stop_aiming()
+	var best: Vector2i = screen.view.units[0].cell
+	for cell: Vector2i in screen._places:
+		if cell.x > best.x or cell.x == best.x and cell.y > best.y:
+			best = cell
+	screen.point_at(best)
+	await screen.press()
+	await screen.end_turn()
+	return false
+
+
 func _shoot_run(app: App) -> void:
 	var garage: GarageScreen = app.screen
-	await _shoot("garage")
-	garage.tinker.look({"do": "turn", "part": "left", "dial": "firepower", "by": 1})
-	await _shoot("dial")
-	garage.tinker.alter({"do": "turn", "part": "left", "dial": "reload", "by": -1})
-	garage.tinker.look({"do": "turn", "part": "left", "dial": "firepower", "by": 1})
-	await _shoot("dial")
-	garage.tinker.alter({"do": "reset", "part": "left"})
-	garage.tinker.alter({"do": "fit", "part": "left", "id": "autocannon"})
-	garage.tinker.alter({"do": "turn", "part": "left", "dial": "weight", "by": -3})
-	garage.tinker.alter({"do": "turn", "part": "left", "dial": "weight", "by": -1})
-	garage.tinker.look({"do": "fit", "part": "right", "id": "mortar"})
-	await _shoot("heavy")
-	garage.tinker.alter({"do": "fit", "part": "left", "id": "shotgun"})
-	garage.tinker.pick("chassis")
-	garage.tinker.look({"do": "fit", "part": "chassis", "id": "wheels"})
-	await _shoot("chassis")
 	garage.turn_to("upgrades")
 	await _shoot("upgrades")
 	garage.name_box.text = "First try"
 	garage._keep()
 	garage.turn_to("blueprints")
 	await _shoot("blueprints")
-	garage._ask_unlock({"kind": "chassis", "id": "wheels", "name": "Wheels", "cost": 0, "facts": []})
-	await _shoot("ask")
 	garage.set_out()
 	var seen := {}
 	for step in 400:
@@ -136,7 +236,7 @@ func _shoot_run(app: App) -> void:
 		elif app.screen is SalvageScreen:
 			var screen: SalvageScreen = app.screen
 			for card in screen.cards:
-				if card.corner == "Weapon":
+				if card.foot.begins_with("Fits"):
 					card.mouse_entered.emit()
 			await _shoot("salvage")
 			screen._then(app.game.take(app.game.run().offers.size() - 2))
@@ -144,9 +244,9 @@ func _shoot_run(app: App) -> void:
 			var screen: WorkshopScreen = app.screen
 			await _shoot("workshop")
 			screen.tinker.pick("right")
-			screen.turn_to("stash")
-			await _shoot("stash")
-			for part: String in TinkerBench.PARTS:
+			screen.turn_to("sale")
+			await _shoot("sale")
+			for part: String in screen.tinker.parts():
 				if app.game.repair(part):
 					screen.done()
 			screen.leave()

@@ -10,7 +10,7 @@ signal help_pressed
 signal leave_pressed
 
 var mech := MechPanel.new()
-var weapons: Array[WeaponButton] = [WeaponButton.new(0), WeaponButton.new(1)]
+var weapons: Array[WeaponButton] = [WeaponButton.new(0), WeaponButton.new(1), WeaponButton.new(2)]
 var end_turn := Button.new()
 var undo := Button.new()
 
@@ -35,7 +35,7 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_corner(mech, Vector2(16, 800 - 16 - 172), Vector2(376, 172))
 	for button in weapons:
-		_corner(button, Vector2(408 + button.side * 250, 800 - 16 - 104), Vector2(240, 104))
+		_corner(button, Vector2(408 + button.side * 272, 800 - 16 - 114), Vector2(262, 114))
 		button.pressed.connect(func() -> void: weapon_picked.emit(button.side))
 
 	end_turn.text = "End turn"
@@ -91,7 +91,7 @@ func _ready() -> void:
 
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_shadowed(_note, 19)
-	_corner(_note, Vector2(408, 800 - 16 - 104 - 38), Vector2(490, 28))
+	_corner(_note, Vector2(408, 800 - 16 - 114 - 34), Vector2(490, 28))
 
 
 func _corner(what: Control, at: Vector2, area: Vector2) -> void:
@@ -112,15 +112,23 @@ func show_view(view: Dictionary, losses: Dictionary) -> void:
 	_title.text = view.mission
 	_goal.text = view.goal_text
 	var turns: int = view.alarm - view.turn
+	var quiet: bool = view.alarm > 9999
 	var alarm := "more are coming" if turns <= 0 else "more come in %s" % Words.count(turns, "turn")
-	_turn.text = "%s. Turn %d, %s" % [place, view.turn, alarm]
-	if view.goal == "clear":
+	_turn.text = "%s. Turn %d, %s" % [place, view.turn, alarm] if not quiet else "Turn %d" % view.turn
+	if quiet:
+		pass
+	elif view.goal == "clear":
 		_goal.text += " %d left." % view.enemies
 	elif view.goal == "find":
 		_goal.text = "Open every cache, %d left, then reach the far edge." % view.caches.size() if not view.caches.is_empty() else "All open. Reach the far edge."
-	for side in 2:
-		if not view.arms[side].is_empty():
-			weapons[side].show_arm(view.arms[side])
+	var roof: bool = not view.arms[2].is_empty() and view.arms[2].fitted != ""
+	var wide := 171.0 if roof else 262.0
+	for button in weapons:
+		button.visible = button.side < 2 or roof
+		button.position.x = 408 + button.side * (wide + 10)
+		button.size.x = wide
+		if not view.arms[button.side].is_empty():
+			button.show_arm(view.arms[button.side])
 	undo.disabled = not view.can_undo
 	show_losses(view, losses)
 

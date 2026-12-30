@@ -4,7 +4,8 @@ extends RefCounted
 ## it back. This only keeps it safe on the disk.
 ##
 ## Each is written beside the old one first, so a crash can't leave half a file. One that
-## can't be loaded is renamed to `.old-<time>`, never written over.
+## can't be loaded is renamed to `.old-<time>`, never written over. A garage from an older
+## version is copied before it's written in the new way.
 
 const GARAGE := "garage.txt"
 const RUN := "run.txt"
@@ -82,5 +83,17 @@ func _load(file: String, loader: Callable, game: Game) -> String:
 			kept += "x"
 		if DirAccess.rename_absolute(_path(file), kept) != OK:
 			_protected[file] = true
+	elif why == "" and file == GARAGE:
+		_keep_older(game)
 	_known[file] = _disk(file)
 	return why
+
+
+## A garage from an older version of the game is about to be written in the new way, so a
+## copy of how it was stays beside it.
+func _keep_older(game: Game) -> void:
+	var was := _disk(GARAGE).get_slice("\n", 0).strip_edges()
+	if was != "" and was != game.garage_text().get_slice("\n", 0).strip_edges():
+		var kept := _path(GARAGE + ".before-this-version")
+		if not FileAccess.file_exists(kept):
+			DirAccess.copy_absolute(_path(GARAGE), kept)

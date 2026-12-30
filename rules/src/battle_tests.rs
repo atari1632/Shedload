@@ -1,5 +1,5 @@
 use super::*;
-use crate::sample::{FIXED as CONTENT, REAL};
+use crate::sample::{self, FIXED as CONTENT, REAL};
 use crate::map::Tile;
 
 /// `.` grass, `=` road, `m` mud, `~` water, `T` tree, `R` rock, `s` scrub, `^` high, `/` ramp.
@@ -33,8 +33,7 @@ fn at(x: i32, y: i32) -> Cell {
 fn battle(rows: &[&str], rig: [&str; 4], start: Cell, foes: &[(&str, Cell)]) -> Battle {
     let mut mission = CONTENT.find_mission("cross").expect("a mission").clone();
     mission.alarm = 1000;
-    let rig = CONTENT.rig(rig[0], rig[1], rig[2], rig[3]).expect("good parts");
-    let mut b = Battle::on(&CONTENT, map(rows), rig, start, Vec::new(), &mission, Rng::new(1));
+    let mut b = Battle::on(&CONTENT, map(rows), sample::rig(rig), start, Vec::new(), &mission, Rng::new(1));
     for (id, cell) in foes {
         let foe = CONTENT.foes.iter().position(|f| f.id == *id).expect("an enemy");
         let id = b.place(foe, 0, *cell);
@@ -109,10 +108,10 @@ fn wheels_go_further_from_road() {
 
 #[test]
 fn weight_costs_speed() {
-    let speed = |rig: [&str; 4]| CONTENT.rig(rig[0], rig[1], rig[2], rig[3]).unwrap().speed();
-    assert_eq!(speed(["wheels", "scout", "laser", "harpoon"]), 5, "7 of 8");
-    assert_eq!(speed(["wheels", "bulwark", "autocannon", "mortar"]), 1, "17 of 8, and never less than 1");
-    assert_eq!(speed(["tracks", "bulwark", "autocannon", "harpoon"]), 3, "15 of 15");
+    let speed = |rig: [&str; 4]| sample::rig(rig).speed();
+    assert_eq!(speed(["wheels", "scout", "laser", "harpoon"]), 5, "70 of 80");
+    assert_eq!(speed(["wheels", "bulwark", "autocannon", "mortar"]), 1, "170 of 80, and never less than 1");
+    assert_eq!(speed(["tracks", "bulwark", "autocannon", "harpoon"]), 3, "150 of 150");
 }
 
 #[test]
@@ -156,14 +155,14 @@ fn a_wrecked_or_missing_weapon_is_a_hole_in_the_cover() {
 #[test]
 fn damage_past_a_parts_armour_is_lost() {
     let mut b = battle(&OPEN, ["legs", "hauler", "laser", ""], at(5, 2), &[]);
-    b.hurt(MECH, 50, Some(Dir::North));
-    assert_eq!(b.units[0].armour, [14, 8, 0, 0]);
+    b.hurt(MECH, Blow { amount: 500, ..Blow::bump() }, Some(Dir::North));
+    assert_eq!(b.units[0].armour, [140, 80, 0, 0, 0]);
 }
 
 #[test]
 fn losing_the_body_loses_the_battle() {
     let mut b = battle(&OPEN, ["legs", "scout", "", ""], at(5, 2), &[("sentry_gun", at(9, 2))]);
-    b.units[0].armour[0] = 3;
+    b.units[0].armour[0] = 30;
     threaten(&mut b, 1, Source::Own, way(Dir::West));
     let events = b.act(Action::EndTurn).unwrap();
     assert_eq!(b.ended, Some(Outcome::Lost));
@@ -185,10 +184,10 @@ fn a_line_stops_at_the_first_thing_and_a_beam_does_not() {
     let foes = [("husk_walker", at(4, 2)), ("husk_walker", at(6, 2))];
     let mut b = battle(&OPEN, ["legs", "scout", "autocannon", "laser"], at(1, 2), &foes);
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
-    assert_eq!((b.unit(1).unwrap().armour[0], b.unit(2).unwrap().armour[0]), (2, 5));
+    assert_eq!((b.unit(1).unwrap().armour[0], b.unit(2).unwrap().armour[0]), (20, 50));
     b.act(Action::Fire { side: RIGHT, aim: way(Dir::East) }).unwrap();
     assert!(b.unit(1).is_none());
-    assert_eq!(b.unit(2).unwrap().armour[0], 2);
+    assert_eq!(b.unit(2).unwrap().armour[0], 20);
 }
 
 #[test]
@@ -197,7 +196,7 @@ fn a_tree_takes_the_shot_and_falls() {
     let events = b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
     assert!(events.contains(&Event::Felled { cell: at(3, 0) }));
     assert_eq!(b.map.tile(at(3, 0)).feature, Feature::Scrub);
-    assert_eq!(b.unit(1).unwrap().armour[0], 5);
+    assert_eq!(b.unit(1).unwrap().armour[0], 50);
 }
 
 #[test]
@@ -216,12 +215,12 @@ fn a_shotgun_fans_out_weakens_and_shoves_the_closest() {
     let mut b = battle(&OPEN, ["legs", "scout", "shotgun", ""], at(2, 2), &foes);
     // Keep them alive to see what each one took.
     for u in &mut b.units[1..] {
-        u.armour[0] = 20;
+        u.armour[0] = 200;
         u.facing = Dir::East;
     }
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
-    let took = |id| 20 - b.unit(id).unwrap().armour[0];
-    assert_eq!((took(1), took(2), took(3)), (5, 4, 3));
+    let took = |id| 200 - b.unit(id).unwrap().armour[0];
+    assert_eq!((took(1), took(2), took(3)), (50, 40, 30));
     assert_eq!(b.unit(1).unwrap().cell, at(4, 2));
     assert_eq!(b.unit(2).unwrap().cell, at(4, 1));
 }
@@ -232,8 +231,8 @@ fn a_mortar_lands_over_cover_but_not_up_close() {
     let mut b = battle(&rows, ["legs", "scout", "mortar", ""], at(1, 1), &[("shield_hauler", at(4, 1)), ("husk_walker", at(4, 2))]);
     assert_eq!(b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(2, 1)) }), Err(Refused::OutOfReach));
     b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(4, 1)) }).unwrap();
-    assert_eq!(b.unit(1).unwrap().armour[0], 2, "from above, past the shield");
-    assert_eq!(b.unit(2).unwrap().armour[0], 3);
+    assert_eq!(b.unit(1).unwrap().armour[0], 20, "from above, past the shield");
+    assert_eq!(b.unit(2).unwrap().armour[0], 30);
 }
 
 #[test]
@@ -251,27 +250,27 @@ fn a_harpoon_drags_things_in_and_into_water() {
 fn nothing_gets_through_a_shield_from_the_front() {
     let mut b = battle(&OPEN, ["legs", "scout", "autocannon", ""], at(1, 2), &[("shield_hauler", at(4, 2))]);
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
-    assert_eq!(b.unit(1).unwrap().armour[0], 6);
+    assert_eq!(b.unit(1).unwrap().armour[0], 60);
     b.unit_mut(1).unwrap().facing = Dir::South;
-    b.units[0].waits = [0; 2];
+    b.fired = [0; SIDES];
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
-    assert_eq!(b.unit(1).unwrap().armour[0], 3);
+    assert_eq!(b.unit(1).unwrap().armour[0], 30);
 }
 
 #[test]
 fn shoving_things_together_hurts_both_and_mechs_stop_at_water() {
     let foes = [("husk_walker", at(2, 0)), ("husk_walker", at(3, 0))];
     let mut b = battle(&["......"], ["legs", "scout", "shotgun", ""], at(1, 0), &foes);
-    b.units[1].armour[0] = 20;
+    b.units[1].armour[0] = 200;
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
-    assert_eq!(b.unit(1).unwrap().armour[0], 14, "5 from the shot and 1 from the bump");
-    assert!(b.unit(2).is_none(), "4 from the shot and 1 from the bump");
+    assert_eq!(b.unit(1).unwrap().armour[0], 140, "50 from the shot and 10 from the bump");
+    assert!(b.unit(2).is_none(), "40 from the shot and 10 from the bump");
 
     let mut b = battle(&["~.."], ["legs", "scout", "", ""], at(1, 0), &[("shield_hauler", at(2, 0))]);
     threaten(&mut b, 1, Source::Own, way(Dir::West));
     b.land_threats();
     assert_eq!(b.mech().unwrap().cell, at(1, 0));
-    assert_eq!(b.mech().unwrap().armour, [8, 7, 0, 0], "2 to the body, then 1 to the chassis behind");
+    assert_eq!(b.mech().unwrap().armour, [80, 70, 0, 0, 0], "20 to the body, then 10 to the chassis behind");
 }
 
 #[test]
@@ -280,19 +279,19 @@ fn a_crab_blows_up_when_its_destroyed_and_sets_off_the_next() {
     let mut b = battle(&OPEN, ["legs", "scout", "autocannon", ""], at(1, 2), &foes);
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
     assert!(b.unit(1).is_none() && b.unit(2).is_none());
-    assert_eq!(b.unit(3).unwrap().armour[0], 1);
+    assert_eq!(b.unit(3).unwrap().armour[0], 10);
 }
 
 #[test]
 fn heat_past_the_limit_hurts_the_weapon_that_was_fired() {
     let mut b = battle(&OPEN, ["legs", "scout", "laser", "laser"], at(1, 2), &[]);
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
-    assert_eq!(b.mech().unwrap().heat, 5);
+    assert_eq!(b.mech().unwrap().heat, 50);
     let events = b.act(Action::Fire { side: RIGHT, aim: way(Dir::East) }).unwrap();
-    assert!(events.contains(&Event::Overheated { side: RIGHT, damage: 2 }));
-    assert_eq!(b.mech().unwrap().armour, [10, 8, 4, 2]);
+    assert!(events.contains(&Event::Overheated { side: RIGHT, damage: 20 }));
+    assert_eq!(b.mech().unwrap().armour, [100, 80, 40, 20, 0]);
     b.act(Action::EndTurn).unwrap();
-    assert_eq!(b.mech().unwrap().heat, 4, "8, less 4 of cooling");
+    assert_eq!(b.mech().unwrap().heat, 40, "80, less 40 of cooling");
 }
 
 #[test]
@@ -317,8 +316,8 @@ fn a_threat_lands_on_whoever_is_there() {
     b.act(Action::Move { to: at(4, 1), facing: Dir::East }).unwrap();
     b.unit_mut(2).unwrap().cell = at(4, 2);
     b.land_threats();
-    assert_eq!(b.mech().unwrap().armour[0], 10);
-    assert_eq!(b.unit(2).unwrap().armour[0], 2);
+    assert_eq!(b.mech().unwrap().armour[0], 100);
+    assert_eq!(b.unit(2).unwrap().armour[0], 20);
 }
 
 #[test]
@@ -353,10 +352,8 @@ fn a_gun_thats_bolted_down_never_moves() {
 
 /// Plays `count` battles with every kind of mech, looking at each choice.
 fn many(count: u64, mut see: impl FnMut(&Battle, Action, &[Event])) {
-    let weapons = ["chainsaw", "shotgun", "laser", "autocannon", "mortar", "harpoon"];
     for seed in 0..count {
-        let pick = |list: &[&'static str], n: u64| list[(seed / n) as usize % list.len()];
-        let rig = CONTENT.rig(pick(&["wheels", "tracks", "legs"], 1), pick(&["scout", "hauler", "bulwark"], 3), pick(&weapons, 1), pick(&weapons, 5)).unwrap();
+        let rig = crate::build::any_mech(&CONTENT, &mut Rng::new(seed)).rig(&CONTENT);
         let mission = &CONTENT.missions[seed as usize % CONTENT.missions.len()];
         crate::planner::play(Battle::new(&CONTENT, mission, rig, seed), crate::planner::CLUMSY, &mut see);
     }
@@ -393,7 +390,7 @@ fn nobody_ever_stands_where_they_cant() {
 #[test]
 fn the_same_choices_always_give_the_same_battle() {
     let mission = CONTENT.find_mission("clear").unwrap();
-    let new = || Battle::new(&CONTENT, mission, CONTENT.rig("legs", "hauler", "shotgun", "laser").unwrap(), 11);
+    let new = || Battle::new(&CONTENT, mission, sample::rig(["legs", "hauler", "shotgun", "laser"]), 11);
     let mut actions = Vec::new();
     let mut last = new();
     crate::planner::play(new(), crate::planner::CLUMSY, |b, a, _| {
@@ -410,7 +407,7 @@ fn the_same_choices_always_give_the_same_battle() {
 #[test]
 fn undo_puts_everything_back() {
     let mission = CONTENT.find_mission("cross").unwrap();
-    let mut s = crate::Session::new(&CONTENT, mission, CONTENT.rig("tracks", "hauler", "shotgun", "laser").unwrap(), 3);
+    let mut s = crate::Session::new(&CONTENT, mission, sample::rig(["tracks", "hauler", "shotgun", "laser"]), 3);
     let before = s.battle().clone();
     let (to, facing) = s.battle().reach().unwrap().places().last().unwrap();
     s.act(Action::Move { to, facing }).unwrap();
@@ -461,14 +458,14 @@ fn a_sentry_covers_every_lane_and_a_husk_its_whole_front() {
 fn a_side_with_no_working_weapon_rams() {
     let mut b = battle(&["....~"], ["legs", "scout", "laser", ""], at(1, 0), &[("husk_walker", at(2, 0))]);
     b.units[0].armour[Part::Left as usize] = 0;
-    b.units[0].heat = 8;
+    b.units[0].heat = 80;
     for (side, cell) in [(LEFT, at(3, 0)), (RIGHT, at(3, 0))] {
         b.act(Action::Fire { side, aim: way(Dir::East) }).unwrap();
         assert_eq!(b.unit(1).unwrap().cell, cell);
     }
-    assert_eq!((b.unit(1).unwrap().armour[0], b.mech().unwrap().heat), (4, 8), "the second was too far away");
+    assert_eq!((b.unit(1).unwrap().armour[0], b.mech().unwrap().heat), (40, 80), "the second was too far away");
     b.act(Action::Move { to: at(2, 0), facing: Dir::East }).unwrap();
-    b.units[0].waits = [0; 2];
+    b.fired = [0; SIDES];
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
     assert!(b.unit(1).is_none(), "into the water");
 }
@@ -482,14 +479,14 @@ fn a_gun_hound_follows_the_mech_until_something_is_in_the_way() {
         let mut then = b.clone();
         then.act(Action::Move { to, facing }).unwrap();
         let (before, after) = (then.mech().unwrap().armour, then.forecast().0.mech().unwrap().armour);
-        [0, 1, 2, 3].map(|i| before[i] - after[i])
+        [0, 1, 2, 3].map(|i: usize| before[i] - after[i])
     };
-    assert_eq!(lost(&b, at(5, 3), Dir::East), [2, 0, 0, 0], "it follows");
-    assert_eq!(lost(&b, at(5, 3), Dir::South), [0, 0, 2, 0], "and hits whatever is turned to it");
-    assert_eq!(lost(&b, at(5, 3), Dir::West), [0, 2, 0, 0]);
+    assert_eq!(lost(&b, at(5, 3), Dir::East), [20, 0, 0, 0], "it follows");
+    assert_eq!(lost(&b, at(5, 3), Dir::South), [0, 0, 20, 0], "and hits whatever is turned to it");
+    assert_eq!(lost(&b, at(5, 3), Dir::West), [0, 20, 0, 0]);
     assert_eq!(lost(&b, at(2, 2), Dir::East), [0; 4], "too far");
     assert_eq!(lost(&b, at(3, 0), Dir::East), [0; 4], "too far, counting both ways");
-    assert_eq!(lost(&b, at(5, 0), Dir::East), [2, 0, 0, 0]);
+    assert_eq!(lost(&b, at(5, 0), Dir::East), [20, 0, 0, 0]);
     assert_eq!(lost(&b, at(4, 1), Dir::East), [0; 4], "behind the rock");
     // What it threatens is exactly where it would hit.
     let danger: Vec<Cell> = b.danger(b.unit(1).unwrap()).iter().map(|d| d.0).collect();
@@ -498,67 +495,256 @@ fn a_gun_hound_follows_the_mech_until_something_is_in_the_way() {
     }
 }
 
-// ---- Mods ----
+// ---- What components make possible ----
 
-/// The same, with a mech tinkered with first.
-fn tinkered(rows: &[&str], rig: [&str; 4], mods: &[(Part, &str)], start: Cell, foes: &[(&str, Cell)]) -> Battle {
-    let mut bench = crate::Bench::new(rig[0], rig[1], rig[2], rig[3]);
-    for (part, id) in mods {
-        bench.mods = vec![(*id).into()];
-        bench.tinker(&CONTENT, crate::Tinker::AddMod { part: *part, from: 0 }).expect("it fits");
-    }
+/// The same, with a mech changed first.
+fn changed(rows: &[&str], rig: [&str; 4], start: Cell, foes: &[(&str, Cell)], change: impl FnOnce(&mut Rig)) -> Battle {
     let mut b = battle(rows, rig, start, foes);
-    b.rig = Arc::new(bench.rig(&CONTENT));
+    let mut made = sample::rig(rig);
+    change(&mut made);
+    b.units[0].shots = full_shots(&made);
+    b.rig = Arc::new(made);
     b.start_turn();
     b
+}
+
+fn left(rig: &mut Rig) -> &mut Weapon {
+    rig.weapons[0].as_mut().expect("a weapon")
 }
 
 fn fire(b: &mut Battle, side: Side, d: Dir) -> Result<Vec<Event>, Refused> {
     b.act(Action::Fire { side, aim: way(d) })
 }
 
+const GUNS: [&str; 4] = ["legs", "hauler", "autocannon", "laser"];
+
 #[test]
-fn an_autoloader_fires_twice_and_then_waits_longer() {
-    let mut b = tinkered(&OPEN, ["legs", "hauler", "autocannon", "laser"], &[(Part::Left, "autoloader")], at(1, 2), &[("sentry_gun", at(11, 4))]);
-    let mut once = b.clone();
-    fire(&mut b, LEFT, Dir::East).unwrap();
-    fire(&mut b, LEFT, Dir::East).unwrap();
-    assert!(fire(&mut b, LEFT, Dir::East).is_err());
-    fire(&mut once, LEFT, Dir::East).unwrap();
-    for b in [&mut b, &mut once] {
+fn a_magazine_empties_then_reloads_and_tops_up_when_its_left_alone() {
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &[("sentry_gun", at(11, 4))], |r| (left(r).holds, left(r).reload) = (3, 2));
+    let shots = |b: &Battle| b.mech().unwrap().shots[0];
+    for wanted in [2, 1] {
+        fire(&mut b, LEFT, Dir::East).unwrap();
+        assert_eq!(shots(&b), wanted);
         b.act(Action::EndTurn).unwrap();
-        assert_eq!(b.ready(LEFT), Err(Refused::Reloading(1)), "a plain one would be ready");
-        b.act(Action::EndTurn).unwrap();
-        assert!(b.ready(LEFT).is_ok());
     }
+    let mut idle = b.clone();
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    for turns in [2, 1] {
+        b.act(Action::EndTurn).unwrap();
+        assert_eq!(b.ready(LEFT), Err(Refused::Reloading(turns)));
+    }
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!((b.ready(LEFT).is_ok(), shots(&b)), (true, 3));
+    idle.act(Action::EndTurn).unwrap();
+    assert_eq!(shots(&idle), 1);
+    idle.act(Action::EndTurn).unwrap();
+    assert_eq!(shots(&idle), 3, "two turns to itself");
 }
 
 #[test]
-fn piercing_rounds_go_through_one_thing() {
+fn a_twin_barrel_uses_two_and_the_last_shot_can_be_short() {
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &[("sentry_gun", at(8, 2))], |r| {
+        let w = left(r);
+        (w.holds, w.uses, w.reload, w.attack.rounds, w.attack.damage, w.pulls) = (3, 2, 1, 2, 5, 2);
+    });
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    assert_eq!((b.unit(1).unwrap().armour[0], b.mech().unwrap().heat), (40, 20));
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    assert_eq!((b.unit(1).unwrap().armour[0], b.mech().unwrap().heat), (35, 30), "one barrel, and half the heat");
+    assert!(fire(&mut b, LEFT, Dir::East).is_err());
+}
+
+#[test]
+fn rounds_land_one_after_another() {
+    let foes = [("husk_walker", at(3, 2)), ("husk_walker", at(5, 2))];
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &foes, |r| left(r).attack.rounds = 3);
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    assert!(b.unit(1).is_none(), "two were enough");
+    assert_eq!(b.unit(2).unwrap().armour[0], 20, "so the third went on");
+}
+
+#[test]
+fn going_through_and_the_arcs() {
     let foes = [("husk_walker", at(3, 2)), ("husk_walker", at(5, 2)), ("husk_walker", at(6, 2))];
-    let hits = |mods: &[(Part, &str)]| {
-        let mut b = tinkered(&OPEN, ["legs", "hauler", "autocannon", "laser"], mods, at(1, 2), &foes);
+    let hits = |through: i32| {
+        let mut b = changed(&OPEN, GUNS, at(1, 2), &foes, |r| left(r).attack.through = through);
         fire(&mut b, LEFT, Dir::East).unwrap().iter().filter(|e| matches!(e, Event::Hit { .. })).count()
     };
-    assert_eq!((hits(&[]), hits(&[(Part::Left, "piercing_rounds")])), (1, 2));
+    assert_eq!((hits(0), hits(1)), (1, 2));
+    use crate::parts::Arc::{Ahead, Every, Side as Own, Wide};
+    for (arc, ways) in [(Ahead, vec![Dir::East]), (Own, vec![Dir::East, Dir::North]), (Wide, vec![Dir::East, Dir::North, Dir::South]), (Every, Dir::ALL.to_vec())] {
+        let b = changed(&OPEN, GUNS, at(4, 2), &[], |r| left(r).arc = arc);
+        assert_eq!(b.aims(LEFT), ways.into_iter().map(way).collect::<Vec<_>>());
+    }
 }
 
 #[test]
-fn a_swivel_mount_fires_every_way() {
-    let mut b = tinkered(&OPEN, ["legs", "hauler", "autocannon", "laser"], &[(Part::Left, "swivel_mount")], at(4, 2), &[]);
-    for d in Dir::ALL {
-        assert!(fire(&mut b.clone(), LEFT, d).is_ok(), "{d:?}");
+fn plating_and_resistance_change_what_a_round_does() {
+    let hit = |plating: i32, resist: i32, pierce: i32| {
+        let mut content = (**CONTENT).clone();
+        let foe = content.foes.iter_mut().find(|f| f.id == "husk_walker").unwrap();
+        (foe.plating, foe.resist) = (plating, [resist, 0, 0, 0]);
+        let mut b = changed(&OPEN, GUNS, at(1, 2), &[("husk_walker", at(4, 2))], |r| left(r).attack.pierce = pierce);
+        b.content = Arc::new(content);
+        fire(&mut b, LEFT, Dir::East).unwrap();
+        50 - b.unit(1).map_or(0, |u| u.armour[0])
+    };
+    assert_eq!([hit(0, 0, 0), hit(8, 0, 0), hit(8, 0, 5), hit(0, 50, 0), hit(0, -50, 0), hit(99, 0, 0)], [30, 22, 27, 15, 45, 1]);
+    assert_eq!([hit(0, 0, -10), hit(8, 0, -10)], [30, 12], "soft rounds only mind plating that's there");
+}
+
+#[test]
+fn acid_eats_then_halves() {
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &[("sentry_gun", at(6, 2))], |r| (left(r).attack.damage, left(r).attack.acid) = (1, 16));
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    let mut left = vec![b.unit(1).unwrap().armour[0]];
+    for _ in 0..3 {
+        b.act(Action::EndTurn).unwrap();
+        left.push(b.unit(1).unwrap().armour[0]);
     }
-    assert!(fire(&mut b, RIGHT, Dir::North).is_err());
+    assert_eq!(left, [49, 33, 25, 21]);
+}
+
+#[test]
+fn shock_and_foam_hold_things_back_for_one_turn() {
+    let moved = |shock: bool, slow: bool| {
+        let mut b = changed(&OPEN, GUNS, at(1, 2), &[("husk_walker", at(8, 2))], |r| (left(r).attack.damage, left(r).attack.shock, left(r).attack.slow) = (1, shock, slow));
+        fire(&mut b, LEFT, Dir::East).unwrap();
+        let first = b.unit(1).unwrap().cell;
+        b.act(Action::EndTurn).unwrap();
+        let second = b.unit(1).unwrap().cell;
+        b.act(Action::EndTurn).unwrap();
+        (first.apart(second), second.apart(b.unit(1).unwrap().cell))
+    };
+    assert_eq!(moved(false, false), (3, 3));
+    assert_eq!(moved(true, false), (0, 3));
+    assert_eq!(moved(false, true), (1, 3));
+}
+
+#[test]
+fn flames_burn_whoever_stands_in_them_and_go_out() {
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &[("sentry_gun", at(5, 2))], |r| (left(r).attack.damage, left(r).attack.fire) = (1, 2));
+    let laid = fire(&mut b, LEFT, Dir::East).unwrap();
+    assert!(laid.contains(&Event::Laid { cell: at(5, 2), what: Lying::Fire, turns: 2 }));
+    let mut left = Vec::new();
+    for _ in 0..3 {
+        b.act(Action::EndTurn).unwrap();
+        left.push(b.unit(1).unwrap().armour[0]);
+    }
+    assert_eq!(left, [37, 25, 25]);
+    // The mech too, from below, and it warms up.
+    b.lay(Hazard { cell: at(1, 2), what: Lying::Fire, turns: 1, ours: true, attack: Attack::default() });
+    let after = b.forecast().0;
+    assert_eq!((after.mech().unwrap().armour[1], b.mech().unwrap().armour[1]), (80 - crate::hazards::FIRE, 80));
+}
+
+#[test]
+fn a_mine_stops_whoever_steps_on_it() {
+    let mut b = changed(&["............"], ["legs", "hauler", "mortar", ""], at(1, 0), &[("husk_walker", at(6, 0))], |r| {
+        let a = &mut left(r).attack;
+        (a.mines, a.near, a.reach, a.splash) = (true, 1, 4, 0);
+    });
+    assert!(!b.aims(LEFT).contains(&Aim::Spot(at(6, 0))), "not under somebody");
+    b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(4, 0)) }).unwrap();
+    assert!(b.lying(at(4, 0), Lying::Mine));
+    let events = b.act(Action::EndTurn).unwrap();
+    assert!(events.contains(&Event::Burst { cell: at(4, 0), cells: Vec::new() }));
+    let husk = b.unit(1).unwrap();
+    assert_eq!((husk.cell, husk.armour[0], husk.threats), (at(4, 0), 10, [None; SIDES]));
+    assert!(b.hazards.is_empty());
+    // It doesn't care whose foot it is.
+    b.lay(Hazard { cell: at(2, 0), what: Lying::Mine, turns: 1, ours: true, attack: Attack { damage: 40, ..Attack::default() } });
+    b.act(Action::Move { to: at(3, 0), facing: Dir::East }).unwrap();
+    assert_eq!((b.mech().unwrap().cell, b.mech().unwrap().armour[1]), (at(2, 0), 40));
+}
+
+#[test]
+fn smoke_stops_a_shot_unless_its_right_there() {
+    let mut b = battle(&OPEN, GUNS, at(1, 2), &[("husk_walker", at(4, 2))]);
+    b.lay(Hazard { cell: at(4, 2), what: Lying::Smoke, turns: 2, ours: true, attack: Attack::default() });
+    let hits = |b: &Battle, sees: bool| {
+        let attack = Attack { sees, ..b.ready(LEFT).unwrap() };
+        b.strikes(b.mech().unwrap(), &attack, way(Dir::East)).0.len()
+    };
+    assert_eq!((hits(&b, false), hits(&b, true)), (0, 1));
+    b.units[0].cell = at(3, 2);
+    assert_eq!(hits(&b, false), 1);
+    b.units[1].awake = false;
+    b.act(Action::EndTurn).unwrap();
+    b.act(Action::EndTurn).unwrap();
+    assert!(!b.map.tile(at(4, 2)).smoke && b.hazards.is_empty());
+}
+
+#[test]
+fn lightning_jumps_to_the_nearest() {
+    let foes = [("husk_walker", at(4, 2)), ("husk_walker", at(5, 3)), ("husk_walker", at(7, 3)), ("husk_walker", at(10, 1))];
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &foes, |r| left(r).attack.chain = 2);
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    assert_eq!([1, 2, 3, 4].map(|id| 50 - b.unit(id).unwrap().armour[0]), [30, 21, 14, 0]);
+}
+
+#[test]
+fn a_bent_barrel_fires_round_a_corner() {
+    let rows = [".......", "..R....", "......."];
+    let mut b = changed(&rows, GUNS, at(0, 0), &[("husk_walker", at(3, 1))], |r| (left(r).attack.shape, left(r).attack.reach) = (Shape::Corner, 5));
+    let aims = b.aims(LEFT);
+    assert!(aims.contains(&Aim::Spot(at(3, 1))) && !aims.contains(&Aim::Spot(at(2, 1))), "rock is still rock");
+    b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(3, 1)) }).unwrap();
+    assert_eq!(b.unit(1).unwrap().armour[0], 20);
+}
+
+#[test]
+fn a_shell_bursts_on_what_it_meets() {
+    let foes = [("husk_walker", at(4, 2)), ("husk_walker", at(4, 3)), ("husk_walker", at(5, 2))];
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &foes, |r| left(r).attack.splash = 15);
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    assert_eq!([1, 2, 3].map(|id| 50 - b.unit(id).unwrap().armour[0]), [30, 15, 15]);
+}
+
+#[test]
+fn a_big_gun_kicks_the_mech_back() {
+    let kicked = |rows: &[&str]| {
+        let mut b = changed(rows, GUNS, at(2, 0), &[], |r| left(r).recoil = 2);
+        fire(&mut b, LEFT, Dir::East).unwrap();
+        (b.mech().unwrap().cell, b.mech().unwrap().armour[1])
+    };
+    assert_eq!(kicked(&["......"]), (at(0, 0), 80));
+    assert_eq!(kicked(&["R....."]), (at(1, 0), 70), "into a rock");
+}
+
+#[test]
+fn one_that_settles_cant_fire_after_moving() {
+    let mut b = changed(&OPEN, GUNS, at(2, 2), &[("sentry_gun", at(11, 4))], |r| left(r).settles = true);
+    b.act(Action::Move { to: at(2, 2), facing: Dir::North }).unwrap();
+    assert!(b.ready(LEFT).is_ok(), "turning round is fine");
+    b.act(Action::Move { to: at(3, 2), facing: Dir::East }).unwrap();
+    assert_eq!(b.ready(LEFT), Err(Refused::Unsettled));
+    b.act(Action::EndTurn).unwrap();
+    assert!(b.ready(LEFT).is_ok());
+}
+
+#[test]
+fn a_spotlight_helps_the_next_shot() {
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &[("husk_walker", at(5, 2))], |r| (left(r).attack.damage, left(r).attack.mark) = (10, 50));
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    fire(&mut b, RIGHT, Dir::East).unwrap();
+    assert!(b.unit(1).is_none(), "10, then 30 and half as much again");
+}
+
+#[test]
+fn drawing_too_much_power_makes_heat() {
+    let mut b = changed(&OPEN, GUNS, at(1, 2), &[], |r| (r.body.supply, left(r).draw) = (10, 55));
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!(b.mech().unwrap().heat, 15, "45 too much, less 30 of cooling");
 }
 
 #[test]
 fn a_heat_sink_lets_off_one_shot_a_turn() {
-    let mut b = tinkered(&OPEN, ["legs", "hauler", "laser", "laser"], &[(Part::Body, "heat_sink")], at(1, 2), &[("sentry_gun", at(11, 4))]);
+    let mut b = changed(&OPEN, ["legs", "hauler", "laser", "laser"], at(1, 2), &[("sentry_gun", at(11, 4))], |r| r.body.cool_first = true);
     fire(&mut b, LEFT, Dir::East).unwrap();
     assert_eq!(b.mech().unwrap().heat, 0);
     fire(&mut b, RIGHT, Dir::East).unwrap();
-    assert_eq!(b.mech().unwrap().heat, 5);
+    assert_eq!(b.mech().unwrap().heat, 50);
     b.act(Action::EndTurn).unwrap();
     let heat = b.mech().unwrap().heat;
     fire(&mut b, LEFT, Dir::East).unwrap();
@@ -568,38 +754,48 @@ fn a_heat_sink_lets_off_one_shot_a_turn() {
 #[test]
 fn a_shock_plate_takes_the_edge_off_one_hit() {
     let foes = [("gun_hound", at(5, 2)), ("gun_hound", at(4, 1)), ("gun_hound", at(3, 4))];
-    let lost = |mods: &[(Part, &str)]| {
-        let mut b = tinkered(&OPEN, ["legs", "hauler", "chainsaw", "chainsaw"], mods, at(1, 2), &foes);
+    let lost = |plate: i32| {
+        let mut b = changed(&OPEN, ["legs", "hauler", "chainsaw", "chainsaw"], at(1, 2), &foes, |r| r.body.plate = plate);
         for id in 1..4 {
             threaten(&mut b, id, Source::Own, way(Dir::West));
         }
-        14 - b.forecast().0.mech().unwrap().armour[0]
+        140 - b.forecast().0.mech().unwrap().armour[0]
     };
-    let plain = lost(&[]);
-    assert!(plain >= 4);
-    assert_eq!(lost(&[(Part::Body, "shock_plate")]), plain - 2);
+    let plain = lost(0);
+    assert!(plain >= 40);
+    assert_eq!(lost(15), plain - 15);
 }
 
 #[test]
-fn spiked_hubs_catch_whoever_it_passes_once() {
-    let mut b = tinkered(&OPEN, ["wheels", "hauler", "chainsaw", "chainsaw"], &[(Part::Chassis, "spiked_hubs")], at(1, 2), &[("husk_walker", at(3, 1)), ("shield_hauler", at(5, 3))]);
+fn spikes_catch_whoever_it_passes_once() {
+    let foes = [("husk_walker", at(3, 1)), ("shield_hauler", at(5, 3))];
+    let mut b = changed(&OPEN, ["wheels", "hauler", "chainsaw", "chainsaw"], at(1, 2), &foes, |r| r.chassis.spikes = 20);
     b.act(Action::Move { to: at(4, 2), facing: Dir::East }).unwrap();
-    assert_eq!(b.unit(1).unwrap().armour[0], 3);
-    assert_eq!(b.unit(2).unwrap().armour[0], 6, "not beside it yet");
+    assert_eq!(b.unit(1).unwrap().armour[0], 30);
+    assert_eq!(b.unit(2).unwrap().armour[0], 60, "not beside it yet");
     b.act(Action::Move { to: at(5, 2), facing: Dir::East }).unwrap();
-    assert_eq!(b.unit(1).unwrap().armour[0], 3, "once a turn");
-    assert_eq!(b.unit(2).unwrap().armour[0], 4, "it faces west, so its side is open");
-    // And taking a move back takes back what it did.
-    assert_eq!(tinkered(&OPEN, ["legs", "hauler", "chainsaw", "chainsaw"], &[], at(1, 2), &[]).rig.chassis.spikes, 0);
+    assert_eq!(b.unit(1).unwrap().armour[0], 30, "once a turn");
+    assert_eq!(b.unit(2).unwrap().armour[0], 40, "it faces west, so its side is open");
 }
 
 #[test]
-fn a_gimbal_turns_for_nothing() {
-    let turn = |mods: &[(Part, &str)]| {
-        let b = tinkered(&OPEN, ["tracks", "hauler", "chainsaw", "chainsaw"], mods, at(4, 2), &[]);
+fn a_roof_gun_fires_every_way_and_is_hit_from_above() {
+    let mut b = changed(&OPEN, GUNS, at(4, 2), &[], |r| r.weapons[2] = sample::weapon("laser").map(|w| Weapon { arc: Reaches::Every, ..w }));
+    b.units[0].armour = b.rig.armour();
+    assert_eq!(b.aims(Side::Roof).len(), 4);
+    assert_eq!((b.struck(&b.units[0], None), b.struck(&b.units[0], Some(Dir::East))), (Part::Roof, Part::Body));
+    b.units[0].armour[Part::Roof as usize] = 0;
+    assert_eq!(b.struck(&b.units[0], None), Part::Body);
+    assert!(b.ready(Side::Roof).is_err(), "nothing up there to ram with");
+}
+
+#[test]
+fn free_turns_turn_for_nothing() {
+    let turn = |free: bool| {
+        let b = changed(&OPEN, ["tracks", "hauler", "chainsaw", "chainsaw"], at(4, 2), &[], |r| r.chassis.free_turns = free);
         b.reach().unwrap().cost(at(4, 2), Dir::West)
     };
-    assert_eq!((turn(&[]), turn(&[(Part::Chassis, "gimbal_drive")])), (Some(2), Some(0)));
+    assert_eq!((turn(false), turn(true)), (Some(2), Some(0)));
 }
 
 // ---- Finding ----
@@ -607,7 +803,7 @@ fn a_gimbal_turns_for_nothing() {
 #[test]
 fn every_cache_must_be_opened_before_leaving() {
     let mission = CONTENT.find_mission("find").unwrap();
-    let rig = CONTENT.rig("legs", "hauler", "shotgun", "laser").unwrap();
+    let rig = sample::rig(["legs", "hauler", "shotgun", "laser"]);
     let mut b = Battle::on(&CONTENT, map(&OPEN), rig, at(8, 2), Vec::new(), mission, Rng::new(1));
     b.alarm = 1000;
     b.caches = vec![at(9, 2), at(10, 0)];

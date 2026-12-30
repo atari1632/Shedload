@@ -188,7 +188,7 @@ func _tint() -> void:
 	_picture.queue_redraw()
 	_smoke.visible = painted() and not ghost and not _broken().is_empty()
 	_smoke.queue_redraw()
-	_pointer.visible = not posed
+	_pointer.visible = not posed and not _is_target()
 	# It lies on the next tile. If that one is nearer, its ground is drawn after this machine.
 	_pointer.z_index = Field.LAYERS - 1 if not Painted.from_behind(facing) else 0
 	_pointer.queue_redraw()
@@ -224,7 +224,12 @@ func _draw_pointer() -> void:
 
 
 func _sway() -> float:
-	return maxf(roundf(sin(_bob)), 0.0) if Motion.idles() else 0.0
+	return maxf(roundf(sin(_bob)), 0.0) if Motion.idles() and not _is_target() else 0.0
+
+
+## Something on the test range, which neither faces anywhere nor breathes.
+func _is_target() -> bool:
+	return id != 0 and unit.get("attack", {}).is_empty()
 
 
 ## A round one, as wide as it stands.
@@ -269,7 +274,7 @@ func _draw_smoke() -> void:
 	var frames := int(sheet.get_width() / side)
 	var broken := _broken()
 	for piece in _pieces:
-		if not broken.has(piece.slot):
+		if not broken.has(piece.slot) or piece.extra != "":
 			continue
 		# An arm smokes at its shoulder, and a chassis from its rear end.
 		var from := piece.at

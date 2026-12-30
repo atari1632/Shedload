@@ -25,10 +25,8 @@ func _ready() -> void:
 	var words: Array[String] = []
 	words.append("%s: all %d maps finished." % [run.chapter, run.maps.size()] if run.won else "%s: %d of %d maps finished." % [run.chapter, run.finished, run.maps.size()])
 	words.append("%s brought home." % Words.count(got.cores, "core") if got.cores > 0 else "No cores this time. They come from finished maps.")
-	if not got.weapons.is_empty():
-		words.append("Unlocked, off the enemy's own arms: %s." % ", ".join(got.weapons))
-	if not got.mods.is_empty():
-		words.append("New to the mod rack: %s." % ", ".join(got.mods))
+	if not got.pieces.is_empty():
+		words.append("For the bins: %s." % ", ".join(got.pieces.map(Kit.title)))
 	var body := Label.new()
 	body.text = "\n".join(words)
 	body.custom_minimum_size.x = 590

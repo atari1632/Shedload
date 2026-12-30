@@ -4,6 +4,9 @@ extends SceneTree
 ##
 ##     <godot> --headless --path game --script res://tests/fit_parts.gd
 ##
+## Every type of weapon is tried with every barrel or nozzle and every feed that has a
+## picture, and every component has to have an icon.
+##
 ## Two parts meet if both have paint within a pixel of the place they're joined at, and if
 ## they still overlap once either is moved a pixel. That way no gap can ever show.
 
@@ -16,7 +19,7 @@ var _tried := 0
 
 
 func _initialize() -> void:
-	var painted := {"chassis": [], "body": [], "arm": [], "foe": []}
+	var painted := {"chassis": [], "body": [], "arm": [], "foe": [], "barrel": [], "feed": []}
 	var joints: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Painted.JOINTS))
 	for name: String in joints:
 		var kind := name.get_slice("_", 0)
@@ -36,6 +39,7 @@ func _initialize() -> void:
 						for facing in 4:
 							_fit(drive, body, left, right, facing)
 	Iso.down = true
+	_fit_pieces()
 	print("Fitted %d mechs, with %d different joints, from %d chassis, %d bodies and %d weapons" % [_tried, _measured.size(), painted.chassis.size(), painted.body.size(), painted.arm.size()])
 	for each in _wrong.slice(0, 20):
 		print("WRONG  ", each)
@@ -49,12 +53,12 @@ func _fit(drive: String, body: String, left: String, right: String, facing: int)
 	# Each arm by itself as well, turned to fire to its own side.
 	for ways: Dictionary in [{}, {"left": posmod(facing - 1, 4)}, {"right": posmod(facing + 1, 4)}]:
 		var pieces := Painted.of({"kind": "mech", "rig": rig}, facing, ways)
-		if pieces.size() != 4:
-			_wrong.append("%s: %d of 4 parts" % [name, pieces.size()])
-			return
 		var by := {}
 		for piece in pieces:
 			by[piece.slot] = piece
+		if pieces.size() != 4 or by.size() != 4:
+			_wrong.append("%s: %d of 4 parts" % [name, pieces.size()])
+			return
 		_meet(name, by.chassis, by.body, by.chassis.joint("top"))
 		_meet(name, by.body, by.left, by.left.at)
 		_meet(name, by.body, by.right, by.right.at)
@@ -63,8 +67,43 @@ func _fit(drive: String, body: String, left: String, right: String, facing: int)
 			_wrong.append("%s: the far arm is drawn over the near one" % name)
 
 
+func _fit_pieces() -> void:
+	var game := Game.new()
+	game.load("res://content")
+	for part: Dictionary in game.catalogue().components:
+		if Thumb.icon(part.id) == null:
+			_wrong.append("%s has no icon" % part.name)
+		if part.place != "type":
+			continue
+		# Whatever goes on it, by itself or with an adapter.
+		var goes := {"": true}
+		game.tinker(true, {"do": "fit", "part": "left", "piece": part.id})
+		for adapter: String in ["", "sleeve_adapter", "collar_adapter"]:
+			if adapter != "":
+				game.tinker(true, {"do": "fit", "part": "left", "piece": adapter})
+			var fits := game.fits(true, "left")
+			for id: String in fits:
+				if fits[id] == "" and not (Painted._facts("barrel_" + id, "front").is_empty() and Painted._facts("feed_" + id, "front").is_empty()):
+					goes[id] = true
+		for facing in 4:
+			for extra: String in goes:
+				var gun := {"id": part.id, "pieces": [part.id, extra]}
+				var name := "%s with %s facing %d" % [part.id, extra, facing]
+				var pieces := Painted.of({"kind": "mech", "rig": {"chassis": {"drive": "legs"}, "body": {"id": "hauler"}, "left": gun, "right": {}}}, facing)
+				var by := {}
+				for piece in pieces:
+					by[piece.slot + piece.extra] = piece
+				if not by.has("left"):
+					_wrong.append("%s isn't painted" % name)
+					continue
+				_tried += 1
+				for joined: String in ["leftbarrel", "leftfeed"]:
+					if by.has(joined):
+						_meet(name, by.left, by[joined], by[joined].at, 8)
+
+
 ## The same two pictures joined in the same way always meet alike, so they're measured once.
-func _meet(name: String, a: Painted.Piece, b: Painted.Piece, at: Vector2) -> void:
+func _meet(name: String, a: Painted.Piece, b: Painted.Piece, at: Vector2, least := 24) -> void:
 	var how := [a.sheet.resource_path, a.flip, at - a.at, b.sheet.resource_path, b.flip, at - b.at]
 	if _measured.has(how):
 		return
@@ -79,7 +118,7 @@ func _meet(name: String, a: Painted.Piece, b: Painted.Piece, at: Vector2) -> voi
 				var point := at.round() + Vector2(x, y)
 				if _solid(a, point) and _solid(b, point - by):
 					shared += 1
-		if shared < 24:
+		if shared < least:
 			_wrong.append("%s: the %s and the %s share only %d pixels" % [name, a.slot, b.slot, shared])
 
 

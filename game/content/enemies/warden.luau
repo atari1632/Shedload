@@ -4,8 +4,13 @@ local rules = require("../rules")
 return rules.rival({
 	name = "Warden",
 	text = "A mech like yours, still under orders. Its parts can be wrecked.",
-	armour = 22,
+	armour = 190,
 	keeps = 3,
 	scrap = 12,
-	mech = { chassis = "Legs", body = "Hauler", left = "Autocannon", right = "Shotgun" },
+	mech = {
+		chassis = { "Strider" },
+		body = { "Hauler" },
+		left = { "Autocannon", "Long Magazine" },
+		right = { "Scattergun", "Clip" },
+	},
 })

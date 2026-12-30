@@ -4,14 +4,18 @@
 //! of [`Event`]s to show. Terms follow `CONTEXT.md`.
 
 mod battle;
+mod build;
+mod components;
 mod content;
 mod enemy;
 mod garage;
 mod grid;
+mod hazards;
 mod map;
 mod mapgen;
 mod parts;
 pub mod planner;
+mod range;
 mod reach;
 mod rng;
 mod run;
@@ -21,18 +25,20 @@ mod save;
 mod script;
 mod session;
 mod shots;
-mod tuning;
 
-pub use battle::{Action, Aim, Battle, Event, MECH, Outcome, Refused, Source, Threat, Unit};
+pub use battle::{Action, Ailment, Aim, Battle, Event, How, MECH, Outcome, Refused, Source, Threat, Unit};
+pub use build::{Bench, Item, LONGEST_NAME, Tinker, any_mech, any_weapon};
+pub use components::{Component, Good, Place, Size, Stat, Sums};
 pub use content::{Content, read_scripts};
 pub use garage::{Blueprint, Garage, Homecoming, MOST_BLUEPRINTS, Upgrade};
 pub use grid::{Cell, Dir};
+pub use hazards::{Hazard, Lying};
 pub use map::{Drive, Feature, Ground, Map, Tile};
-pub use parts::{Attack, Body, Chapter, Chassis, Foe, Goal, Kind, Make, Mission, Mod, Nature, Part, Rig, Shape, Side, Weapon};
+pub use parts::{Arc, Attack, Body, Chapter, Chassis, Damage, Foe, Goal, Kind, Mission, Nature, PARTS, Part, Rig, SIDES, Shape, Side, Weapon};
 pub use reach::Reach;
 pub use rng::Rng;
-pub use run::{Choice, MOST_HONED, Offer, Run, Stage, Start, Ware, repair_cost};
+pub use range::range;
+pub use run::{Choice, Offer, Run, Stage, Start, Ware, repair_cost};
 pub use save::{garage_text, read_garage, read_run, run_text};
 pub use session::Session;
 pub use shots::Strike;
-pub use tuning::{Bench, Dial, DialSpec, Item, Tinker};

@@ -8,16 +8,19 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use crate::battle::{Action, Aim};
+use crate::build::{Bench, Item, Tinker, mended};
+use crate::components::Place;
 use crate::content::Content;
 use crate::garage::{Blueprint, Garage, MOST_BLUEPRINTS, Upgrade};
 use crate::grid::{Cell, Dir};
-use crate::parts::{Kind, Part, Side};
+use crate::parts::{Part, Side};
 use crate::run::{Choice, Run, Start};
-use crate::tuning::{Bench, Dial, Item, Tinker};
 
 /// Change this whenever old saved runs would no longer play out the same way.
-const RUN_VERSION: u32 = 1;
-const GARAGE_VERSION: u32 = 1;
+const RUN_VERSION: u32 = 2;
+const GARAGE_VERSION: u32 = 2;
+/// The last garage that was made of ready-made parts. Its cores and upgrades still count.
+const READY_MADE: u32 = 1;
 /// The longest text worth reading.
 const LONGEST: usize = 2 << 20;
 const DAMAGED: &str = "This save is damaged.";
@@ -31,7 +34,7 @@ fn hash(text: &str) -> u64 {
     text.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3))
 }
 
-fn seal(title: &str, version: u32, body: &str) -> String {
+pub(crate) fn seal(title: &str, version: u32, body: &str) -> String {
     let mut text = format!("mechgame {title} {version}\n{body}");
     let check = hash(&text);
     let _ = writeln!(text, "check {check:016x}");
@@ -98,23 +101,20 @@ fn choice_text(choice: &Choice) -> String {
         Choice::Repair(p) => format!("repair {}", p.id()),
         Choice::Buy(i) => format!("buy {i}"),
         Choice::Sell(i) => format!("sell {i}"),
-        Choice::Hone(p) => format!("hone {}", p.id()),
         Choice::GiveUp => "give_up".into(),
         Choice::Tinker(t) => match t {
-            Tinker::Turn { part, dial, by } => format!("turn {} {} {by}", part.id(), dial.id()),
-            Tinker::Reset { part } => format!("reset {}", part.id()),
-            Tinker::Fit { part, from } => format!("fit {} {from}", part.id()),
+            Tinker::Fit { part, piece } => format!("fit {} {piece}", part.id()),
+            Tinker::Drop { part, place } => format!("drop {} {}", part.id(), place.id()),
             Tinker::Strip { part } => format!("strip {}", part.id()),
             Tinker::Swap => "swap".into(),
-            Tinker::AddMod { part, from } => format!("add_mod {} {from}", part.id()),
-            Tinker::TakeMod { part, at } => format!("take_mod {} {at}", part.id()),
+            Tinker::Name { part, name } => format!("name {} {name}", part.id()),
         },
     }
 }
 
 fn read_choice(line: &str) -> Result<Choice, String> {
     let words: Vec<&str> = line.split(' ').collect();
-    let side = |word: &str| Side::BOTH.into_iter().find(|s| s.part().id() == word).ok_or(DAMAGED);
+    let side = |word: &str| Side::ALL.into_iter().find(|s| s.part().id() == word).ok_or(DAMAGED);
     Ok(match words[..] {
         ["move", x, y, facing] => Choice::Battle(Action::Move { to: Cell::new(number(x)?, number(y)?), facing: dir(facing)? }),
         ["fire", s, "way", way] => Choice::Battle(Action::Fire { side: side(s)?, aim: Aim::Way(dir(way)?) }),
@@ -126,57 +126,45 @@ fn read_choice(line: &str) -> Result<Choice, String> {
         ["repair", p] => Choice::Repair(part(p)?),
         ["buy", i] => Choice::Buy(number(i)?),
         ["sell", i] => Choice::Sell(number(i)?),
-        ["hone", p] => Choice::Hone(part(p)?),
         ["give_up"] => Choice::GiveUp,
-        ["turn", p, dial, by] => Choice::Tinker(Tinker::Turn { part: part(p)?, dial: Dial::find(dial).ok_or(DAMAGED)?, by: number(by)? }),
-        ["reset", p] => Choice::Tinker(Tinker::Reset { part: part(p)? }),
-        ["fit", p, from] => Choice::Tinker(Tinker::Fit { part: part(p)?, from: number(from)? }),
+        ["fit", p, piece] => Choice::Tinker(Tinker::Fit { part: part(p)?, piece: piece.into() }),
+        ["drop", p, place] => Choice::Tinker(Tinker::Drop { part: part(p)?, place: Place::find(place).ok_or(DAMAGED)? }),
         ["strip", p] => Choice::Tinker(Tinker::Strip { part: part(p)? }),
         ["swap"] => Choice::Tinker(Tinker::Swap),
-        ["add_mod", p, from] => Choice::Tinker(Tinker::AddMod { part: part(p)?, from: number(from)? }),
-        ["take_mod", p, at] => Choice::Tinker(Tinker::TakeMod { part: part(p)?, at: number(at)? }),
+        ["name", p, ..] => Choice::Tinker(Tinker::Name { part: part(p)?, name: words[2..].join(" ") }),
         _ => return damaged(),
     })
 }
 
 // ---- Parts and mechs ----
 
-/// Such as `weapon laser 1 0,0,-1,0,0,0,0,0,0,0,1 autoloader,swivel_mount`. Only ever
-/// written at home, where nothing is damaged.
-fn item_text(item: &Item) -> String {
-    let dials: Vec<String> = item.dials.iter().map(i8::to_string).collect();
-    format!("{} {} {} {} {}", item.kind.id(), item.id, item.points, dials.join(","), item.mods.join(","))
-}
-
-fn read_item(line: &str) -> Result<Item, String> {
-    let [kind, id, points, dials, mods] = line.split(' ').collect::<Vec<_>>()[..] else { return damaged() };
-    let dials: Vec<i8> = dials.split(',').map(number).collect::<Result<_, _>>()?;
-    Ok(Item {
-        points: number(points)?,
-        dials: dials.try_into().or_else(|_| damaged())?,
-        mods: mods.split(',').filter(|m| !m.is_empty()).map(String::from).collect(),
-        ..Item::new(Kind::find(kind).ok_or(DAMAGED)?, id)
-    })
-}
-
+/// Such as `left autocannon,ball,twin_barrel The Drainpipe`, a line for each part. Only
+/// ever written at home, where nothing is damaged.
 fn bench_text(bench: &Bench) -> String {
-    let each = Part::ALL.iter().filter_map(|p| bench.item(*p).map(|i| format!("{} {}\n", p.id(), item_text(i))));
-    each.collect::<String>() + "built\n"
+    let line = |(p, i): (&Part, &Item)| format!("{} {} {}\n", p.id(), i.pieces().join(","), i.name);
+    Part::ALL.iter().filter_map(|p| Some((p, bench.item(*p)?))).map(line).collect::<String>() + "built\n"
 }
 
 type Lines<'a> = std::vec::IntoIter<&'a str>;
 
-fn read_bench(lines: &mut Lines) -> Result<Bench, String> {
-    let mut found: [Option<Item>; 4] = [None, None, None, None];
+/// Leaves out anything the scripts no longer allow, and puts something plain there.
+fn read_bench(content: &Content, lines: &mut Lines) -> Result<Bench, String> {
+    let mut bench = Garage::new(content).bench;
+    bench.bins.clear();
+    for side in Side::ALL {
+        bench.replace(side.part(), None);
+    }
     loop {
         let (first, rest) = split(lines.next().ok_or(DAMAGED)?);
         if first == "built" {
-            break;
+            return Ok(bench);
         }
-        found[part(first)? as usize] = Some(read_item(rest)?);
+        let part = part(first)?;
+        let (pieces, name) = split(rest);
+        if let Some(item) = mended(content, part.kind(), &pieces.split(',').collect::<Vec<_>>(), name) {
+            bench.replace(part, Some(item));
+        }
     }
-    let [body, chassis, left, right] = found;
-    Ok(Bench { chassis: chassis.ok_or(DAMAGED)?, body: body.ok_or(DAMAGED)?, left, right, stash: Vec::new(), mods: Vec::new() })
 }
 
 // ---- Runs ----
@@ -194,8 +182,8 @@ fn fingerprint(content: &Content) -> u64 {
 pub fn run_text(run: &Run) -> String {
     let start = run.start();
     let mut body = format!(
-        "content {:016x}\nticket {}\nchapter {}\nseed {}\nscrap {}\npoints {}\n{}",
-        fingerprint(run.content()), start.ticket, start.chapter, start.seed, start.scrap, start.points, bench_text(&start.bench)
+        "content {:016x}\nticket {}\nchapter {}\nseed {}\nscrap {}\n{}",
+        fingerprint(run.content()), start.ticket, start.chapter, start.seed, start.scrap, bench_text(&start.bench)
     );
     for choice in run.choices() {
         let _ = writeln!(body, "{}", choice_text(choice));
@@ -217,13 +205,9 @@ pub fn read_run(content: &Arc<Content>, text: &str) -> Result<Run, String> {
     let ticket = number(next("ticket")?)?;
     let chapter = next("chapter")?.to_string();
     let seed = number(next("seed")?)?;
-    let (scrap, points) = (number(next("scrap")?)?, number(next("points")?)?);
-    let bench = read_bench(&mut lines)?;
-    let known = Part::ALL.iter().filter_map(|p| bench.item(*p).map(|i| (p, i)));
-    if known.into_iter().any(|(p, i)| p.kind() != i.kind || content.make(i.kind, &i.id).is_none()) {
-        return damaged();
-    }
-    let mut run = Run::new(content, Start { ticket, chapter, seed, bench, scrap, points })?;
+    let scrap = number(next("scrap")?)?;
+    let bench = read_bench(content, &mut lines)?;
+    let mut run = Run::new(content, Start { ticket, chapter, seed, bench, scrap })?;
     for line in lines.by_ref() {
         if let ("standing", was) = split(line) {
             return if was == format!("{:016x}", standing(&run)) { Ok(run) } else { damaged() };
@@ -240,15 +224,10 @@ pub fn garage_text(garage: &Garage) -> String {
     for upgrade in Upgrade::ALL {
         let _ = writeln!(body, "level {} {}", upgrade.id(), garage.level(upgrade));
     }
-    for (kind, id) in &garage.unlocked {
-        let _ = writeln!(body, "unlocked {} {id}", kind.id());
-    }
-    for id in &garage.known {
-        let _ = writeln!(body, "mod {id}");
-    }
     let _ = write!(body, "mech\n{}", bench_text(&garage.bench));
-    for (part, item) in &garage.shelf {
-        let _ = writeln!(body, "shelf {} {}", part.id(), item_text(item));
+    // Each component once, with how many there are.
+    for all in garage.bench.bins.chunk_by(|a, b| a == b) {
+        let _ = writeln!(body, "bin {} {}", all[0], all.len());
     }
     for plan in &garage.blueprints {
         let _ = write!(body, "blueprint {}\n{}", plan.name, bench_text(&plan.bench));
@@ -258,8 +237,30 @@ pub fn garage_text(garage: &Garage) -> String {
 
 /// Loads a garage, and puts right anything the scripts no longer allow.
 pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
-    let mut lines = unseal(text, "garage", GARAGE_VERSION)?.into_iter();
     let mut garage = Garage::new(content);
+    if let Ok(lines) = unseal(text, "garage", READY_MADE) {
+        for (first, rest) in lines.into_iter().map(split) {
+            match first {
+                "cores" => garage.cores = number(rest)?,
+                "runs" => garage.runs = number(rest)?,
+                "won" => garage.won = number(rest)?,
+                "level" => {
+                    let (id, level) = split(rest);
+                    let level = number::<usize>(level)?;
+                    match Upgrade::find(id) {
+                        Some(u) => garage.levels[u as usize] = level.min(u.costs().len()) as i32,
+                        // The two that are gone give back what they cost.
+                        None => garage.cores += [("tool_bench", &[8, 16]), ("mod_rack", &[5, 10])].iter().filter(|g| g.0 == id).flat_map(|g| g.1).take(level).sum::<i32>(),
+                    }
+                }
+                _ => {}
+            }
+        }
+        return Ok(garage);
+    }
+    let mut lines = unseal(text, "garage", GARAGE_VERSION)?.into_iter();
+    garage.bench.bins.clear();
+    let mut bins = Vec::new();
     while let Some(line) = lines.next() {
         let (first, rest) = split(line);
         match first {
@@ -268,24 +269,23 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
             "won" => garage.won = number(rest)?,
             "level" => {
                 let (id, level) = split(rest);
-                garage.levels[Upgrade::find(id).ok_or(DAMAGED)? as usize] = number(level)?;
+                let upgrade = Upgrade::find(id).ok_or(DAMAGED)?;
+                garage.levels[upgrade as usize] = number::<i32>(level)?.clamp(0, upgrade.costs().len() as i32);
             }
-            "unlocked" => {
-                let (kind, id) = split(rest);
-                garage.unlocked.push((Kind::find(kind).ok_or(DAMAGED)?, id.into()));
-            }
-            "mod" => garage.known.push(rest.into()),
-            "mech" => garage.bench = read_bench(&mut lines)?,
-            "shelf" => {
-                let (p, item) = split(rest);
-                garage.shelf.push((part(p)?, read_item(item)?));
+            "mech" => garage.bench = read_bench(content, &mut lines)?,
+            "bin" => {
+                let (id, count) = split(rest);
+                bins.push((id.to_string(), number::<usize>(count)?.min(99)));
             }
             "blueprint" if garage.blueprints.len() < MOST_BLUEPRINTS => {
-                garage.blueprints.push(Blueprint { name: rest.into(), bench: read_bench(&mut lines)? });
+                garage.blueprints.push(Blueprint { name: rest.into(), bench: read_bench(content, &mut lines)? });
             }
             _ => return damaged(),
         }
     }
-    garage.mend(content);
+    for (id, count) in bins {
+        (0..count).for_each(|_| garage.bench.give(content, &id));
+    }
+    garage.stock_up(content);
     Ok(garage)
 }

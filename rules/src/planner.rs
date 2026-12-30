@@ -5,9 +5,11 @@
 
 use crate::battle::{Action, Aim, Battle, Event, Outcome};
 use crate::grid::Cell;
-use crate::parts::{Goal, Part, Side};
+use crate::build::{Bench, Tinker};
+use crate::content::Content;
+use crate::hazards::Lying;
+use crate::parts::{Attack, Goal, PARTS, Part, SIDES, Shape, Side, Weapon};
 use crate::run::{Choice, Offer, Run, Stage};
-use crate::tuning::{Dial, Tinker};
 
 /// How it plays.
 #[derive(Clone, Copy, Debug)]
@@ -42,12 +44,12 @@ pub struct Report {
     pub won: bool,
     pub turns: i32,
     /// Armour lost, in the order of [`Part::ALL`].
-    pub lost: [i32; 4],
+    pub lost: [i32; PARTS],
     pub wrecked: usize,
     pub scrap: i32,
     /// Shots taken with each weapon, and the damage they did.
-    pub shots: [i32; 2],
-    pub dealt: [i32; 2],
+    pub shots: [i32; SIDES],
+    pub dealt: [i32; SIDES],
 }
 
 /// Plays until the battle ends.
@@ -61,7 +63,7 @@ pub fn play(mut battle: Battle, player: Player, mut see: impl FnMut(&Battle, Act
         let far = distances(&battle);
         let near = battle.mech().map_or(0, |m| i64::from(far[battle.map.index(m.cell)]));
         let left = battle.enemies().filter(|u| u.awake).map(|u| i64::from(u.armour.iter().sum::<i32>())).sum::<i64>();
-        let to_do = near + 5 * left + 100 * battle.caches.len() as i64;
+        let to_do = near + left / 2 + 100 * battle.caches.len() as i64;
         if to_do < best.0 {
             best = (to_do, battle.turn);
         }
@@ -83,12 +85,12 @@ pub fn play(mut battle: Battle, player: Player, mut see: impl FnMut(&Battle, Act
             }
         }
     }
-    let left = battle.mech().map_or([0; 4], |m| m.armour);
+    let left = battle.mech().map_or([0; PARTS], |m| m.armour);
     report.won = battle.ended == Some(Outcome::Won);
     report.turns = battle.turn;
     report.scrap = battle.scrap;
     report.lost = std::array::from_fn(|i| full[i] - left[i]);
-    report.wrecked = (1..4).filter(|i| full[*i] > 0 && left[*i] == 0).count();
+    report.wrecked = (1..PARTS).filter(|i| full[*i] > 0 && left[*i] == 0).count();
     report
 }
 
@@ -163,9 +165,17 @@ fn choices(battle: &Battle, last: Option<&Action>) -> Vec<Action> {
             found.extend(places.map(|(to, facing)| Action::Move { to, facing }));
         }
     }
-    for side in Side::BOTH {
+    for side in Side::ALL {
         let Ok(attack) = battle.ready(side) else { continue };
         for aim in battle.aims(side) {
+            if attack.mines {
+                // On the way to the mech, right in front of somebody.
+                let Aim::Spot(spot) = aim else { continue };
+                if battle.enemies().any(|u| u.awake && u.cell.apart(spot) == 1 && spot.apart(mech.cell) < u.cell.apart(mech.cell)) {
+                    found.push(Action::Fire { side, aim });
+                }
+                continue;
+            }
             let (strikes, _) = battle.strikes(mech, &attack, aim);
             if strikes.iter().any(|s| battle.unit_at(s.cell).is_some_and(|u| u.foe.is_some())) {
                 found.push(Action::Fire { side, aim });
@@ -194,14 +204,14 @@ fn after(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
 /// Damage already on its way, which might still be dodged.
 fn exposure(battle: &Battle) -> f64 {
     let Some(mech) = battle.mech() else { return 0.0 };
-    -1.5 * f64::from(threatened(battle, mech.cell))
+    -0.15 * f64::from(threatened(battle, mech.cell))
 }
 
 /// The best a ready weapon could do from here.
 fn promise(battle: &Battle) -> f64 {
     let Some(mech) = battle.mech().filter(|_| battle.ended.is_none()) else { return 0.0 };
     let mut total = 0.0;
-    for side in Side::BOTH {
+    for side in Side::ALL {
         let Ok(attack) = battle.ready(side) else { continue };
         let worth = |aim: Aim| {
             let (strikes, _) = battle.strikes(mech, &attack, aim);
@@ -211,7 +221,8 @@ fn promise(battle: &Battle) -> f64 {
                     return None;
                 }
                 let left = u.left_of(battle.struck(u, s.way.map(crate::Dir::back)));
-                Some(3.0 * f64::from(s.damage.min(left)) + if s.damage >= left { 8.0 } else { 0.0 })
+                let done = attack.rounds * battle.softened(u, attack.kind, attack.pierce, s.damage) + attack.acid;
+                Some(0.3 * f64::from(done.min(left)) + if done >= left { 8.0 } else { 0.0 })
             });
             hits.sum::<f64>()
         };
@@ -223,12 +234,13 @@ fn promise(battle: &Battle) -> f64 {
 /// How good things are for the mech.
 fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     let Some(mech) = battle.mech() else { return -100_000.0 };
-    let [body, chassis, left, right] = mech.armour.map(f64::from);
+    // In tens, less what acid is about to take.
+    let left: [f64; PARTS] = std::array::from_fn(|i| f64::from((mech.armour[i] - mech.acid[i]).max(0)) / 10.0);
     let full = battle.rig.armour();
-    let mut total = 7.0 * body + 2.0 * chassis + 2.5 * (left + right);
+    let mut total = 7.0 * left[0] + 2.0 * left[1] + 2.5 * (left[2] + left[3] + left[4]);
     // The last of the body matters most.
-    total -= 12.0 * (6.0 - body).max(0.0);
-    for (part, worth) in [(Part::Chassis, 25.0), (Part::Left, 14.0), (Part::Right, 14.0)] {
+    total -= 12.0 * (6.0 - left[0]).max(0.0);
+    for (part, worth) in [(Part::Chassis, 25.0), (Part::Left, 14.0), (Part::Right, 14.0), (Part::Roof, 8.0)] {
         if full[part as usize] > 0 && mech.left_of(part) == 0 {
             total -= worth;
         }
@@ -237,8 +249,14 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
         return 100_000.0 + total;
     }
     total *= nerve;
-    total -= 0.7 * f64::from(mech.heat) + f64::from(mech.waits.iter().sum::<i32>());
-    let armour = |u: &crate::Unit| f64::from(u.armour.iter().sum::<i32>());
+    total -= 0.07 * f64::from(mech.heat) + f64::from(mech.waits.iter().sum::<i32>());
+    // An enemy that can't move, or is standing over a mine, is worth something too.
+    for u in battle.enemies() {
+        total += if u.stuck { 3.0 } else { 0.0 } + if u.slow { 1.5 } else { 0.0 };
+    }
+    let mines = battle.hazards.iter().filter(|h| h.ours && h.what == Lying::Mine);
+    total += mines.filter(|h| battle.enemies().any(|u| u.awake && u.cell.apart(h.cell) <= 2)).map(|h| 0.12 * f64::from(h.attack.damage)).sum::<f64>();
+    let armour = |u: &crate::Unit| f64::from((0..PARTS).map(|i| (u.armour[i] - u.acid[i]).max(i32::from(u.armour[i] > 0))).sum::<i32>()) / 10.0;
     match battle.goal {
         Goal::Cross | Goal::Find => {
             total -= 100.0 * battle.caches.len() as f64;
@@ -308,44 +326,95 @@ pub fn play_run(run: &mut Run, player: Player, mut see: impl FnMut(&Run)) -> Run
     }
 }
 
-/// How much it wants something from the salvage. A mod it has room for comes first.
+/// How much it wants something from the salvage. Something that makes the mech better comes
+/// first.
 fn wish(run: &Run, offer: &Offer) -> i32 {
     match offer {
-        Offer::Mod(id) => {
-            let Some(m) = run.content().find_mod(id) else { return 0 };
-            let fits = Part::ALL.iter().filter_map(|p| run.bench.item(*p)).any(|i| i.can_fit(run.content(), m).is_ok());
-            if fits { 30 } else { 1 }
+        Offer::Piece(id) => {
+            let mut then = run.bench.clone();
+            then.give(run.content(), id);
+            30 * i32::from(better(run.content(), &then, id).is_some()) + run.worth(id)
         }
         Offer::Scrap(n) => 2 * n,
-        Offer::Part(item) => run.worth(item),
     }
 }
 
-/// Repairs, fits what mods it can, then spends what's left on points. It never changes a
-/// part for another, so it does worse than a person who builds with care.
+/// Roughly what a weapon is worth: the damage it does in a turn, how far off, and how
+/// many it's likely to hit.
+fn strength(w: &Weapon) -> f64 {
+    let a: &Attack = &w.attack;
+    let wide = match a.shape {
+        Shape::Next => 0.8,
+        Shape::Sweep => 1.15,
+        Shape::Cone => 1.2,
+        Shape::Line => 1.0 + 0.15 * f64::from(a.through),
+        Shape::Beam => 1.35,
+        Shape::Cross => 1.15,
+        Shape::Corner => 1.3,
+        _ => 1.1,
+    };
+    let each = f64::from(a.damage) + 0.6 * f64::from(a.splash) + 1.2 * f64::from(a.acid) + 0.2 * f64::from(a.bayonet);
+    let tricks = 6.0 * f64::from(a.fire + a.pool) + if a.shock { 10.0 } else { 0.0 } + if a.slow { 5.0 } else { 0.0 } + 3.0 * f64::from(a.push);
+    let each = (each * wide * (1.0 + 0.4 * f64::from(a.chain)) - if a.pierce > 0 { 0.0 } else { 2.0 }) * f64::from(a.rounds) + tricks;
+    let far = 0.75 + 0.05 * f64::from(a.reach.min(9)) - 0.03 * f64::from(a.near);
+    w.rate() * each * far * if w.settles { 0.75 } else { 1.0 } * if a.mines { 0.5 } else { 1.0 }
+}
+
+/// Roughly what a whole mech is worth in a fight.
+pub fn fitness(content: &Content, bench: &Bench) -> f64 {
+    let rig = bench.rig(content);
+    let weapons: f64 = rig.weapons.iter().flatten().map(strength).sum();
+    let heat: f64 = rig.weapons.iter().flatten().map(|w| w.rate() * f64::from(w.heat)).sum::<f64>() + f64::from(rig.strain());
+    let hot = (heat - f64::from(rig.body.cooling)).max(0.0);
+    let armour = rig.armour();
+    weapons - 0.8 * hot + 9.0 * f64::from(rig.speed().min(6)) + 0.35 * f64::from(armour[0]) + 0.08 * f64::from(armour[1..].iter().sum::<i32>())
+}
+
+/// Where a loose component would do the most good, if it would do any.
+fn better(content: &Content, bench: &Bench, piece: &str) -> Option<(f64, Part)> {
+    let now = fitness(content, bench);
+    let tried = [Part::Left, Part::Right, Part::Roof, Part::Body, Part::Chassis].into_iter().filter(|p| bench.item(*p).is_some()).filter_map(|part| {
+        let mut then = bench.clone();
+        then.tinker(content, &Tinker::Fit { part, piece: piece.into() }).ok()?;
+        Some((fitness(content, &then) - now, part))
+    });
+    tried.filter(|t| t.0 > 1.0).max_by(|a, b| a.0.total_cmp(&b.0))
+}
+
+/// Repairs, fits whatever helps, then buys what helps most and fits that. It never builds
+/// a weapon round a new idea, so it does worse than a person who does.
 fn visit(run: &mut Run, see: &mut impl FnMut(&Run)) {
     let mut wrecks: Vec<Part> = Part::ALL.to_vec();
-    wrecks.sort_by_key(|p| (*p != Part::Body, !run.bench.item(*p).is_some_and(|i| i.wrecked)));
+    wrecks.sort_by_key(|p| (*p != Part::Body, !run.bench.wrecked[*p as usize]));
     for part in wrecks {
         if run.choose(Choice::Repair(part)).is_ok() {
             see(run);
         }
     }
-    for from in (0..run.bench.mods.len()).rev() {
-        for part in [Part::Left, Part::Right, Part::Body, Part::Chassis] {
-            if run.choose(Choice::Tinker(Tinker::AddMod { part, from })).is_ok() {
-                see(run);
-                break;
-            }
-        }
+    fit_all(run, see);
+    loop {
+        let Stage::Workshop { stock } = &run.stage else { return };
+        let gain = |id: &str| {
+            let mut then = run.bench.clone();
+            then.give(run.content(), id);
+            better(run.content(), &then, id).map(|b| b.0)
+        };
+        let can = stock.iter().enumerate().filter(|(_, w)| w.price <= run.scrap);
+        let best = can.filter_map(|(i, w)| Some((gain(&w.piece)? / f64::from(w.price), i))).max_by(|a, b| a.0.total_cmp(&b.0));
+        let Some((_, at)) = best else { return };
+        run.choose(Choice::Buy(at)).expect("there's enough for it");
+        see(run);
+        fit_all(run, see);
     }
-    let wants = [(Part::Body, Dial::Armour), (Part::Left, Dial::Firepower), (Part::Right, Dial::Firepower), (Part::Chassis, Dial::Armour)];
-    for (part, dial) in wants {
-        while run.hone_cost(part).is_some_and(|cost| cost <= run.scrap) && run.choose(Choice::Hone(part)).is_ok() {
-            see(run);
-            if run.choose(Choice::Tinker(Tinker::Turn { part, dial, by: 1 })).is_ok() {
-                see(run);
-            }
-        }
+}
+
+fn fit_all(run: &mut Run, see: &mut impl FnMut(&Run)) {
+    // Each one fitted can put another in the bins, so it stops after a while.
+    for _ in 0..12 {
+        let content = run.content().clone();
+        let best = run.bench.bins.iter().filter_map(|id| Some((better(&content, &run.bench, id)?, id.clone()))).max_by(|a, b| a.0.0.total_cmp(&b.0.0));
+        let Some(((_, part), piece)) = best else { return };
+        run.choose(Choice::Tinker(Tinker::Fit { part, piece })).expect("it was just tried");
+        see(run);
     }
 }

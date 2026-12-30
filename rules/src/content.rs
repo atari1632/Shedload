@@ -4,33 +4,40 @@ use std::path::Path;
 
 use mlua::Table;
 
+use crate::build::Bench;
+use crate::components::{Component, Place, Size, Stat, Sums};
 use crate::map::Drive;
-use crate::parts::{Attack, Body, Chapter, Chassis, Foe, Goal, Kind, Make, Mission, Mod, Nature, Rig, Shape, Weapon};
-use crate::tuning::{Dial, DialSpec, MOST};
-use crate::script::{MAKERS, Sandbox, amount, amount_or_none, change, choice, choices, first_line, maybe, need, only, wrong};
+use crate::parts::{Arc, Attack, Chapter, Damage, Foe, Goal, Mission, Nature, Shape};
+use crate::script::{MAKERS, Sandbox, amount, amount_or_none, change, choice, choices, first_line, maybe, need, only, pick, wrong};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Content {
-    pub chassis: Vec<Chassis>,
-    pub bodies: Vec<Body>,
-    pub weapons: Vec<Weapon>,
+    pub components: Vec<Component>,
     pub foes: Vec<Foe>,
     pub missions: Vec<Mission>,
-    pub mods: Vec<Mod>,
     pub chapters: Vec<Chapter>,
 }
 
-const ATTACK: [&str; 9] = ["shape", "damage", "reach", "near", "falloff", "splash", "push", "pull", "through"];
-const MAKE: [&str; 4] = ["dials", "slots", "price", "unlock"];
-const KINDS: [(&str, Kind); 3] = [("chassis", Kind::Chassis), ("body", Kind::Body), ("weapon", Kind::Weapon)];
+const ATTACK: [&str; 19] = [
+    "shape", "kind", "damage", "rounds", "reach", "near", "falloff", "splash", "push", "pull", "through", "pierce", "acid", "fire", "pool", "smoke",
+    "shock", "slow", "above",
+];
+/// What a component has besides its stats.
+const COMPONENT: [&str; 14] =
+    ["name", "text", "sizes", "fits", "tags", "takes", "word", "look", "plain", "price", "shape", "kind", "arc", "drive"];
+const SIZES: [(&str, Size); 3] = [("light", Size::Light), ("medium", Size::Medium), ("heavy", Size::Heavy)];
+const ARCS: [(&str, Arc); 4] = [("ahead", Arc::Ahead), ("side", Arc::Side), ("wide", Arc::Wide), ("every", Arc::Every)];
+const DAMAGE: [(&str, Damage); 4] =
+    [("ballistic", Damage::Ballistic), ("explosive", Damage::Explosive), ("energy", Damage::Energy), ("chemical", Damage::Chemical)];
 const DRIVES: [(&str, Drive); 3] = [("wheels", Drive::Wheels), ("tracks", Drive::Tracks), ("legs", Drive::Legs)];
-const SHAPES: [(&str, Shape); 9] = [
+const SHAPES: [(&str, Shape); 10] = [
     ("next", Shape::Next),
     ("sweep", Shape::Sweep),
     ("cone", Shape::Cone),
     ("line", Shape::Line),
     ("beam", Shape::Beam),
     ("cross", Shape::Cross),
+    ("corner", Shape::Corner),
     ("lob", Shape::Lob),
     ("burst", Shape::Burst),
     ("track", Shape::Track),
@@ -68,63 +75,27 @@ impl Content {
         Ok(content)
     }
 
-    pub fn find_chassis(&self, id: &str) -> Option<&Chassis> {
-        by_id(&self.chassis, id, |c| &c.id)
+    pub fn component(&self, id: &str) -> Option<&Component> {
+        by_id(&self.components, id, |c| &c.id)
     }
 
-    pub fn find_body(&self, id: &str) -> Option<&Body> {
-        by_id(&self.bodies, id, |b| &b.id)
-    }
-
-    pub fn find_weapon(&self, id: &str) -> Option<&Weapon> {
-        by_id(&self.weapons, id, |w| &w.id)
-    }
-
-    pub fn find_mod(&self, id: &str) -> Option<&Mod> {
-        by_id(&self.mods, id, |m| &m.id)
+    /// Every component that goes in one place.
+    pub fn parts(&self, place: Place) -> impl Iterator<Item = &Component> {
+        self.components.iter().filter(move |c| c.place == place)
     }
 
     pub fn find_chapter(&self, id: &str) -> Option<&Chapter> {
         by_id(&self.chapters, id, |c| &c.id)
     }
 
-    /// What a part has besides its numbers, and its name.
-    pub fn make(&self, kind: Kind, id: &str) -> Option<(&Make, &str)> {
-        match kind {
-            Kind::Chassis => self.find_chassis(id).map(|c| (&c.make, c.name.as_str())),
-            Kind::Body => self.find_body(id).map(|b| (&b.make, b.name.as_str())),
-            Kind::Weapon => self.find_weapon(id).map(|w| (&w.make, w.name.as_str())),
-        }
-    }
-
-    /// The ids of every part of one kind.
-    pub fn ids(&self, kind: Kind) -> Vec<&str> {
-        match kind {
-            Kind::Chassis => self.chassis.iter().map(|c| c.id.as_str()).collect(),
-            Kind::Body => self.bodies.iter().map(|b| b.id.as_str()).collect(),
-            Kind::Weapon => self.weapons.iter().map(|w| w.id.as_str()).collect(),
-        }
-    }
-
     pub fn find_mission(&self, id: &str) -> Option<&Mission> {
         by_id(&self.missions, id, |m| &m.id)
     }
 
-    /// A mech from the ids of its parts. An empty weapon id leaves that side bare.
-    pub fn rig(&self, chassis: &str, body: &str, left: &str, right: &str) -> Result<Rig, String> {
-        let weapon = |id: &str| match id {
-            "" => Ok(None),
-            _ => self.find_weapon(id).cloned().map(Some).ok_or_else(|| format!("There's no weapon called \"{id}\".")),
-        };
-        Ok(Rig {
-            chassis: self.find_chassis(chassis).cloned().ok_or_else(|| format!("There's no chassis called \"{chassis}\"."))?,
-            body: self.find_body(body).cloned().ok_or_else(|| format!("There's no body called \"{body}\"."))?,
-            left: weapon(left)?,
-            right: weapon(right)?,
-        })
-    }
-
     fn add(&mut self, folder: &str, path: &str, t: &Table) -> mlua::Result<()> {
+        if folder == "components" {
+            return self.add_components(t);
+        }
         let id = path.rsplit('/').next().unwrap_or(path).trim_end_matches(".luau").to_string();
         let name: String = need(t, "name")?;
         let text: String = need(t, "text")?;
@@ -132,132 +103,83 @@ impl Content {
             return wrong(format!("\"{name}\" belongs in {}.luau", id_for(&name)));
         }
         match folder {
-            "chassis" => {
-                only(t, "chassis", &[&["name", "text", "drive", "speed", "capacity", "armour"][..], &MAKE].concat())?;
-                self.chassis.push(Chassis {
-                    id,
-                    name,
-                    text,
-                    drive: choice(t, "drive", &DRIVES)?,
-                    speed: amount(t, "speed", 1)?,
-                    capacity: amount(t, "capacity", 0)?,
-                    armour: amount(t, "armour", 1)?,
-                    grip: 0,
-                    free_turns: false,
-                    spikes: 0,
-                    make: make(t, Kind::Chassis)?,
-                });
-            }
-            "bodies" => {
-                only(t, "body", &[&["name", "text", "armour", "cooling", "heat_limit", "weight"][..], &MAKE].concat())?;
-                self.bodies.push(Body {
-                    id,
-                    name,
-                    text,
-                    armour: amount(t, "armour", 1)?,
-                    cooling: amount(t, "cooling", 0)?,
-                    heat_limit: amount(t, "heat_limit", 1)?,
-                    weight: amount(t, "weight", 0)?,
-                    cool_first: false,
-                    plate: 0,
-                    make: make(t, Kind::Body)?,
-                });
-            }
-            "weapons" => {
-                only(t, "weapon", &[&["name", "text", "reload", "heat", "weight", "armour"][..], &ATTACK, &MAKE].concat())?;
-                if matches!(choice(t, "shape", &SHAPES)?, Shape::Burst | Shape::Track) {
-                    return wrong("only an enemy can have this shape");
+            "chapters" => self.add_chapter(t, id, name, text),
+            "enemies" => self.add_foe(t, id, name, text),
+            _ => self.add_mission(t, id, name, text),
+        }
+    }
+
+    /// A list of components that all go in the same place.
+    fn add_components(&mut self, t: &Table) -> mlua::Result<()> {
+        only(t, "list of components", &["place", "list"])?;
+        let places = Place::ALL.map(|p| (p.id(), p));
+        let place = choice(t, "place", &places)?;
+        for c in need::<Vec<Table>>(t, "list")? {
+            let name: String = need(&c, "name")?;
+            let added = component(&c, place, &name, &places).and_then(|new| {
+                if self.component(&new.id).is_some() {
+                    return wrong("there's already something with this name");
                 }
-                self.weapons.push(Weapon {
-                    id,
-                    name,
-                    text,
-                    attack: attack(t)?,
-                    reload: amount(t, "reload", 0)?,
-                    heat: amount(t, "heat", 0)?,
-                    weight: amount(t, "weight", 0)?,
-                    armour: amount(t, "armour", 1)?,
-                    double: false,
-                    swivel: false,
-                    make: make(t, Kind::Weapon)?,
-                });
-            }
-            "mods" => self.add_mod(t, id, name, text)?,
-            "chapters" => self.add_chapter(t, id, name, text)?,
-            "enemies" => self.add_foe(t, id, name, text)?,
-            _ => self.add_mission(t, id, name, text)?,
+                self.components.push(new);
+                Ok(())
+            });
+            added.or_else(|e| wrong(format!("{name}: {}", first_line(&e))))?;
         }
         Ok(())
     }
 
     fn add_foe(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
-        let rival = need::<String>(t, "makes")? == "rival";
-        if rival {
+        let makes = need::<String>(t, "makes")?;
+        let (rival, target) = (makes == "rival", makes == "target");
+        if target {
+            only(t, "target", &["name", "text", "armour", "plating"])?;
+        } else if rival {
             only(t, "rival", &["name", "text", "armour", "keeps", "scrap", "mech"])?;
         } else {
-            let own = ["name", "text", "armour", "speed", "drive", "keeps", "fixed", "shield", "bursts", "scrap"];
+            let own = ["name", "text", "armour", "plating", "resist", "speed", "drive", "keeps", "fixed", "shield", "bursts", "scrap"];
             only(t, "enemy", &[&own[..], &ATTACK].concat())?;
         }
         let flag = |key| Ok::<bool, mlua::Error>(maybe(t, key)?.unwrap_or(false));
-        let nature = Nature { fixed: flag("fixed")?, shield: flag("shield")?, bursts: flag("bursts")? };
+        let nature = Nature { fixed: flag("fixed")? || target, target, shield: flag("shield")?, bursts: flag("bursts")? };
         let armour = amount(t, "armour", 1)?;
         let rig = match rival {
             false => None,
             true => {
                 let m: Table = need(t, "mech")?;
-                only(&m, "mech", &["chassis", "body", "left", "right"])?;
-                let part = |key| Ok::<String, mlua::Error>(id_for(&maybe::<String>(&m, key)?.unwrap_or_default()));
-                let mut rig = self.rig(&part("chassis")?, &part("body")?, &part("left")?, &part("right")?).or_else(wrong)?;
+                only(&m, "mech", &["chassis", "body", "left", "right", "roof"])?;
+                let part = |key| Ok::<Vec<String>, mlua::Error>(maybe::<Vec<String>>(&m, key)?.unwrap_or_default().iter().map(|n| id_for(n)).collect());
+                let parts = [part("chassis")?, part("body")?, part("left")?, part("right")?, part("roof")?];
+                let [chassis, body, left, right, roof] = parts.each_ref().map(|p| p.iter().map(String::as_str).collect::<Vec<_>>());
+                let mut rig = Bench::new(self, &chassis, &body, [&left, &right, &roof]).or_else(wrong)?.rig(self);
                 rig.body.armour = armour;
                 Some(rig)
             }
         };
+        let mut resist = [0; 4];
+        if let Some(given) = maybe::<Table>(t, "resist")? {
+            only(&given, "resist", &DAMAGE.map(|d| d.0))?;
+            for (word, kind) in DAMAGE {
+                resist[kind as usize] = change(&given, word)?;
+            }
+        }
         self.foes.push(Foe {
             id,
             name,
             text,
             armour,
+            plating: amount_or_none(t, "plating")?,
+            resist,
             speed: amount_or_none(t, "speed")?,
-            drive: rig.as_ref().map_or_else(|| choice(t, "drive", &DRIVES), |r| Ok(r.chassis.drive))?,
-            keeps: amount(t, "keeps", 1)?,
+            drive: match &rig {
+                Some(r) => r.chassis.drive,
+                None if target => Drive::Legs,
+                None => choice(t, "drive", &DRIVES)?,
+            },
+            keeps: if target { 1 } else { amount(t, "keeps", 1)? },
             nature,
             scrap: amount_or_none(t, "scrap")?,
-            attack: if rig.is_some() { None } else { Some(attack(t)?) },
+            attack: if rig.is_some() || target { None } else { Some(attack(t)?) },
             rig,
-        });
-        Ok(())
-    }
-
-    fn add_mod(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
-        let fits = choice(t, "fits", &KINDS)?;
-        let (numbers, flags): (&[&str], &[&str]) = match fits {
-            Kind::Chassis => (&["grip", "spikes"], &["free_turns", "drives"]),
-            Kind::Body => (&["plate"], &["cool_first"]),
-            Kind::Weapon => (&["damage", "reach", "push", "through", "reload", "heat", "weight"], &["double", "swivel", "shapes"]),
-        };
-        only(t, "mod for this kind of part", &[&["name", "text", "fits"][..], numbers, flags].concat())?;
-        let flag = |key| Ok::<bool, mlua::Error>(maybe(t, key)?.unwrap_or(false));
-        self.mods.push(Mod {
-            id,
-            name,
-            text,
-            fits,
-            shapes: choices(t, "shapes", &SHAPES)?,
-            drives: choices(t, "drives", &DRIVES)?,
-            damage: change(t, "damage")?,
-            reach: change(t, "reach")?,
-            push: change(t, "push")?,
-            through: change(t, "through")?,
-            reload: change(t, "reload")?,
-            heat: change(t, "heat")?,
-            weight: change(t, "weight")?,
-            grip: change(t, "grip")?,
-            spikes: change(t, "spikes")?,
-            plate: change(t, "plate")?,
-            double: flag("double")?,
-            swivel: flag("swivel")?,
-            cool_first: flag("cool_first")?,
-            free_turns: flag("free_turns")?,
         });
         Ok(())
     }
@@ -306,11 +228,18 @@ impl Content {
     }
 }
 
+fn flag(t: &Table, key: &str) -> mlua::Result<bool> {
+    Ok(maybe(t, key)?.unwrap_or(false))
+}
+
+/// An enemy's attack.
 fn attack(t: &Table) -> mlua::Result<Attack> {
     let shape = choice(t, "shape", &SHAPES)?;
     let a = Attack {
         shape,
+        kind: if t.contains_key("kind")? { choice(t, "kind", &DAMAGE)? } else { Damage::Ballistic },
         damage: amount(t, "damage", 0)?,
+        rounds: amount_or_none(t, "rounds")?.max(1),
         reach: if matches!(shape, Shape::Next | Shape::Sweep | Shape::Burst) { 1 } else { amount(t, "reach", 1)? },
         near: amount_or_none(t, "near")?,
         falloff: amount_or_none(t, "falloff")?,
@@ -318,10 +247,19 @@ fn attack(t: &Table) -> mlua::Result<Attack> {
         push: amount_or_none(t, "push")?,
         pull: amount_or_none(t, "pull")?,
         through: amount_or_none(t, "through")?,
+        pierce: amount_or_none(t, "pierce")?,
+        acid: amount_or_none(t, "acid")?,
+        fire: amount_or_none(t, "fire")?,
+        pool: amount_or_none(t, "pool")?,
+        smoke: amount_or_none(t, "smoke")?,
+        shock: flag(t, "shock")?,
+        slow: flag(t, "slow")?,
+        above: flag(t, "above")?,
+        ..Attack::default()
     };
     let unused = [
         ("near", a.near > 0 && shape != Shape::Lob),
-        ("splash", a.splash > 0 && shape != Shape::Lob),
+        ("splash", a.splash > 0 && !matches!(shape, Shape::Lob | Shape::Line)),
         ("falloff", a.falloff > 0 && shape != Shape::Cone),
         ("pull", a.pull > 0 && shape != Shape::Line),
         ("through", a.through > 0 && shape != Shape::Line),
@@ -332,19 +270,52 @@ fn attack(t: &Table) -> mlua::Result<Attack> {
     Ok(a)
 }
 
-/// Dials, slots and prices. Each dial says what one step changes and what it costs.
-fn make(t: &Table, kind: Kind) -> mlua::Result<Make> {
-    let given: Table = need(t, "dials")?;
-    let known: Vec<&str> = Dial::ALL.iter().filter(|d| d.fits(kind)).map(|d| d.id()).collect();
-    only(&given, "part of this kind", &known)?;
-    let mut dials = Vec::new();
-    for dial in Dial::ALL {
-        let Some(d) = maybe::<Table>(&given, dial.id())? else { continue };
-        only(&d, "dial", &["step", "price", "up", "down"])?;
-        let limit = |key| if d.contains_key(key)? { Ok(amount(&d, key, 0)?.min(MOST)) } else { Ok::<i32, mlua::Error>(MOST) };
-        dials.push(DialSpec { dial, step: amount(&d, "step", 1)?, price: amount(&d, "price", 1)?, up: limit("up")?, down: limit("down")? });
+fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)]) -> mlua::Result<Component> {
+    let main = place == Place::main(place.kind());
+    let known: Vec<&str> = COMPONENT.into_iter().chain(Stat::ALL.map(Stat::id)).collect();
+    only(t, "component", &known)?;
+    let words = |key: &str| Ok::<Vec<String>, mlua::Error>(maybe::<Vec<String>>(t, key)?.unwrap_or_default());
+    let word = |key: &str| Ok::<String, mlua::Error>(maybe::<String>(t, key)?.unwrap_or_default());
+    let mut adds = Sums::default();
+    for stat in Stat::ALL {
+        adds.set(stat, if stat.unit() == "!" { i32::from(flag(t, stat.id())?) } else { change(t, stat.id())? });
     }
-    Ok(Make { dials, slots: amount(t, "slots", 0)?, price: amount(t, "price", 1)?, unlock: amount_or_none(t, "unlock")? })
+    let id = id_for(name);
+    let look = word("look")?;
+    let sizes = choices(t, "sizes", &SIZES)?;
+    let given = |key| t.contains_key(key);
+    let new = Component {
+        look: if look.is_empty() { id.clone() } else { look },
+        id,
+        name: name.into(),
+        text: need(t, "text")?,
+        place,
+        fits: words("fits")?,
+        tags: words("tags")?,
+        takes: words("takes")?.iter().map(|w| pick("takes", w, places)).collect::<mlua::Result<_>>()?,
+        word: word("word")?,
+        plain: flag(t, "plain")?,
+        price: amount(t, "price", 1)?,
+        adds,
+        shape: if given("shape")? { Some(choice(t, "shape", &SHAPES)?) } else { None },
+        kind: if given("kind")? { Some(choice(t, "kind", &DAMAGE)?) } else { None },
+        arc: if given("arc")? { Some(choice(t, "arc", &ARCS)?) } else { None },
+        drive: if given("drive")? { Some(choice(t, "drive", &DRIVES)?) } else { None },
+        sizes: if sizes.is_empty() { Size::ALL.to_vec() } else { sizes },
+    };
+    if matches!(new.shape, Some(Shape::Burst | Shape::Track)) {
+        return wrong("only an enemy can have this shape");
+    }
+    if main && !new.fits.is_empty() || !main && !new.takes.is_empty() {
+        return wrong("a main component has \"takes\", and any other has \"fits\"");
+    }
+    if place == Place::Type && (new.sizes.len() != 1 || new.shape.is_none() || new.kind.is_none()) {
+        return wrong("a type needs one size, a \"shape\" and a \"kind\"");
+    }
+    if (place == Place::Chassis) != new.drive.is_some() {
+        return wrong("a chassis needs a \"drive\", and nothing else can have one");
+    }
+    Ok(new)
 }
 
 /// The id for a name: "Mine Crab" is mine_crab.

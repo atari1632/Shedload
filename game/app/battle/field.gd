@@ -31,6 +31,8 @@ var covered := {}         ## Tiles the current aim covers.
 var path: Array = []
 ## Caches still to be opened.
 var caches := {}
+## What's lying on the ground: tile to a list of "fire", "acid", "smoke" and "mine".
+var hazards := {}
 var hover := Vector2i(-1, -1)
 var far_edge := false     ## Whether the far edge is the goal.
 
@@ -156,6 +158,27 @@ func show_caches(cells: Array) -> void:
 	caches.clear()
 	for cell: Vector2i in cells:
 		caches[cell] = true
+	for row in _ground:
+		row.queue_redraw()
+
+
+## `list` is as the rules give it: {cell, what, turns, ours}.
+func show_hazards(list: Array) -> void:
+	hazards.clear()
+	for each: Dictionary in list:
+		lay(each.cell, each.what, true)
+	for row in _ground:
+		row.queue_redraw()
+
+
+## Puts one thing on the ground, or clears it.
+func lay(cell: Vector2i, what: String, there: bool) -> void:
+	var here: Array = hazards.get(cell, [])
+	if there and not here.has(what):
+		here.append(what)
+	elif not there:
+		here.erase(what)
+	hazards[cell] = here
 	for row in _ground:
 		row.queue_redraw()
 
@@ -404,6 +427,7 @@ func _draw_trees(row: Node2D, cells: Array) -> void:
 				Ground.prop(row, thing, cell, up, pen.fade)
 			if caches.has(cell):
 				Ground.prop(row, "cache", cell, up, pen.fade)
+			_draw_hazards(row, cell)
 			continue
 		if feature(cell) == 2:
 			pen.floor_piece(a + Vector2(0.14, 0.14), a + Vector2(0.86, 0.86), up, Color(0, 0, 0, 0.25))
@@ -422,7 +446,22 @@ func _draw_trees(row: Node2D, cells: Array) -> void:
 			pen.floor_piece(a + Vector2(0.2, 0.24), a + Vector2(0.84, 0.8), up, Color(0, 0, 0, 0.25))
 			pen.box(Vector3(a.x + 0.24, a.y + 0.28, up), Vector3(a.x + 0.76, a.y + 0.72, up + 9), Color("7c6a3c"))
 			pen.box(Vector3(a.x + 0.22, a.y + 0.26, up + 9), Vector3(a.x + 0.78, a.y + 0.74, up + 13), Look.HAZARD)
+		_draw_hazards(row, cell)
 	pen.flush(row)
+
+
+func _draw_hazards(row: Node2D, cell: Vector2i) -> void:
+	for what: String in hazards.get(cell, []):
+		var icon := Thumb.icon("ground_" + what)
+		if icon == null:
+			continue
+		var at := Iso.middle(cell, maxf(height(cell), 0.0))
+		if what in ["fire", "smoke"]:
+			# These stand up, one behind and one in front.
+			for spot: Vector2 in [Vector2(9, -5), Vector2(-9, 1)]:
+				row.draw_texture(icon, (at + spot - Vector2(16, 27)).round(), Color(1, 1, 1, 0.85))
+		else:
+			row.draw_texture(icon, (at - Vector2(16, 18)).round())
 
 
 # ---- Drawing the marks ----

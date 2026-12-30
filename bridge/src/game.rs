@@ -8,11 +8,11 @@ use godot::classes::{DirAccess, FileAccess};
 use godot::global::Error;
 use godot::prelude::*;
 use rules::{
-    Action, Battle, Bench, Choice, Content, Event, Garage, Item, Kind, MECH, Mission, Offer, Part, Refused, Run, Session, Stage, Tinker, Upgrade,
-    garage_text, planner::{CAREFUL, distances, plan}, read_garage, read_run, run_text,
+    Action, Battle, Bench, Choice, Content, Event, Garage, MECH, Mission, PARTS, Part, Refused, Run, Session, Upgrade, garage_text,
+    planner::{CAREFUL, distances, plan}, range, read_garage, read_run, run_text,
 };
 
-use crate::bench::{self, Change};
+use crate::bench;
 use crate::{aim, aim_parts, cell, dir, events, point, points, side, views};
 
 #[derive(GodotClass)]
@@ -109,7 +109,7 @@ fn part_called(name: &GString) -> Result<Part, String> {
 /// What the mech would lose if the turn ended now, and whether that's the end of it.
 fn losses(battle: &Battle) -> VarDictionary {
     let (after, happened) = battle.forecast();
-    let mut lost = [0; 4];
+    let mut lost = [0; PARTS];
     for e in &happened {
         if let Event::Hit { unit: MECH, part, amount, .. } = e {
             lost[*part as usize] += amount;
@@ -143,7 +143,7 @@ impl Game {
         GString::from(&self.problem)
     }
 
-    /// Every part, mission, mod and chapter.
+    /// Every component, mission and chapter.
     #[func]
     fn catalogue(&mut self) -> VarDictionary {
         self.content().map(|c| views::content(&c)).unwrap_or_default()
@@ -151,13 +151,14 @@ impl Game {
 
     // ---- Practice ----
 
-    /// Starts a battle outside a run, with a plain mech made of these parts. An empty
-    /// weapon leaves that side bare.
+    /// Starts a battle outside a run, with a mech made of these parts. Each is a list of
+    /// components, such as "autocannon,twin_barrel,belt". An empty weapon leaves that side bare.
     #[func]
     fn start(&mut self, mission: GString, chassis: GString, body: GString, left: GString, right: GString, seed: i64) -> bool {
         let new = self.content().and_then(|c| {
-            let rig = c.rig(&chassis.to_string(), &body.to_string(), &left.to_string(), &right.to_string())?;
-            practice(&c, &mission, rig, seed)
+            let parts = [chassis, body, left, right].map(|p| p.to_string());
+            let [chassis, body, left, right] = parts.each_ref().map(|p| p.split(',').filter(|w| !w.is_empty()).collect::<Vec<&str>>());
+            practice(&c, &mission, Bench::new(&c, &chassis, &body, [&left, &right, &[]])?.rig(&c), seed)
         });
         self.practise(new)
     }
@@ -166,6 +167,16 @@ impl Game {
     #[func]
     fn test_drive(&mut self, mission: GString, seed: i64) -> bool {
         let new = self.content().and_then(|c| practice(&c, &mission, self.mech(true)?.rig(&c), seed));
+        self.practise(new)
+    }
+
+    /// Takes a mech to the test range: the one in the garage, or the one in the run.
+    #[func]
+    fn test_fire(&mut self, home: bool) -> bool {
+        let new = self.content().and_then(|c| {
+            let (battle, mission) = range(&c, self.mech(home)?.rig(&c));
+            Ok((Session::on(battle), mission))
+        });
         self.practise(new)
     }
 
@@ -188,18 +199,13 @@ impl Game {
             }
         });
         let blueprints = g.blueprints.iter().map(|b| {
-            let names = self.content.as_ref().map(|c| Part::ALL.iter().filter_map(|p| b.bench.item(*p)).map(|i| i.name(c).to_string()).collect::<Vec<_>>());
+            let names = self.content.as_ref().map(|c| Part::ALL.iter().filter_map(|p| b.bench.item(*p)).map(|i| i.called(c)).collect::<Vec<_>>());
             vdict! { "name" => b.name.as_str(), "parts" => names.unwrap_or_default().join(", ").as_str() }
         });
         vdict! {
-            "cores" => g.cores, "runs" => g.runs, "won" => g.won, "rack" => g.rack(), "fitted" => g.fitted(),
+            "cores" => g.cores, "runs" => g.runs, "won" => g.won, 
             "upgrades" => &upgrades.collect::<Array<VarDictionary>>(), "blueprints" => &blueprints.collect::<Array<VarDictionary>>(),
         }
-    }
-
-    #[func]
-    fn unlock(&mut self, kind: GString, id: GString) -> bool {
-        self.at_home(|g, c| g.unlock(c, Kind::find(&kind.to_string()).ok_or("There's no such part.")?, &id.to_string()))
     }
 
     #[func]
@@ -216,7 +222,7 @@ impl Game {
     /// Rebuilds the mech from a blueprint.
     #[func]
     fn follow(&mut self, which: i64) -> bool {
-        self.at_home(|g, _| g.follow(which as usize))
+        self.at_home(|g, c| g.follow(c, which as usize))
     }
 
     #[func]
@@ -226,87 +232,36 @@ impl Game {
 
     // ---- Tinkering, at home or in a workshop ----
 
-    /// The mech in pieces: `parts`, `facts`, loose `mods` and `rig`.
+    /// The mech in pieces: `parts`, `facts`, `bins` and `rig`.
     #[func]
     fn bench(&mut self, home: bool) -> VarDictionary {
         let seen = self.content().and_then(|c| self.mech(home).map(|b| bench::bench(&c, b)));
         self.settle(seen)
     }
 
-    /// What else could go in one place, each with the `change` that puts it there. At
-    /// home, that's everything there is. In a workshop, it's the stash.
+    /// Whether each component would go on a part, by id: "" if it would, or why not.
     #[func]
-    fn shelf(&mut self, home: bool, part: GString) -> Array<VarDictionary> {
-        let seen = self.content().and_then(|c| {
-            let part = part_called(&part)?;
-            if home {
-                let g = self.garage.as_ref().ok_or("There's no garage.")?;
-                let on = g.bench.item(part).map_or("", |i| i.id.as_str());
-                let each = c.ids(part.kind()).into_iter().map(|id| {
-                    let mut shown = bench::item(&c, &Item::new(part.kind(), id));
-                    let locked = !g.has(&c, part.kind(), id);
-                    shown.set("cost", if locked { c.make(part.kind(), id).map_or(0, |m| m.0.unlock) } else { 0 });
-                    shown.set("fitted", id == on);
-                    shown.set("change", &vdict! { "do" => "fit", "part" => part.id(), "id" => id });
-                    shown
-                });
-                return Ok(each.collect());
-            }
-            let run = self.run.as_ref().ok_or("There's no run.")?;
-            let each = run.bench.stash.iter().enumerate().filter(|(_, i)| i.kind == part.kind()).map(|(from, i)| {
-                let mut shown = bench::item(&c, i);
-                shown.set("from", from as i64);
-                shown.set("worth", run.worth(i));
-                shown.set("change", &vdict! { "do" => "fit", "part" => part.id(), "from" => from as i64 });
-                shown
-            });
-            Ok(each.collect())
-        });
+    fn fits(&mut self, home: bool, part: GString) -> VarDictionary {
+        let seen = self.content().and_then(|c| Ok(bench::fits(&c, self.mech(home)?, part_called(&part)?)));
         self.settle(seen)
     }
 
-    /// Does one thing to the mech, such as `{"do": "turn", "part": "left", "dial": "range",
-    /// "by": 1}`. The rest are `reset`, `fit`, `strip`, `swap`, `add_mod` and `take_mod`.
+    /// Does one thing to the mech, such as `{"do": "fit", "part": "left", "piece": "drum"}`.
+    /// The rest are `drop`, `strip`, `swap` and `name`.
     #[func]
     fn tinker(&mut self, home: bool, change: VarDictionary) -> bool {
         match bench::change(&change) {
             Err(e) => self.settle(Err(e)),
-            Ok(what) if home => self.at_home(|g, c| alter(g, c, what)),
-            Ok(Change::Tinker(what)) => self.choose(Choice::Tinker(what)),
-            Ok(Change::Fit(..)) => self.settle(Err("Choose one from the stash.".into())),
+            Ok(what) if home => self.at_home(|g, c| g.tinker(c, &what)),
+            Ok(what) => self.choose(Choice::Tinker(what)),
         }
     }
 
     /// What `bench(home).facts` would be after a change, without making it. It can also try
-    /// a part that isn't yours yet: at home, one that's still locked, and in a run, one
-    /// that's for sale (`"ware": 0` instead of `from`) or in the salvage (`"offer": 0`).
-    /// A turn of a dial that there aren't the points for is shown too, with why not in
-    /// `short`.
+    /// a component that isn't yours yet.
     #[func]
     fn try_out(&mut self, home: bool, change: VarDictionary) -> VarDictionary {
-        let seen = self.content().and_then(|c| {
-            let what = bench::change(&change)?;
-            if home {
-                let mut g = self.garage.clone().ok_or("There's no garage.")?;
-                if let Change::Fit(part, id) = &what
-                    && !g.has(&c, part.kind(), id)
-                {
-                    g.cores = i32::MAX;
-                    let _ = g.unlock(&c, part.kind(), id);
-                }
-                return match what {
-                    Change::Tinker(turn @ Tinker::Turn { .. }) => bench::after(&c, &mut g.bench, turn),
-                    what => alter(&mut g, &c, what).map(|()| bench::facts(&c, &g.bench)),
-                };
-            }
-            let mut mech = self.mech(false)?.clone();
-            let Change::Tinker(mut what) = what else { return Err("Choose one from the stash.".into()) };
-            if let (Tinker::Fit { from, .. }, Some(item)) = (&mut what, self.run.as_ref().and_then(|r| not_ours(r, &change))) {
-                *from = mech.stash.len();
-                mech.stash.push(item);
-            }
-            bench::after(&c, &mut mech, what)
-        });
+        let seen = self.content().and_then(|c| bench::after(&c, self.mech(home)?, &bench::change(&change)?));
         self.settle(seen)
     }
 
@@ -359,24 +314,16 @@ impl Game {
         }
     }
 
-    /// Buys a part one more point for its dials.
-    #[func]
-    fn hone(&mut self, part: GString) -> bool {
-        match part_called(&part) {
-            Ok(part) => self.choose(Choice::Hone(part)),
-            Err(e) => self.settle(Err(e)),
-        }
-    }
-
     #[func]
     fn buy(&mut self, which: i64) -> bool {
         self.choose(Choice::Buy(which as usize))
     }
 
-    /// Sells something from the stash, by its `from`.
+    /// Sells one component from the bins, by its id.
     #[func]
-    fn sell(&mut self, which: i64) -> bool {
-        self.choose(Choice::Sell(which as usize))
+    fn sell(&mut self, piece: GString) -> bool {
+        let at = self.run.as_ref().and_then(|r| r.bench.bins.iter().position(|b| *b == piece.to_string()));
+        self.choose(Choice::Sell(at.unwrap_or(usize::MAX)))
     }
 
     #[func]
@@ -390,9 +337,8 @@ impl Game {
         let home = self.content().and_then(|c| {
             let run = self.run.take_if(|r| r.over().is_some()).ok_or("The run isn't over.")?;
             let got = self.garage.as_mut().ok_or("There's no garage.")?.welcome(&c, &run);
-            let weapons: Array<GString> = got.weapons.iter().filter_map(|id| c.find_weapon(id)).map(|w| GString::from(&w.name)).collect();
-            let mods: Array<GString> = got.mods.iter().filter_map(|id| c.find_mod(id)).map(|m| GString::from(&m.name)).collect();
-            Ok(vdict! { "cores" => got.cores, "weapons" => &weapons, "mods" => &mods })
+            let pieces: Array<GString> = got.pieces.iter().map(GString::from).collect();
+            Ok(vdict! { "cores" => got.cores, "pieces" => &pieces })
         });
         self.settle(home)
     }
@@ -563,24 +509,4 @@ impl Game {
 fn practice(c: &Arc<Content>, mission: &GString, rig: rules::Rig, seed: i64) -> Result<(Session, Mission), String> {
     let mission = c.find_mission(&mission.to_string()).cloned().ok_or_else(|| format!("There's no mission called \"{mission}\"."))?;
     Ok((Session::new(c, &mission, rig, seed as u64), mission))
-}
-
-/// A part that's for sale, or in the salvage.
-fn not_ours(run: &Run, change: &VarDictionary) -> Option<Item> {
-    let at = |key: &str| change.get(key).and_then(|v| v.try_to::<i64>().ok()).map(|n| n as usize);
-    match &run.stage {
-        Stage::Workshop { stock } => stock.get(at("ware")?).map(|w| w.item.clone()),
-        Stage::Salvage { offers, .. } => match offers.get(at("offer")?)? {
-            Offer::Part(item) => Some(item.clone()),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-fn alter(g: &mut Garage, c: &Content, what: Change) -> Result<(), String> {
-    match what {
-        Change::Tinker(what) => g.tinker(c, what),
-        Change::Fit(part, id) => g.fit(c, part, &id),
-    }
 }

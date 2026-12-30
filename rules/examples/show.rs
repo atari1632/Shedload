@@ -1,11 +1,12 @@
 //! Prints one automatic battle, turn by turn.
+//! Each part is a list of components, such as `autocannon,twin,belt`.
 //!
 //!     cargo run --release --example show -- <mission> <seed> <chassis> <body> <left> <right>
 
 use std::path::Path;
 use std::sync::Arc;
 
-use rules::{Action, Battle, Cell, Content, Dir, Feature, Ground, planner};
+use rules::{Action, Battle, Bench, Cell, Content, Dir, Feature, Ground, planner};
 
 fn draw(b: &Battle) {
     for y in 0..b.map.width {
@@ -45,7 +46,9 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let arg = |i: usize, or: &str| args.get(i).cloned().unwrap_or(or.into());
     let content = Arc::new(Content::load(Path::new("game/content")).expect("good scripts"));
-    let rig = content.rig(&arg(2, "legs"), &arg(3, "hauler"), &arg(4, "autocannon"), &arg(5, "shotgun")).expect("good parts");
+    let parts = [arg(2, "strider"), arg(3, "hauler"), arg(4, "autocannon"), arg(5, "scattergun")];
+    let parts: Vec<Vec<&str>> = parts.iter().map(|a| a.split(',').collect()).collect();
+    let rig = Bench::new(&content, &parts[0], &parts[1], [&parts[2], &parts[3], &[]]).expect("good parts").rig(&content);
     let mission = content.find_mission(&arg(0, "cross")).expect("a mission");
     let battle = Battle::new(&content, mission, rig, arg(1, "1").parse().expect("a number"));
     draw(&battle);

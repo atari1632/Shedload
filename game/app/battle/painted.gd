@@ -9,8 +9,18 @@ extends RefCounted
 ## away. The other two directions are those, mirrored. Enemy mechs have the same parts in
 ## another paint. `joints.json` says where the parts meet, in each picture's own pixels.
 ## `art/pack.py` makes all of it.
+##
+## An arm is up to three pictures: the gun, its barrel or nozzle, and what feeds it.
 
 const JOINTS := "res://art/machines/joints.json"
+## The picture used for each type of weapon that hasn't got one with its own name.
+const LIKE := {
+	"rotary_gun": "autocannon", "long_rifle": "autocannon", "rail_driver": "autocannon", "grenade_thrower": "autocannon",
+	"acid_sprayer": "acid", "acid_lobber": "acid", "foam_gun": "foam", "flamethrower": "fire", "napalm_lobber": "fire",
+	"drill": "chainsaw", "pile_driver": "harpoon", "wrecking_ball": "harpoon", "grabber": "harpoon",
+	"pulse_gun": "laser", "arc_coil": "laser", "microwave_dish": "laser", "plasma_caster": "laser",
+	"rocket_rack": "mortar", "howitzer": "mortar", "mine_layer": "mortar",
+}
 
 static var _joints := {}
 
@@ -19,10 +29,14 @@ class Piece:
 	var sheet: Texture2D
 	## "chassis", "body", "left" or "right", as in the rules. A whole machine is "body".
 	var slot := "body"
+	## "" for a part's main picture, or "barrel" or "feed" for what's joined onto a gun.
+	var extra := ""
 	var frames := 1
 	var flip := false
 	## Where it's joined on, from the middle of the machine's tile, on screen.
 	var at := Vector2.ZERO
+	## How far it's held away from there, as in the exploded drawing.
+	var nudge := Vector2.ZERO
 	## Where the picture goes, from that joint, before mirroring.
 	var area := Rect2()
 	## The part of `area` that isn't empty.
@@ -76,12 +90,40 @@ static func of(unit: Dictionary, facing: int, ways := {}) -> Array[Piece]:
 	for near: bool in [false, true]:
 		var slot := "right" if near == right_is_near else "left"
 		if not rig[slot].is_empty():
-			var arm := _piece("arm_" + rig[slot].id, ways.get(slot, facing), slot, "at", body.joint("near" if near else "far"), paint)
-			if arm == null:
+			var arm := _arm(rig[slot], from_behind(ways.get(slot, facing)), mirrored(ways.get(slot, facing)), slot, body.joint("near" if near else "far"), paint)
+			if arm.is_empty():
 				return none
-			made.append(arm)
+			made.append_array(arm)
 		if not near:
 			made.append(body)
+	return made
+
+
+## A weapon by itself, coming towards you, with its shoulder in the middle.
+static func gun(weapon: Dictionary) -> Array[Piece]:
+	return _arm(weapon, false, false, "left", Vector2.ZERO, "")
+
+
+## A weapon's pictures, far to near. None if its type isn't painted.
+static func _arm(weapon: Dictionary, behind: bool, flip: bool, slot: String, place: Vector2, paint: String) -> Array[Piece]:
+	var made: Array[Piece] = []
+	var main := _picture("arm_" + LIKE.get(weapon.id, weapon.id), behind, flip, slot, "at", place, paint)
+	if main == null:
+		return made
+	made.append(main)
+	for id: String in weapon.get("pieces", []):
+		if main.joints.has("feed") and _facts("feed_" + id, "front") != {}:
+			var feed := _picture("feed_" + id, behind, flip, slot, "at", main.joint("feed"), paint)
+			feed.extra = "feed"
+			made.append(feed)
+	for id: String in weapon.get("pieces", []):
+		if main.joints.has("socket") and _facts("barrel_" + id, "front") != {}:
+			var barrel := _picture("barrel_" + id, behind, flip, slot, "at", main.joint("socket"), paint)
+			barrel.extra = "barrel"
+			if behind:
+				made.push_front(barrel)
+			else:
+				made.append(barrel)
 	return made
 
 
@@ -95,7 +137,7 @@ static func draw(item: CanvasItem, pieces: Array[Piece], paint := {}, frame := 0
 		carried += Vector2(-rise[0] if pieces[0].flip else rise[0], rise[1])
 	for piece in pieces:
 		var walks := piece.slot == "chassis" or pieces.size() == 1
-		var at: Vector2 = piece.at + kick.get(piece.slot, Vector2.ZERO)
+		var at: Vector2 = piece.at + piece.nudge + kick.get(piece.slot, Vector2.ZERO)
 		if not walks:
 			at += carried
 		item.draw_set_transform(at.round(), 0, Vector2(-1 if piece.flip else 1, 1))
@@ -114,10 +156,11 @@ static func bounds(pieces: Array[Piece]) -> Rect2:
 
 ## Where a shot leaves from, or INF if nothing says.
 static func muzzle(pieces: Array[Piece], slot: String) -> Vector2:
+	var found := Vector2.INF
 	for piece in pieces:
-		if piece.slot == slot:
-			return piece.joint("muzzle")
-	return Vector2.INF
+		if piece.slot == slot and piece.joints.has("muzzle") and (found == Vector2.INF or piece.extra == "barrel"):
+			found = piece.joint("muzzle")
+	return found
 
 
 ## One part by itself, standing still and coming towards you, without the empty space round it.
@@ -138,9 +181,13 @@ static func _facts(name: String, view: String) -> Dictionary:
 	return _joints.get(name, {}).get(view, {})
 
 
-## A picture, with one of its joints at a place on screen.
+## A part that faces some way, with one of its joints at a place on screen.
 static func _piece(name: String, facing: int, slot: String, joint: String, place: Vector2, paint := "") -> Piece:
-	var view := "back" if from_behind(facing) else "front"
+	return _picture(name, from_behind(facing), mirrored(facing), slot, joint, place, paint)
+
+
+static func _picture(name: String, behind: bool, flip: bool, slot: String, joint: String, place: Vector2, paint := "") -> Piece:
+	var view := "back" if behind else "front"
 	var facts := _facts(name, view)
 	var sheet := Art.picture("machines/%s_%s%s" % [name, view, paint])
 	if facts.is_empty() or sheet == null:
@@ -148,7 +195,7 @@ static func _piece(name: String, facing: int, slot: String, joint: String, place
 	var made := Piece.new()
 	made.sheet = sheet
 	made.slot = slot
-	made.flip = mirrored(facing)
+	made.flip = flip
 	made.frames = facts.frames
 	made.rises = facts.get("rises", [])
 	made.at = place
@@ -156,6 +203,6 @@ static func _piece(name: String, facing: int, slot: String, joint: String, place
 	made.area = Rect2(-own, Vector2(facts.wide, sheet.get_height()))
 	made.filled = Rect2(Vector2(facts.box[0], facts.box[1]) - own, Vector2(facts.box[2], facts.box[3]))
 	for key: String in facts:
-		if key in ["foot", "top", "base", "near", "far", "at", "muzzle"]:
+		if key in ["foot", "top", "base", "near", "far", "at", "muzzle", "socket", "feed"]:
 			made.joints[key] = Vector2(facts[key][0], facts[key][1]) - own
 	return made

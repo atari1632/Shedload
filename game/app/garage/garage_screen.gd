@@ -1,8 +1,7 @@
 class_name GarageScreen
 extends BenchScreen
-## Home: tinker with the mech, unlock parts, build, keep blueprints, and set out.
-
-const CARD := Vector2(264, 94)
+## Home: build the mech out of whatever you've collected, build upgrades, keep blueprints,
+## and set out.
 
 var name_box := LineEdit.new()
 
@@ -27,7 +26,7 @@ func _exit_tree() -> void:
 
 
 func _pages() -> Array:
-	return [["parts", "%s to fit" % ("Weapons" if tinker.part in ["left", "right"] else ("Bodies" if tinker.part == "body" else "Chassis"))], ["upgrades", "Upgrades"], ["blueprints", "Blueprints"]]
+	return [["upgrades", "Upgrades"], ["blueprints", "Blueprints"]]
 
 
 func refresh() -> void:
@@ -38,21 +37,22 @@ func refresh() -> void:
 	if name_box.get_parent() != null:
 		name_box.get_parent().remove_child(name_box)
 	super()
-	TinkerBench._empty(_top)
+	TinkerBench.empty(_top)
 	var record := Label.new()
 	record.theme_type_variation = "FaintLabel"
 	record.text = "%s, %d won" % [Words.count(_home.runs, "run"), _home.won] if _home.runs > 0 else "No runs yet"
 	_top.add_child(record)
-	TinkerBench._empty(_corner)
+	TinkerBench.empty(_corner)
+	var row := HBoxContainer.new()
 	if _run.is_empty():
-		_tool(_corner, "Set out", _chapter().text, set_out, "PrimaryButton")
-		_tool(_corner, "Test drive", "Try this mech on one map. Nothing is won or lost.", _choose_drive)
+		_tool(_corner, "Build it" if _is_new() else "Set out", _chapter().text, ready_to_go, "PrimaryButton")
 	else:
 		_tool(_corner, "Carry on with the run", "Map %d of %d. The mech out there isn't this one." % [mini(_run.finished + 1, _run.maps.size()), _run.maps.size()], app.follow, "PrimaryButton")
-		var row := HBoxContainer.new()
-		_tool(row, "Test drive", "Try this mech on one map. Nothing is won or lost.", _choose_drive)
-		_tool(row, "Give up the run", "Ends it here. You keep the cores from the maps you've finished.", _ask_give_up)
-		_corner.add_child(row)
+	_tool(row, "Test fire", "Shoot what you've built at some targets. They don't shoot back.", test_fire)
+	_tool(row, "Test drive", "Try this mech on one map. Nothing is won or lost.", _choose_drive)
+	if not _run.is_empty():
+		_tool(row, "Give up the run", "Ends it here. You keep the cores and components you've found.", _ask_give_up)
+	_corner.add_child(row)
 
 
 func _chapter() -> Dictionary:
@@ -61,42 +61,8 @@ func _chapter() -> Dictionary:
 
 func _fill() -> void:
 	match tab:
-		"parts": _fill_parts()
 		"upgrades": _fill_upgrades()
 		"blueprints": _fill_blueprints()
-
-
-func _fill_parts() -> void:
-	for item: Dictionary in game.shelf(true, tinker.part):
-		var locked: bool = item.cost > 0
-		var card := Card.make(CARD, {"title": item.name, "words": item.text, "corner": "Fitted" if item.fitted else (Words.count(item.cost, "core") if locked else ""),
-			"picture": Thumb.part(item.kind, item.id), "tint": Color(0.4, 0.42, 0.4) if locked else Color.WHITE})
-		card.tooltip_text = Words.facts(item) + ("\nLocked. You can also take one from an enemy mech, on a run you win." if locked and item.kind == "weapon" else "")
-		card.toggle_mode = true
-		card.set_pressed_no_signal(item.fitted)
-		_put(card)
-		tinker.offer(card, item.change, not locked and not item.fitted)
-		if locked:
-			card.pressed.connect(func() -> void:
-				card.set_pressed_no_signal(false)
-				_ask_unlock(item))
-		elif item.fitted:
-			card.pressed.connect(func() -> void: card.set_pressed_no_signal(true))
-
-
-func _ask_unlock(item: Dictionary) -> void:
-	if _home.cores < item.cost:
-		note("%s takes %s, and you have %d." % [item.name, Words.count(item.cost, "core"), _home.cores])
-		return
-	AskBox.put(self, "Unlock %s?" % item.name, "It takes %d of your %s, for good.\n\n%s" % [item.cost, Words.count(_home.cores, "core"), Words.facts(item)], [
-		["Unlock", func() -> void:
-			if game.unlock(item.kind, item.id):
-				game.tinker(true, item.change)
-				done()
-			else:
-				note(game.last_problem())],
-		["Not yet", func() -> void: pass],
-	])
 
 
 func _fill_upgrades() -> void:
@@ -114,21 +80,20 @@ func _fill_upgrades() -> void:
 				["Build", func() -> void: attempt(game.build(each.id))],
 				["Not yet", func() -> void: pass]]))
 		_put(card)
-	_hint("Cores come from finished maps, whether or not you win the run. %s" % (
-		"The rack holds %s, and %d on the mech now." % [Words.count(_home.rack, "mod"), _home.fitted] if _home.rack > 0 else "Mods you hold when a run ends are known here from then on, but it takes a Mod Rack to set out with one."))
+	_hint("Cores come from finished maps, whether or not you win the run.")
 
 
 func _fill_blueprints() -> void:
 	var row := HBoxContainer.new()
 	row.custom_minimum_size.x = 800
 	row.add_child(name_box)
-	_tool(row, "Keep this mech", "Saves its parts, dials and mods. The same name again replaces the old one.", _keep)
+	_tool(row, "Keep this mech", "Saves every component on it. The same name again replaces the old one.", _keep)
 	_cards.add_child(row)
 	for i: int in _home.blueprints.size():
 		var plan: Dictionary = _home.blueprints[i]
-		var card := Card.make(CARD, {"title": plan.name, "words": plan.parts, "picture": Thumb.icon("blueprint")})
+		var card := Card.make(Vector2(264, 94), {"title": plan.name, "words": plan.parts, "picture": Thumb.icon("blueprint")})
 		card.pressed.connect(func() -> void:
-			AskBox.put(self, "Rebuild as %s?" % plan.name, "The mech changes to this blueprint. How it's tuned now is lost, unless you've kept it as one too.", [
+			AskBox.put(self, "Rebuild as %s?" % plan.name, "The mech is put together from this blueprint, with something plain wherever you no longer have the component. How it is now is lost, unless you've kept it too.", [
 				["Rebuild", func() -> void: attempt(game.follow(i))],
 				["Not yet", func() -> void: pass]]))
 		_put(card, "Throw away", func() -> void:
@@ -148,8 +113,27 @@ func _keep() -> void:
 
 # ---- Leaving ----
 
+## Builds it if there's anything new to build, and asks what next. Otherwise sets out.
+func ready_to_go() -> void:
+	if not _is_new():
+		set_out()
+		return
+	build_then(func() -> void:
+		refresh()
+		var arms: Array[String] = []
+		for part: String in ["left", "right", "roof"]:
+			if not tinker.bench.parts[part].is_empty():
+				arms.append(Words.a(tinker.bench.parts[part].name))
+		AskBox.put(self, "Ready to roll", "%s on %s%s." % [tinker.bench.parts.body.name, tinker.bench.parts.chassis.name, ", with " + " and ".join(arms) if not arms.is_empty() else ""], [
+			["Set out", set_out],
+			["Test fire", test_fire],
+			["Keep tinkering", func() -> void: pass]]))
+
+
 func set_out() -> void:
 	if game.set_out(_chapter().id, randi_range(1, 2_000_000_000)):
+		# The run's mech starts as this one.
+		_built[false] = _made_of()
 		app.save()
 		app.follow()
 	else:
@@ -165,7 +149,7 @@ func _choose_drive() -> void:
 
 
 func _ask_give_up() -> void:
-	AskBox.put(self, "Give up the run?", "You keep %s from the maps you've finished, and any mods you hold are known here from now on. The rest is gone." % Words.count(_run.cores, "core"), [
+	AskBox.put(self, "Give up the run?", "You keep %s from the maps you've finished, and every component you've found. The scrap is gone." % Words.count(_run.cores, "core"), [
 		["Give up", func() -> void:
 			if game.give_up():
 				app.save()

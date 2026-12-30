@@ -66,9 +66,11 @@ func _draw() -> void:
 			left += BESIDE
 	var wide := size.x - left - 14
 	var room := wide - Look.width(corner, 13) - 8
-	Look.stencil(self, Vector2(left, 25), title.to_upper(), Look.fit(title.to_upper(), room, 17, 12, Look.letters(17)), Look.FAINT if disabled else Look.HAZARD)
+	# There's only just room for two lines of title and a foot on a low one.
+	var low := size.y < 60 and Look.fit(title.to_upper(), room, 17, 9, Look.BLOCK) < 14
+	top += Look.title(self, Vector2(left, 17 if low else 25), title.to_upper(), room, 17, Look.FAINT if disabled else Look.HAZARD)
 	Look.text(self, Vector2(size.x - 14, 24), corner, 13, Look.FAINT, 2)
 	if words != "":
 		Look.draw_flow(self, Vector2(left, top), Look.flow_in(words, Vector2(wide, size.y - top - (8.0 if foot == "" else 26.0)), 14), ink)
 	if foot != "":
-		Look.text(self, Vector2(left, size.y - 11), foot, Look.fit(foot, wide, 14, 11), foot_colour)
+		Look.text(self, Vector2(left, size.y - (5 if low else 11)), foot, Look.fit(foot, wide, 14, 11), foot_colour)
