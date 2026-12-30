@@ -72,7 +72,7 @@ func _point_to_cache() -> void:
 	var there := Vector2.INF
 	for cell: Vector2i in field.caches:
 		var at := _over(cell, 10)
-		if Rect2(Vector2.ZERO, size).has_point(at):
+		if Rect2(0, 0, size.x, size.y - 200).has_point(at):      # The rest is under the panels.
 			return
 		if at.distance_to(size / 2) < there.distance_to(size / 2):
 			there = at
