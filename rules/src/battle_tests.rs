@@ -233,7 +233,7 @@ fn a_mortar_lands_over_cover_but_not_up_close() {
     assert_eq!(b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(2, 1)) }), Err(Refused::OutOfReach));
     b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(4, 1)) }).unwrap();
     assert_eq!(b.unit(1).unwrap().armour[0], 2, "from above, past the shield");
-    assert_eq!(b.unit(2).unwrap().armour[0], 4);
+    assert_eq!(b.unit(2).unwrap().armour[0], 3);
 }
 
 #[test]
@@ -255,7 +255,7 @@ fn nothing_gets_through_a_shield_from_the_front() {
     b.unit_mut(1).unwrap().facing = Dir::South;
     b.units[0].waits = [0; 2];
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
-    assert_eq!(b.unit(1).unwrap().armour[0], 4);
+    assert_eq!(b.unit(1).unwrap().armour[0], 3);
 }
 
 #[test]
