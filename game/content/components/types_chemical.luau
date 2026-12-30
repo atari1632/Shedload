@@ -33,7 +33,7 @@ return rules.components({
 			power = -28,
 			reach = 6,
 			near = 2,
-			splash = 60,
+			splash = 50,
 			weight = 20,
 			armour = 50,
 		},

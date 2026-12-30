@@ -4,15 +4,17 @@
 
 - **Tiles** are `Vector2i(x, y)`: x along the strip, y across it.
 - **Directions** are 0 east (towards the far edge), 1 south, 2 west and 3 north.
-- **Sides** are 0 left and 1 right.
+- **Which** weapon or gadget is a number: 0 left, 1 right, 2 roof, 3 nose, 4 back and 5 belly.
+- **Parts** are `body`, `chassis`, `left`, `right` and `roof`.
 - **An aim** is a `way` (a direction) and a `spot` (a tile). A lob has a `way` of -1 and uses the `spot`.
+- **Components** are named by id, such as `twin_barrel`. `Kit` in `game/app/kit.gd` keeps everything about each, from `catalogue()`.
 
 ## Setting up
 
 | Call | Gives |
 |---|---|
 | `load(folder)` | Whether every script was good. Call it first. It also starts a new garage |
-| `catalogue()` | `chassis`, `bodies`, `weapons`, `mods`, `missions` and `chapters`, each a list |
+| `catalogue()` | `components`, `missions` and `chapters`, each a list |
 | `load_garage(text)`, then `load_run(text)` | Whether each could be read back |
 | `garage_text()`, `run_text()` | What to save. The second is `""` if there's no run |
 
@@ -20,12 +22,16 @@
 
 ## The garage
 
-| Call | Does |
+| Call | Gives or does |
 |---|---|
-| `garage()` | Gives `cores`, `runs`, `won`, `upgrades`, `blueprints`, and how many mods the `rack` holds and are `fitted` |
-| `unlock(kind, id)`, `build(upgrade)` | Spends cores |
+| `garage()` | `cores`, `runs`, `won`, `paint`, `upgrades`, `blueprints`, and what's in the `van` and how many it `van_holds` |
+| `build(upgrade)` | Spends cores on `stores`, `van` or `lathe` |
+| `pack(piece)`, `unpack(piece)` | Puts a spare in the van for the next run, or takes it out |
+| `copies()`, `copy(piece)` | What the lathe could copy and for how much, and copies it |
+| `repaint(colour)` | Paints the mech in one of the coats in `game/app/battle/coats.gd` |
 | `keep(name)`, `follow(which)`, `discard(which)` | Saves, rebuilds or throws away a blueprint |
 | `set_out(chapter, seed)` | Starts a run |
+| `stock_up()` | Fills the bins with two of everything. Only `./play.sh stocked` uses it |
 
 ## Tinkering
 
@@ -33,21 +39,21 @@ These work on the mech at home if `home` is true, and on the one in the run if n
 
 | Call | Gives or does |
 |---|---|
-| `bench(home)` | The mech in pieces: its `parts`, loose `mods`, `rig` for drawing, and `facts`, which are all its numbers |
-| `shelf(home, part)` | What else could go in one place, each with the `change` that puts it there |
+| `bench(home)` | The mech in pieces: its `parts` and their places, the `bins`, the `rig` for drawing, and `facts`, which are all its numbers |
+| `fits(home, part)` | For every component, `""` if it would go on that part, or why not |
 | `tinker(home, change)` | Makes a change |
-| `try_out(home, change)` | What `bench(home).facts` would be after a change, without making it |
+| `try_out(home, change)` | What `bench(home).facts` would be after a change, without making it. The component needn't be yours |
+| `test_fire(home)` | Takes the mech to the test range, as practice |
 
 A **change** is a dictionary:
 
 | Change | Does |
 |---|---|
-| `{"do": "turn", "part": "left", "dial": "range", "by": 1}` | Turns a dial one step |
-| `{"do": "reset", "part": "left"}` | Puts every dial back in the middle |
-| `{"do": "fit", "part": "left", "id": "laser"}` | Fits a part, at home. An `id` of `""` leaves the side bare |
-| `{"do": "fit", "part": "left", "from": 0}` | Fits a part from the stash, on a run |
-| `{"do": "strip", "part": "left"}`, `{"do": "swap"}` | Takes a weapon off, or swaps the two |
-| `{"do": "add_mod", "part": "left", "from": 0}`, `{"do": "take_mod", "part": "left", "at": 0}` | Fits a loose mod, or takes one off |
+| `{"do": "fit", "part": "left", "piece": "drum"}` | Fits a component in its place. A type or a frame replaces the whole part, and keeps whatever still fits |
+| `{"do": "drop", "part": "left", "place": "feed"}` | Takes one off. Something plain takes its place, if there has to be something |
+| `{"do": "strip", "part": "left"}` | Takes the whole weapon off |
+| `{"do": "swap"}` | Swaps the left and right weapons |
+| `{"do": "name", "part": "left", "name": "Bath Time"}` | Paints a name on. `""` goes back to its own |
 
 ## A run
 
@@ -57,14 +63,16 @@ A **change** is a dictionary:
 |---|---|
 | `battle` | Everything under Looking and Doing, then `finish()` once it's `ended` |
 | `salvage` | `take(which)`, or `go_on()` to leave the rest |
-| `workshop` | `repair(part)`, `hone(part)`, `buy(which)`, `sell(which)`, `tinker(false, change)`, then `go_on()` |
-| `over` | `come_home()`, which gives what the run earned and forgets it |
+| `workshop` | `repair(part)`, `buy(which)`, `sell(piece)`, `tinker(false, change)`, then `go_on()` |
+| `over` | `come_home()`, which gives the `cores` earned, the `pieces` brought home and those `lost`, and forgets the run |
 
-`give_up()` works in any of the first three. `App.follow()` shows the screen for the stage, so call it after anything that may change the stage.
+`give_up()` drives home from the salvage or a workshop. In the middle of a battle, it leaves the mech behind.
+
+`App.follow()` shows the screen for the stage, so call it after anything that may change the stage.
 
 ## Practice
 
-`start(mission, chassis, body, left, right, seed)` begins a battle outside any run, and `test_drive(mission, seed)` does it with the mech in the garage. While there is one, everything under Looking and Doing is about it. `stop_practice()` leaves it.
+`start(mission, chassis, body, left, right, seed)` begins a battle outside any run. Each part is a list of components, such as `"autocannon,twin_barrel,belt"`. `test_drive(mission, seed)` does it with the mech in the garage. While there is one, everything under Looking and Doing is about it. `stop_practice()` leaves it.
 
 ## Looking
 
@@ -74,18 +82,18 @@ None of these change anything.
 |---|---|
 | `map_size()` | Length and width, in tiles |
 | `tiles()` | One number a tile, row by row: ground in bits 0–1, feature in bits 2–3, high in bit 4, ramp in bit 5 |
-| `view()` | Everything else: the turn, moves, heat, both `arms`, and `units`. Your mech is unit 0, and comes first |
+| `view()` | Everything else: the turn, moves, heat, the three `arms`, the three `gadgets`, `hazards`, `drops`, `caches` and `units`. Your mech is unit 0, and comes first |
 | `reach()` | Every tile the mech can get to, with the cheapest `facing` and its `cost` |
 | `look_at_move(to, facing)` | `cost`, `path`, what `happens` on the way, and `losses` if the turn ended there |
 | `forecast()` | What ending the turn now would take from each part, and whether the mech `dies` |
-| `aims(side)` | Every aim, with the `cells` it covers |
-| `look_at_shot(side, way, spot)` | The events the shot would cause |
+| `aims(which)` | Every aim, with the `cells` it covers |
+| `look_at_shot(which, way, spot)` | The events the shot would cause |
 
-Each unit's `danger` lists the tiles it threatens and the `damage`. For a gun that follows the mech, `danger` is empty, and `watched` lists every tile it could hit the mech on.
+Each unit's `danger` lists the tiles it threatens and the `damage`. For a gun that follows the mech, `danger` is empty, and `watched` lists every tile it could hit the mech on. `ours` marks an ally, and `carries` lists what an enemy would drop if it were beaten now.
 
 ## Doing
 
-`move_to(to, facing)`, `fire(side, way, spot)` and `end_turn()` give back a list of events, in order. Each is a dictionary with a `type`. They're listed in `bridge/src/events.rs`. `undo()` takes back the last move, if nothing has been fired since.
+`move_to(to, facing)`, `fire(which, way, spot)` and `end_turn()` give back a list of events, in order. A gadget is used with `fire` as well. Each event is a dictionary with a `type`, and they're listed in `bridge/src/events.rs`. `undo()` takes back the last move, if nothing else has been done since.
 
 Play the events, then call `view()` and show that. The events are for the eye, and the view is the truth. `game/tests/play_battle_screen.gd` checks that the two agree.
 

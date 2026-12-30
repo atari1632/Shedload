@@ -9,6 +9,6 @@ return rules.components({
 		{ name = "Hydraulic Springs", text = "Lean into it. Tracks and wheels turn for nothing.", fits = { "wheels", "tracks" }, price = 12, free_turns = true, draw = 15, weight = 10 },
 		{ name = "Rocker", text = "Every corner goes up and down by itself, so rough ground is cheaper.", price = 10, grip = 1, carries = -8, weight = 5 },
 		{ name = "Active Springs", text = "It feels the ground coming. One more move, and less of a shove.", price = 16, speed = 1, braced = 1, draw = 18, weight = 9 },
-		{ name = "Locked Springs", text = "Welded solid. Nothing shifts you, you included.", price = 9, braced = 4, armour = 45, speed = -1, weight = 5, carries = 12 },
+		{ name = "Locked Springs", text = "Welded solid. Nothing shifts you, you included.", price = 9, braced = 4, armour = 45, speed = -1, weight = 4, carries = 20 },
 	},
 })

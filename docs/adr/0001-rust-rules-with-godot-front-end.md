@@ -2,7 +2,7 @@
 
 We use DeckGame's structure: all rules in a Rust library with no knowledge of graphics, and Godot for drawing, animation and clicks, joined by the godot-rust bindings. DeckGame's own record explains the choice between engines, and its reasons hold here too.
 
-It matters more in this game. A tinkerer's game stands or falls on whether every part, dial and mod is worth choosing, and the only way to check thousands of builds is to have an automatic player fight with them.
+It matters more in this game. A tinkerer's game stands or falls on whether every component is worth choosing, and the only way to check thousands of builds is to have an automatic player fight with them.
 
 ## Consequences
 

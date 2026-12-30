@@ -12,6 +12,6 @@ DeckGame's cards react to events in ways that are awkward to describe as data. A
 ## Consequences
 
 - Automatic battles run on every core at once.
-- A new number, dial or combination of traits needs only a script. A new kind of trait or attack shape needs Rust.
+- A new component, enemy or combination of traits needs only a script. A new kind of trait or attack shape needs Rust.
 - If parts outgrow this, hooks can be added the way DeckGame does it, for those parts alone.
 - Scripts still get no clock, files or chance of their own, and `luau-analyze` still checks them.

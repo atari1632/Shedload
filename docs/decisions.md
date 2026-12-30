@@ -1,6 +1,6 @@
 # Decisions
 
-Choices made while building, with the reason and how hard each is to undo. The ones most worth a look are marked **Check this**.
+Choices made while building, with the reason and how hard each is to undo. The ones most worth a look are marked **Check this**. Some of the early ones were replaced when everything became buildable, and say so.
 
 ## Before the first playtest
 
@@ -8,7 +8,7 @@ Choices made while building, with the reason and how hard each is to undo. The o
 |---|---|---|---|
 | 1 | **Check this.** The strip runs from top left to bottom right | You see the mech's front and both weapons. The other way, you mostly see its back. Press V to compare | Easy until there's art: `Iso.down` in `game/app/battle/iso.gd` |
 | 2 | **Check this.** Facing decides which part a hit lands on, and which weapon can answer | It makes where you put your armour matter, and gives every move a second question | Hard |
-| 3 | A wrecked part isn't lost. It stops working until it's repaired | Permanent losses were too stiff in DeckGame's playtest | Easy |
+| 3 | A wrecked part isn't lost. It stops working until it's repaired. Losing the whole mech is another matter: see 40 | Permanent losses were too stiff in DeckGame's playtest | Easy |
 | 4 | **Check this.** Enemies aim at tiles, not at the mech | Stepping away works, and enemies can be made to hit each other | Hard |
 | 5 | Scripts are read once and become plain data. DeckGame runs its scripts during a fight | Automatic battles run on every core, so balance can be measured in seconds. See [ADR 0002](adr/0002-scripts-are-read-once.md) | Moderate |
 | 6 | Sentry guns cover all four lanes, husk walkers swing at three tiles, and groups have three or four enemies | With smaller threats, a careful automatic player almost never lost any armour | Easy |
@@ -25,18 +25,16 @@ Choices made while building, with the reason and how hard each is to undo. The o
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 15 | **Check this.** Runs are balanced so that an "ordinary" automatic player wins 50 to 70%. It now wins 63% | It's a careful player that stops looking every third turn. That's my guess at a person, so your own runs count for more | Easy, in `game/content` |
-| 16 | **Check this.** Damage carries over from map to map, and repairs compete with buying and honing | Otherwise scrap would have no hard choices in it | Easy |
+| 15 | **Check this.** Runs are balanced so that an "ordinary" automatic player wins 50 to 70%. It now wins 56% | It's a careful player that stops looking every third turn. That's my guess at a person, so your own runs count for more | Easy, in `game/content` |
+| 16 | **Check this.** Damage carries over from map to map, and repairs compete with buying | Otherwise scrap would have no hard choices in it | Easy |
 | 17 | Changing anything on the mech is free, in the garage and in workshops | Tinkering is the point of the game, so nothing should discourage it | Easy |
-| 18 | A dial's step up costs what its step down pays, and speed costs most | In 6,000 automatic battles, speed was worth far more than anything else | Easy, in each part's script |
-| 19 | Tracks have 4 speed, not the 3 that was planned | At 3 they won 17% of automatic runs, against 65% for legs. At 4 they win 61% | Easy |
+| 18 | *Replaced by 36.* A dial's step up costs what its step down pays | | |
+| 19 | Tracks go as fast as legs, not slower as planned | A move slower, they won 17% of automatic runs, against 65% for legs | Easy |
 | 20 | Cores are paid for each finished map, even if the run is lost | A lost run still gets you somewhere | Easy |
-| 21 | Weapons taken off an enemy mech are unlocked at home only if the run is won. Mods are known at home however it ends | It gives the last map a prize, and keeps a lost run from feeling empty | Easy |
+| 21 | *Replaced by 40.* Weapons taken off an enemy mech are unlocked at home only if the run is won | | |
 | 22 | A run is saved as its start and its choices, after every choice. Changing the scripts makes an unfinished run unloadable, and the file is set aside | A saved run can't disagree with the rules. While the numbers still change, expect to lose a run now and then. The garage always survives | Moderate |
-| 23 | You start with legs or tracks, two bodies and four weapons. Wheels, the Bulwark, the harpoon and the mortar cost 4 to 6 cores each | Something to look forward to after the first run | Easy, `unlock` in each script |
-| 24 | The test bench is gone. The garage's test drive does its job | One place to build a mech, not two | |
-
-**Known weak spots,** from the automatic battles: the Swivel Mount and Climbing Claws hardly help, and neither does the armour dial on a chassis. On tracks, the speed dial is still worth more than it costs, so it only goes up 1 step.
+| 23 | *Replaced by 39.* You start with some of the parts, and unlock the rest with cores | | |
+| 24 | One place to build a mech, the garage, with a test drive on any map | There were two, and the other did nothing more | |
 
 ## The art test
 
@@ -49,7 +47,35 @@ Choices made while building, with the reason and how hard each is to undo. The o
 | 29 | Only chassis and enemies that move have walking frames. The body follows the chassis, and arms kick back in code | Every part would otherwise need its own frames for every chassis | Easy to add to |
 | 30 | Walking a tile takes 0.17 seconds, up from 0.12 | The steps couldn't be seen at the old speed | Easy, in `_play_moves` |
 | 31 | Scrub is paler than trees | You can walk through one and not the other | Easy, in `art/pack.py` |
-| 32 | Parts are shown on cards and buttons by their own field pictures. Only mods, upgrades, scrap and cores have icons | What you pick is what you see on the mech, and it cost nothing to paint | Easy |
+| 32 | Parts are shown on cards and buttons by their own field pictures. Components have icons | What you pick is what you see on the mech, and it cost nothing to paint | Easy |
 | 33 | Wrecked parts smoke, as well as going dark | You can tell at a glance which arm is gone, on your mech and on the Warden | Easy |
 | 34 | The pointer that shows which way a machine faces lies further out for wide ones, and over the next tile's ground | Tracks hid it going away from you, and the ground hid it coming towards you | Easy, in `unit_view.gd` |
 | 35 | Only the dark belts of the tracks move | The painter let the yellow guards shimmer as well | Easy, in `art/pack.py` |
+
+## Building everything yourself
+
+You asked for this after playing: at least 200 components, a proper building screen, drops from enemies and more variety. You chose that only matching sizes fit, that what's fitted is lost with the mech, an exploded drawing, and a gun on the roof.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 36 | Dials, points, honing and mods are gone. Everything is built from 275 components | Nudging a number wasn't tinkering | Hard |
+| 37 | Damage, armour, heat and weight went up tenfold | An autocannon that did 3 left no room for 20 kinds of barrel to differ | Hard |
+| 38 | There's a third limit, power. Going over it makes heat every turn, and doesn't stop anything working | Lasers and coils needed a cost that guns don't have, and a hard limit would only be in the way | Easy |
+| 39 | Plain components never run out, and a new garage has 46 others | Losing a mech can't leave you stuck, and the first one can already be odd | Easy, in `garage/start.luau` |
+| 40 | **Check this.** Lose the mech and you lose what's fitted. The van always gets home, and you can drive home from any workshop | You chose the first. The rest is so that keeping something safe is a choice, and not only luck | Moderate |
+| 41 | No component is simply better than another, and a test makes sure | Otherwise a bigger number would replace tinkering | Easy, but don't |
+| 42 | Enemies carry a component about one time in three, and you can see what before you decide to fight | It gives you a reason to go out of your way | Easy, in `battle.rs` |
+| 43 | A beaten mech drops the best component of each part that still worked | How you beat it matters, and not only whether | Easy |
+| 44 | Missions ask for "any gun" and not for names, and rivals are built at random | No two runs should match | Easy |
+| 45 | Seven daft components are never for sale, and turn up about once a run | You asked for comedy, not too much of it, as rare drops | Easy |
+| 46 | Lions with nobody left to bite come after the mech | You asked for it. It's also the only thing that makes a lion a risk | Easy |
+| 47 | Barrels, nozzles, lenses and heads are drawn by a script at the exact angle of the ground, and not painted | Painted ones looked bent, because the painter guessed at the angle | Moderate |
+| 48 | A weapon's back is made by tilting its side view, for the same reason | | Easy, for each weapon |
+| 49 | Eight coats of paint for the mech are made by changing its yellow in code | They cost nothing to paint, and more can be added in one line | Easy, in `coats.gd` |
+| 50 | **Check this.** Your mines hop at the first enemy to move within a tile, and a mine layer can toss one under somebody | When they waited to be trodden on, a Mine Layer won 29% of automatic battles and doubling its damage barely helped, because most enemies stop short of you. Now it wins 71%, against 79% for all mechs | Easy |
+| 51 | The Clear and Warden maps have one gun fewer, and no extra armour on anybody | With all the new enemies, an ordinary player won only 32% of runs | Easy |
+
+**Known weak spots,** from the automatic battles:
+
+- The Skeleton body is the riskiest, as it should be. It wins 70% of battles, against 79% for all mechs.
+- Jump Jets and the Ram Plate have been cut twice, and may still be a little too good.

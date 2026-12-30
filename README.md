@@ -1,8 +1,8 @@
 # MechGame
 
-A turn-based, isometric mech game for tinkerers. You cross a strip of hostile country a tile at a time, beat the machines in the way, and rebuild your mech between maps.
+A turn-based, isometric mech game for tinkerers. You home-brew a war machine from barrels, engines, armour plate and whatever else you can find, cross a strip of hostile country in it a tile at a time, and take what you beat home to build with.
 
-It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to. All of it is painted: every part, enemy, mod and kind of ground. There's no sound yet.
+It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to. There are 275 components to build with and 25 enemies to try them on, all painted. There's no sound yet.
 
 ## Play it
 
@@ -17,18 +17,19 @@ Both files must be executable. Then run one of these:
 
 ```bash
 ./play.sh          # the game
-./check.sh         # every test, in a few seconds
+./play.sh stocked  # the same, in a separate garage with two of every component
+./check.sh         # every test, in about 20 seconds
 ```
 
 The first start takes a few minutes, because it builds the rules.
 
-To go straight to a practice battle, name any of its parts. The same seed always gives the same map:
+To go straight to a practice battle, name any of its parts, each as a list of components. Something plain goes wherever you name nothing. The same seed always gives the same map:
 
 ```bash
-./play.sh mission=warden chassis=tracks body=bulwark left=mortar right=harpoon seed=4
+./play.sh mission=warden chassis=crawler body=bulwark left=autocannon,twin_barrel,belt right=harpoon seed=4
 ```
 
-Your garage and any unfinished run are saved in `~/.local/share/godot/app_userdata/MechGame/saves`. A file that can't be read is renamed, never deleted.
+Your garage and any unfinished run are saved in `~/.local/share/godot/app_userdata/MechGame/saves`. The stocked garage is beside it, in `stocked`. A file that can't be read is renamed, never deleted.
 
 ## Find your way around
 
@@ -41,23 +42,25 @@ Your garage and any unfinished run are saved in `~/.local/share/godot/app_userda
 | `rules/` | All the rules, in Rust, with automatic players in `rules/examples` |
 | `bridge/` | Connects the rules to Godot |
 | `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
-| `art/` | The pictures as they came from PixelLab, and the script that turns them into the game's |
-| `game/content/` | One Luau script for each part, mod, enemy, mission and chapter |
+| `art/` | The pictures as they came from PixelLab, and the scripts that turn them into the game's |
+| `game/content/` | The components, enemies, missions and chapters, as Luau scripts |
 | [docs/writing-content.md](docs/writing-content.md) | How to write them |
 | [docs/adding-art.md](docs/adding-art.md) | How to paint a part or an enemy |
 | [docs/bridge.md](docs/bridge.md) | Everything a screen can ask the rules |
 
 ## Try things out
 
-These play automatic battles and print what happened. Add `--release`, or they're slow.
+These play automatic battles and print what happened. Keep `--release`, or they're slow.
 
 ```bash
-cargo run --release --example battles -- 600                # many random mechs: how each part does
-cargo run --release --example battles -- 600 clumsy         # the same, by a player who ignores threats
 cargo run --release --example runs -- 400                   # whole runs, by an ordinary player
-cargo run --release --example builds -- 6000                # what each dial and mod is worth
-cargo run --release --example hand -- cross 4 legs hauler shotgun laser "m3,6e end"   # play one yourself, in text
-cargo run --release --example show -- cross 3 legs hauler shotgun laser   # one battle, turn by turn
+cargo run --release --example runs -- 400 clumsy            # the same, by one who ignores threats
+cargo run --release --example battles -- 2000 plain         # single battles: how each frame and weapon does
+cargo run --release --example builds -- 4000                # what each component is worth
+cargo run --release --example list -- barrel                # every component for one place
+cargo run --release --example list -- autocannon,twin_barrel,belt         # what a weapon comes to
+cargo run --release --example hand -- cross 4 strider hauler scattergun laser "m3,6e end"   # play one yourself, in text
+cargo run --release --example show -- cross 3 strider hauler scattergun laser   # one battle, turn by turn
 ```
 
-To save pictures without opening a window, use `game/tests/shoot.gd` for a battle or a whole run, and `game/tests/parade.gd` for every painted mech at once. The command is at the top of each file.
+To save pictures without opening a window, use `game/tests/shoot.gd` for the screens and `game/tests/parade.gd` for painted machines in all four directions. The command is at the top of each file.

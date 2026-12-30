@@ -1,13 +1,141 @@
 # MechGame
 
-A turn-based tinkerer's game in which one mech crosses a strip of hostile country at a time, and is rebuilt between crossings.
+A turn-based tinkerer's game in which one home-made mech crosses a strip of hostile country at a time, and is rebuilt between crossings from whatever was found on the way.
 
 "MechGame" is a working title.
 
 ## Language
 
+### Building
+
+**Component**:
+The smallest thing that can be fitted, such as a barrel, an engine or a sheet of armour.
+_Avoid_: Piece (except in code), item, mod, upgrade
+
+**Part**:
+A chassis, a body or a weapon, put together from components. Each has its own armour.
+_Avoid_: Module, limb, assembly
+
+**Place**:
+Where on a part a component goes. Each takes one component, of one sort.
+_Avoid_: Slot, socket (except for where it's painted)
+
+**Frame**:
+The main component of a chassis or a body, which decides what other places it has.
+_Avoid_: Base, hull, platform
+
+**Type**:
+The main component of a weapon, which decides its size, how it hits and what other places it has.
+_Avoid_: Receiver, class, kind
+
+**Size**:
+Light, medium or heavy. A weapon is the size of its type, and its components must match.
+_Avoid_: Weight class, tier
+
+**Adapter**:
+A component that lets one other, a size up or down, fit anyway.
+_Avoid_: Converter
+
+**Plain**:
+A component that never runs out, so there's always something to build with.
+_Avoid_: Basic, common, starter
+
+**Rare**:
+A component that's never for sale, and is only found on an enemy now and then.
+_Avoid_: Legendary, epic, unique
+
+**Mech**:
+The player's machine: one chassis, one body, and a weapon on each side. Some bodies take a third on the roof.
+_Avoid_: Robot, player, character
+
+**Chassis**:
+The part the mech moves on: legs, wheels, tracks or a hover skirt.
+_Avoid_: Motion type, legs (for all of them), drive
+
+**Body**:
+The part that carries the weapons and the gadgets and cools them, and whose loss ends the run.
+_Avoid_: Torso, core, hull
+
+**Weapon**:
+The part on the left, the right or the roof of the body.
+_Avoid_: Arm (except when describing where it is), gun (except for one with a barrel), tool
+
+**Gadget**:
+A component on the body's nose, back or belly that does something when it's used, and has its own button.
+_Avoid_: Ability, skill, system
+
+**Feed**:
+The component that decides how many shots a weapon holds, how many it can fire in a turn, and how long it takes to reload.
+_Avoid_: Magazine (that's one of them), ammo
+
+**Load**:
+The component that decides what happens when a weapon hits.
+_Avoid_: Ammo, round
+
+**Bench**:
+The screen where a mech is built, as an exploded drawing. It's in the garage and in workshops.
+_Avoid_: Editor, loadout screen
+
+**Bins**:
+Every component that's owned and not fitted.
+_Avoid_: Inventory, stash, storage
+
+**Test range**:
+A field with things to shoot at, to try a mech that's still on the bench.
+_Avoid_: Sandbox, tutorial
+
+### Limits
+
+**Weight**:
+What the body, the weapons and their components add up to. More than the chassis carries costs speed.
+_Avoid_: Mass
+
+**Power**:
+What lasers, coils and some gadgets draw, and the body supplies. Drawing more than that makes heat every turn.
+_Avoid_: Energy (that's a kind of damage), electricity
+
+**Heat**:
+What firing adds to the mech, and the body takes away at the end of each turn.
+_Avoid_: Temperature
+
+**Speed**:
+How many moves the mech has each turn.
+_Avoid_: Action points, movement points
+
+**Reload**:
+How many turns a weapon must wait once its feed is empty.
+_Avoid_: Cooldown, recharge
+
+### Damage
+
+**Armour**:
+How much damage a part takes before it's wrecked.
+_Avoid_: Health, hit points, defence
+
+**Plating**:
+What's taken off every round that hits, whatever its size, so many small rounds suffer most.
+_Avoid_: Damage reduction, toughness
+
+**Kind of damage**:
+Ballistic, explosive, energy or chemical. Acid and fire are chemical.
+_Avoid_: Element, damage type
+
+**Wrecked**:
+A part with no armour left. It does nothing until it's repaired.
+_Avoid_: Destroyed, lost, broken
+
+**Ram**:
+What a side with no working weapon does: a little damage to the next tile, and a shove.
+_Avoid_: Punch, melee, bash
+
+**Hazard**:
+Something lying on a tile: flames, acid, smoke, oil or a mine.
+_Avoid_: Trap, effect, zone
+
+### The road
+
 **Run**:
-One attempt at a chapter, from the home garage to the last map or the loss of the body.
+One attempt at a chapter, from the garage to the last map, the drive home or the loss of the mech.
 _Avoid_: Campaign, expedition, playthrough
 
 **Chapter**:
@@ -22,73 +150,13 @@ _Avoid_: Level, stage, board
 What has to be done on a map: Cross, Find or Clear.
 _Avoid_: Quest, objective, goal
 
-**Mech**:
-The player's machine: one chassis, one body and two weapons.
-_Avoid_: Robot, player, character
-
-**Part**:
-A chassis, a body or a weapon. Each has its own armour.
-_Avoid_: Component, module, limb
-
-**Chassis**:
-The part the mech moves on: wheels, tracks or legs.
-_Avoid_: Motion type, legs (for all three), drive
-
-**Body**:
-The part that carries the weapons and cools them, and whose loss ends the run.
-_Avoid_: Torso, core, hull
-
-**Weapon**:
-The part on one side of the body. The left one and the right one.
-_Avoid_: Arm (except when describing where it is), gun, tool
+**Turn**:
+The player's moves and shots, then everything the enemies do.
+_Avoid_: Round (that's one bullet), phase
 
 **Facing**:
 The one of four directions the mech or an enemy looks in, which decides where its weapons reach and what a hit strikes.
 _Avoid_: Orientation, heading
-
-**Armour**:
-How much damage a part takes before it's wrecked.
-_Avoid_: Health, hit points, defence
-
-**Wrecked**:
-A part with no armour left. It does nothing until it's repaired.
-_Avoid_: Destroyed, lost, broken
-
-**Heat**:
-What firing adds to the mech, and the body takes away at the end of each turn.
-_Avoid_: Energy, power
-
-**Reload**:
-How many turns a weapon must wait after it's fired. A weapon that waits for none can fire every turn.
-_Avoid_: Cooldown, recharge
-
-**Ram**:
-What a side with no working weapon does: a little damage to the next tile, and a shove.
-_Avoid_: Punch, melee, bash
-
-**Speed**:
-How many moves the mech has each turn.
-_Avoid_: Action points, movement points
-
-**Turn**:
-The player's moves and shots, then everything the enemies do.
-_Avoid_: Round, phase
-
-**Threat**:
-What an enemy has shown it will do at the end of this turn, and the tiles it will hit.
-_Avoid_: Intent, telegraph, warning
-
-**Enemy**:
-Any machine that acts against the mech.
-_Avoid_: Monster, mob, foe
-
-**Asleep**:
-An enemy that hasn't noticed the mech, and does nothing.
-_Avoid_: Idle, inactive, dormant
-
-**Alarm**:
-The turn from which hunters start to arrive behind the mech.
-_Avoid_: Timer, turn limit
 
 **Ground**:
 What a tile is made of: grass, road, mud or water.
@@ -99,16 +167,52 @@ The step between low and high ground.
 _Avoid_: Cliff, wall, elevation
 
 **Scrub**:
-A small obstacle that tracks crush, legs step over and wheels can't pass.
+A small obstacle that tracks crush, legs step over and most wheels can't pass.
 _Avoid_: Bush, debris
 
-**Dial**:
-A stat of a part that can be turned up or down, paid for by turning another the other way.
-_Avoid_: Slider, tuning, setting
+**Alarm**:
+The turn from which hunters start to arrive behind the mech.
+_Avoid_: Timer, turn limit
 
-**Mod**:
-Something fitted into a part's slot that changes how it behaves.
-_Avoid_: Upgrade, attachment, perk
+**Cache**:
+A box on a map with scrap in it, opened by passing over it.
+_Avoid_: Chest, crate, pickup
+
+### Enemies and friends
+
+**Enemy**:
+Any machine that acts against the mech.
+_Avoid_: Monster, mob, foe (except in code)
+
+**Threat**:
+What an enemy has shown it will do at the end of this turn, and the tiles it will hit.
+_Avoid_: Intent, telegraph, warning
+
+**Asleep**:
+An enemy that hasn't noticed the mech, and does nothing.
+_Avoid_: Idle, inactive, dormant
+
+**Helper**:
+An enemy with no weapon, that does something for the others.
+_Avoid_: Support, healer
+
+**Rival**:
+Another tinkerer's mech, built from the same components as yours, and never the same twice.
+_Avoid_: Boss, elite
+
+**Ally**:
+Something a weapon lets out that fights on the mech's side, mostly.
+_Avoid_: Pet, minion, summon
+
+**Drop**:
+A component an enemy was carrying, lying where it fell until something picks it up.
+_Avoid_: Loot, reward
+
+### Between maps
+
+**Salvage**:
+What can be taken after a map: a component or some scrap.
+_Avoid_: Loot, reward, drop (that's from an enemy)
 
 **Scrap**:
 The currency collected on maps and spent in workshops.
@@ -118,44 +222,42 @@ _Avoid_: Gold, money, resources
 The stop between two maps of a run, where the mech is repaired and rebuilt.
 _Avoid_: Shop, garage, camp
 
+**Van**:
+What holds the spare components on a run. It always gets home.
+_Avoid_: Bag, backpack, stash
+
+**Driving home**:
+Ending a run early from a workshop, with everything.
+_Avoid_: Extract, retreat, quit
+
 **Garage**:
-Home, between runs, where parts are unlocked and permanent upgrades are built.
+Home, between runs, where the bins are and permanent upgrades are built.
 _Avoid_: Workshop, base, hub
-
-**Salvage**:
-What can be taken after a map: a part, a mod or some scrap.
-_Avoid_: Loot, reward, drops
-
-**Cache**:
-A box on a map with scrap in it, opened by passing over it.
-_Avoid_: Chest, crate, pickup
-
-**Point**:
-What a step on a dial costs or pays. Each part has its own.
-_Avoid_: Skill point, budget
-
-**Hone**:
-To buy a part one more point in a workshop, for the rest of the run.
-_Avoid_: Upgrade, level up
-
-**Stash**:
-The spare parts and loose mods carried on a run.
-_Avoid_: Inventory, bag, storage
 
 **Core**:
 The currency earned by finishing maps, and spent in the garage.
 _Avoid_: Gem, token, experience
 
+**Lathe**:
+A garage upgrade that copies a component you own, for cores.
+_Avoid_: Crafting, printer
+
 **Blueprint**:
-A saved mech, with its parts, dials and mods.
+A saved mech, with all its components.
 _Avoid_: Loadout, preset, build
+
+**Coat**:
+One of the eight colours the mech can be painted.
+_Avoid_: Skin, theme, livery
 
 ## Relationships
 
 - A **Run** is one **Chapter**, which is a series of **Maps** with a **Workshop** between each two
 - A **Map** has exactly one **Mission**
-- A **Mech** has exactly one **Chassis**, one **Body**, and up to two **Weapons**
-- A **Weapon** reaches the way the **Mech** faces, and to its own side
+- A **Mech** has exactly one **Chassis**, one **Body**, and up to two **Weapons**, or three if its **Body** has a roof mount. A roof **Weapon** is always light
+- A **Part** has one main **Component**, a **Frame** or a **Type**, which decides its other **Places**
+- A **Component** goes in one sort of **Place**, on the **Sizes** and sorts of **Part** it says it fits
+- A **Weapon** reaches the way the **Mech** faces and to its own side, unless its mount says otherwise
 - A hit from the front strikes the **Body**, from a side that side's **Weapon**, and from behind the **Chassis**
 - A hit that would strike a **Wrecked** part strikes the **Body** instead
 - Damage beyond a part's **Armour** is lost, and never carries over to another part
@@ -163,20 +265,28 @@ _Avoid_: Loadout, preset, build
 - One **Enemy**, the Gun Hound, is the exception: its **Threat** follows the **Mech** for as long as it can see it
 - An **Enemy** attacks first and moves second, so a new **Threat** is always seen before it lands
 - A side with no working **Weapon** can always **Ram**, so no battle is ever past winning
-- Going past the **Heat** limit damages the **Weapon** that was fired
-- Weight beyond what the **Chassis** carries costs **Speed**
-- Height matters: a shot can't pass a **Ledge** from below, and passes over trees and scrub from above
+- Going past the **Heat** limit damages the **Part** that made the heat
+- Your mine hops at the first **Enemy** to move within a tile of it. Theirs only go off under whatever steps on them
+- An ordinary **Enemy** carries one **Component** at most. A mech **Drops** the best one of each **Part** that still worked when it was beaten
+- A **Drop** is picked up by passing within a tile. Clearing the **Map** picks up all of them
 - **Salvage** comes after each **Map** but the last, and then the **Workshop**
 - Damage stays on a **Part** until it's repaired in a **Workshop**
-- **Scrap** and **Honed** points last for one **Run**. **Cores** are kept however a **Run** ends. Unlocks and what's built in the **Garage** last for good
+- What's in the **Van** always gets home. What's fitted to the **Mech** only does if the **Mech** does
+- **Scrap** lasts for one **Run**. **Cores**, **Components** and what's built in the **Garage** are kept from run to run
 
 ## Example dialogue
 
 > **Dev:** "If the left **Weapon** is **Wrecked** and something hits that side, is the hit wasted?"
 > **Designer:** "No, it strikes the **Body**. A **Wrecked** part is a hole in your cover, not a shield."
+>
+> **Dev:** "And if the run is lost with that **Weapon** still fitted?"
+> **Designer:** "Then every **Component** on it is gone, except the **Plain** ones, which never run out. The spares in the **Van** are fine."
 
 ## Flagged ambiguities
 
+- "part" could mean a whole weapon or one barrel. Resolved: a **Part** is the whole thing, and a barrel is a **Component**.
+- "type" could mean a weapon or a kind of damage. Resolved: a **Type** is a weapon's main component. Damage comes in kinds.
 - "garage" could mean home or the stop between maps. Resolved: the **Garage** is home, and a **Workshop** is on the road.
-- "arm" could mean the weapon or where it is. Resolved: the part is a **Weapon**, on the left or the right.
-- "level" could mean a map, height, or a part's quality. Resolved: a **Map**, and high or low ground. Parts have no levels.
+- "arm" could mean the weapon or where it is. Resolved: the part is a **Weapon**, on the left, the right or the roof.
+- "level" could mean a map, height, or a part's quality. Resolved: a **Map**, and high or low ground. Components have no levels.
+- "round" could mean a turn or a bullet. Resolved: a round is one bullet, and a **Turn** is a turn.

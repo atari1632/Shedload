@@ -5,7 +5,7 @@ return rules.components({
 	place = "engine",
 	list = {
 		{ name = "Lawnmower", text = "Pull the cord. Pull it again.", plain = true, price = 5, speed = 2, weight = 6 },
-		{ name = "Tractor", text = "Slow, but it would pull a church.", price = 10, speed = 2, carries = 30, weight = 13 },
+		{ name = "Tractor", text = "Slow, but it would pull a church.", price = 10, speed = 2, carries = 26, weight = 13 },
 		{ name = "Petrol V8", text = "Out of something with flames painted on it.", price = 13, speed = 3, weight = 15, idle = 6 },
 		{ name = "Racing V12", text = "Two more moves, and it glows. So will you.", price = 17, speed = 4, weight = 17, idle = 14, armour = -10 },
 		{ name = "Diesel", text = "Turns a dynamo while it's at it.", price = 11, speed = 2, carries = 15, supply = 25, weight = 14, idle = 2 },

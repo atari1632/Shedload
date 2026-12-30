@@ -169,9 +169,9 @@ fn choices(battle: &Battle, last: Option<&Action>) -> Vec<Action> {
         let Ok(attack) = battle.ready(side) else { continue };
         for aim in battle.aims(side) {
             if attack.mines {
-                // On the way to the mech, right in front of somebody.
+                // Under somebody, beside them, or on their way to the mech.
                 let Aim::Spot(spot) = aim else { continue };
-                if battle.enemies().any(|u| u.awake && u.cell.apart(spot) == 1 && spot.apart(mech.cell) < u.cell.apart(mech.cell)) {
+                if battle.enemies().any(|u| u.awake && (u.cell == spot || u.cell.apart(spot) <= 3 && spot.apart(mech.cell) < u.cell.apart(mech.cell))) {
                     found.push(Action::Fire { side, aim });
                 }
                 continue;

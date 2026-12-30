@@ -7,7 +7,7 @@ return rules.mission({
 	goal = "clear",
 	length = 30,
 	groups = {
-		{ "any light", "any gun", "any light", "Mine Crab", "any gun" },
+		{ "any light", "any gun", "any light", "Mine Crab" },
 		{ "any gun", "any heavy", "any helper", "any light", "any light" },
 		{ "any fixed", "Rival", "any gun", "any light" },
 	},
@@ -15,5 +15,4 @@ return rules.mission({
 	alarm = 18,
 	hunters = { "any light", "Mine Crab" },
 	pay = 8,
-	tough = 30,
 })

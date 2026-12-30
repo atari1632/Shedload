@@ -713,7 +713,7 @@ impl Battle {
                 aims.retain(|aim| match aim {
                     // A shot round a corner only goes where it can get to.
                     Aim::Spot(spot) if attack.shape == Shape::Corner => self.strikes(mech, &attack, *aim).1.last() == Some(spot),
-                    Aim::Spot(spot) if attack.mines => self.map.tile(*spot).open() && self.unit_at(*spot).is_none(),
+                    Aim::Spot(spot) if attack.mines => self.map.tile(*spot).open() && self.unit_at(*spot).is_none_or(|u| !self.ours(u) && self.going_of(u).drive != Drive::Air),
                     _ => true,
                 });
                 aims
@@ -1121,6 +1121,19 @@ impl Battle {
         true
     }
 
+    /// One of your mines hops at the first enemy to move within a tile of it, and one of
+    /// theirs goes off if they tread on it. Either way, that's as far as they get. Gives
+    /// where it was.
+    fn hopped_at(&self, path: &mut Vec<Cell>) -> Option<Cell> {
+        if path.len() < 2 {
+            return None;
+        }
+        let mines: Vec<&Hazard> = self.hazards.iter().filter(|h| h.what == Lying::Mine).collect();
+        let (at, mine) = path.iter().enumerate().find_map(|(at, c)| mines.iter().find(|m| m.cell.apart(*c) <= i32::from(m.ours)).map(|m| (at, m.cell)))?;
+        path.truncate(at + 1);
+        Some(mine)
+    }
+
     /// Ends somebody else's path at the first oil on it.
     fn slip(&self, path: &mut Vec<Cell>) -> bool {
         let Some(at) = path.iter().skip(1).position(|c| self.lying(*c, Lying::Oil)) else { return false };
@@ -1129,11 +1142,16 @@ impl Battle {
     }
 
     fn set_off(&mut self, cell: Cell) {
-        let Some(at) = self.hazards.iter().position(|h| h.cell == cell && h.what == Lying::Mine) else { return };
+        self.hop(cell, cell);
+    }
+
+    /// Sets a mine off on another tile than it was on.
+    fn hop(&mut self, from: Cell, cell: Cell) {
+        let Some(at) = self.hazards.iter().position(|h| h.cell == from && h.what == Lying::Mine) else { return };
         let attack = self.hazards.remove(at).attack;
         let around: Vec<Cell> = Dir::ALL.iter().map(|d| cell.step(*d)).filter(|c| attack.splash > 0 && self.map.has(*c)).collect();
         self.tell(|| Event::Burst { cell, cells: around.clone() });
-        self.tell(|| Event::Cleared { cell, what: Lying::Mine });
+        self.tell(|| Event::Cleared { cell: from, what: Lying::Mine });
         if let Some(on) = self.unit_at(cell).copied() {
             // It comes from underneath.
             let part = if self.rig_of(&on).is_some() && on.left_of(Part::Chassis) > 0 { Part::Chassis } else { Part::Body };
@@ -1280,8 +1298,8 @@ impl Battle {
             let mut plan = crate::enemy::plan(self, i, &mut covered);
             let flies = self.going_of(&self.units[i]).drive == Drive::Air;
             let slipped = !flies && self.slip(&mut plan.path);
-            let mine = !flies && self.cut_short(&mut plan.path);
-            if mine || slipped {
+            let mine = if flies { None } else { self.hopped_at(&mut plan.path) };
+            if mine.is_some() || slipped {
                 plan.cell = *plan.path.last().expect("something is on it");
                 plan.threats = [None; SIDES];
             }
@@ -1315,8 +1333,8 @@ impl Battle {
             if plan.threats.iter().any(Option::is_some) {
                 self.tell(|| Event::Threatened { unit: id });
             }
-            if mine {
-                self.set_off(plan.cell);
+            if let Some(mine) = mine {
+                self.hop(mine, plan.cell);
             }
             self.meddle(id);
         }

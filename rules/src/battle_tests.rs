@@ -639,20 +639,36 @@ fn flames_burn_whoever_stands_in_them_and_go_out() {
 }
 
 #[test]
-fn a_mine_stops_whoever_steps_on_it() {
+fn a_mine_hops_at_whoever_moves_beside_it() {
     let mut b = changed(&["............"], ["legs", "hauler", "mortar", ""], at(1, 0), &[("husk_walker", at(6, 0))], |r| {
         let a = &mut left(r).attack;
         (a.mines, a.near, a.reach, a.splash) = (true, 1, 4, 0);
     });
-    assert!(!b.aims(LEFT).contains(&Aim::Spot(at(6, 0))), "not under somebody");
     b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(4, 0)) }).unwrap();
     assert!(b.lying(at(4, 0), Lying::Mine));
     let events = b.act(Action::EndTurn).unwrap();
-    assert!(events.contains(&Event::Burst { cell: at(4, 0), cells: Vec::new() }));
+    assert!(events.contains(&Event::Burst { cell: at(5, 0), cells: Vec::new() }) && events.contains(&Event::Cleared { cell: at(4, 0), what: Lying::Mine }));
     let husk = b.unit(1).unwrap();
-    assert_eq!((husk.cell, husk.armour[0], husk.threats), (at(4, 0), 10, [None; SIDES]));
+    assert_eq!((husk.cell, husk.armour[0], husk.threats), (at(5, 0), 10, [None; SIDES]));
     assert!(b.hazards.is_empty());
-    // It doesn't care whose foot it is.
+    // One that starts beside it doesn't get anywhere at all, but is safe if it stays put.
+    assert_eq!(b.hopped_at(&mut vec![at(5, 0)]), None);
+    b.lay(Hazard { cell: at(4, 0), what: Lying::Mine, turns: 1, ours: true, attack: Attack::default() });
+    let mut path = vec![at(5, 0), at(6, 0)];
+    assert_eq!((b.hopped_at(&mut vec![at(5, 0)]), b.hopped_at(&mut path), path.len()), (None, Some(at(4, 0)), 1));
+    // One of theirs only goes off under them.
+    b.hazards[0].ours = false;
+    let mut path = vec![at(6, 0), at(5, 0), at(4, 0), at(3, 0)];
+    assert_eq!((b.hopped_at(&mut path), path.len()), (Some(at(4, 0)), 3));
+    b.hazards.clear();
+    // Tossed under somebody, it goes off there and then.
+    let mut b = changed(&["............"], ["legs", "hauler", "mortar", ""], at(1, 0), &[("husk_walker", at(4, 0))], |r| {
+        let a = &mut left(r).attack;
+        (a.mines, a.near, a.reach, a.splash) = (true, 1, 4, 0);
+    });
+    b.act(Action::Fire { side: LEFT, aim: Aim::Spot(at(4, 0)) }).unwrap();
+    assert_eq!((b.unit(1).unwrap().armour[0], b.hazards.len()), (10, 0));
+    // You have to step right on one, but then it doesn't care whose foot it is.
     b.lay(Hazard { cell: at(2, 0), what: Lying::Mine, turns: 1, ours: true, attack: Attack { damage: 40, ..Attack::default() } });
     b.act(Action::Move { to: at(3, 0), facing: Dir::East }).unwrap();
     assert_eq!((b.mech().unwrap().cell, b.mech().unwrap().armour[1]), (at(2, 0), 40));

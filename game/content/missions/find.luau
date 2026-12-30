@@ -17,5 +17,5 @@ return rules.mission({
 	hunters = { "Mine Crab", "any light" },
 	pay = 8,
 	picks = 2,
-	tough = 10,
+	tough = 5,
 })

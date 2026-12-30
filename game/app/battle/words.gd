@@ -35,7 +35,7 @@ static func attack(a: Dictionary) -> String:
 		"corner": "first thing within %d, round one corner" % a.reach,
 	}.get(a.shape, "")
 	if a.mines:
-		return "Lays a mine on any tile %d to %d away: %d %s damage to whatever steps on it" % [a.near, a.reach, a.damage * a.rounds, DAMAGE[a.kind]]
+		return "Lays a mine on any tile %d to %d away: %d %s damage to the first enemy to move within a tile of it" % [a.near, a.reach, a.damage * a.rounds, DAMAGE[a.kind]]
 	var each: Array[String] = [much, where]
 	if a.split: each.append("and to both sides")
 	if a.falloff > 0: each.append("less further out")
@@ -78,7 +78,7 @@ static func hazard(h: Dictionary) -> String:
 		"acid": return "Acid for %s. It eats into whatever stands in it." % turns
 		"smoke": return "Smoke for %s. Nothing can see or shoot straight through it." % turns
 		"oil": return "Oil for %s. Whoever follows you slides to a stop on it, and it burns, all of it at once." % turns
-		"mine": return "A mine. It goes off under whatever steps on it, even you." if h.ours else "One of their mines."
+		"mine": return "Your mine. It hops at the first enemy to move within a tile of it. Don't tread on it." if h.ours else "One of their mines."
 	return ""
 
 
