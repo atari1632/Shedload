@@ -32,14 +32,15 @@ pub(crate) fn rig(names: [&str; 4]) -> Rig {
     };
     let named = |name: &str| (name.to_string(), name.to_string(), name.to_string());
     let (id, name, look) = named(names[0]);
-    let chassis = Chassis { id, name, look, drive, speed, capacity, armour, grip: 0, free_turns: false, spikes: 0 };
+    let road = if drive == Drive::Wheels { 2 } else { 0 };
+    let chassis = Chassis { id, name, look, drive, speed, capacity, armour, road, ..Chassis::default() };
     let [armour, cooling, heat_limit, weight] = match names[1] {
         "scout" => [100, 40, 80, 20],
         "bulwark" => [200, 20, 80, 70],
         _ => [140, 30, 90, 40],
     };
     let (id, name, look) = named(names[1]);
-    let body = Body { id, name, look, armour, cooling, heat_limit, supply: 100, weight, cool_first: false, plate: 0 };
+    let body = Body { id, name, look, armour, cooling, heat_limit, supply: 100, weight, ..Body::default() };
     Rig { chassis, body, weapons: [weapon(names[2]), weapon(names[3]), None] }
 }
 

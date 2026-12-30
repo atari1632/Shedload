@@ -45,7 +45,7 @@ fn event(e: Event) -> VarDictionary {
         },
         Event::Blocked { unit, cell } => vdict! { "type" => "blocked", "unit" => unit, "cell" => point(cell) },
         Event::Wrecked { unit, part } => vdict! { "type" => "wrecked", "unit" => unit, "part" => part.id() },
-        Event::Overheated { side, damage } => vdict! { "type" => "overheated", "side" => side as i64, "damage" => damage },
+        Event::Overheated { part, damage } => vdict! { "type" => "overheated", "part" => part.id(), "damage" => damage },
         Event::Felled { cell } => vdict! { "type" => "felled", "cell" => point(cell) },
         Event::Shoved { unit, from, to } => vdict! { "type" => "shoved", "unit" => unit, "from" => point(from), "to" => point(to) },
         Event::Collided { unit, cell } => vdict! { "type" => "collided", "unit" => unit, "cell" => point(cell) },
@@ -60,6 +60,16 @@ fn event(e: Event) -> VarDictionary {
         Event::Left { unit, cell } => vdict! { "type" => "left", "unit" => unit, "cell" => point(cell) },
         Event::Turned { unit, cell } => vdict! { "type" => "turned", "unit" => unit, "cell" => point(cell) },
         Event::Dropped { cell, piece } => vdict! { "type" => "dropped", "cell" => point(cell), "piece" => piece.as_str() },
+        Event::Used { slot, trick, cell, cells } => {
+            vdict! { "type" => "used", "slot" => slot as i64, "trick" => trick.id(), "cell" => point(cell), "cells" => &points(&cells) }
+        }
+        Event::Flew { unit, from, to, facing } => {
+            vdict! { "type" => "flew", "unit" => unit, "from" => point(from), "to" => point(to), "facing" => facing as i64 }
+        }
+        Event::Mended { unit, part, amount, left, cell } => {
+            vdict! { "type" => "mended", "unit" => unit, "part" => part.id(), "amount" => amount, "left" => left, "cell" => point(cell) }
+        }
+        Event::Survived { unit, cell } => vdict! { "type" => "survived", "unit" => unit, "cell" => point(cell) },
         Event::Ended(o) => vdict! { "type" => "ended", "outcome" => outcome_name(o) },
     }
 }

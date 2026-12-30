@@ -56,7 +56,7 @@ func _fill() -> void:
 			"foot": "Buy for %d scrap" % ware.price, "foot_colour": Look.MEND if enough else Look.HARM,
 			"picture": Kit.icon(ware.piece), "times": 2})
 		card.disabled = not enough
-		card.tooltip_text = "%s %s." % [part.text, Kit.sizes(ware.piece)]
+		card.tooltip_text = "%s %s." % [part.text, Kit.sizes(ware.piece)] if part.kind == "weapon" else part.text
 		card.pressed.connect(func() -> void: attempt(game.buy(i)))
 		for enter: Signal in [card.mouse_entered, card.focus_entered]:
 			enter.connect(tinker.look_at_piece.bind(ware.piece))

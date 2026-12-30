@@ -24,11 +24,10 @@ impl Reach {
     /// hard, so that nothing gets stuck for good.
     pub(crate) fn of(battle: &Battle, unit: &Unit, moves: i32, fresh: bool) -> Reach {
         let map = &battle.map;
-        let drive = battle.drive_of(unit);
+        let going = battle.going_of(unit);
         // An ordinary enemy turns as it likes, whatever it moves on.
-        let turns = if battle.rig_of(unit).is_none() { Drive::Legs } else { drive };
+        let turns = if battle.rig_of(unit).is_none() { Drive::Legs } else { going.drive };
         let turns = if battle.rig_of(unit).is_some_and(|r| r.chassis.free_turns) { Drive::Legs } else { turns };
-        let grip = battle.rig_of(unit).map_or(0, |r| r.chassis.grip);
         let place = |c: Cell, d: Dir| map.index(c) * 4 + d as usize;
         let mut reach = Reach { length: map.length, costs: vec![FAR; map.size() * 4], from: vec![0; map.size() * 4], found: Vec::new() };
         let mut taken = vec![false; map.size()];
@@ -66,20 +65,20 @@ impl Reach {
                 };
                 // Turning on the spot.
                 match turns {
-                    Drive::Legs => [facing.left(), facing.right(), facing.back()].iter().for_each(|d| go(place(cell, *d), 0)),
-                    Drive::Wheels => [facing.left(), facing.right(), facing.back()].iter().for_each(|d| go(place(cell, *d), 1)),
+                    Drive::Legs | Drive::Air => [facing.left(), facing.right(), facing.back()].iter().for_each(|d| go(place(cell, *d), 0)),
+                    Drive::Wheels | Drive::Hover => [facing.left(), facing.right(), facing.back()].iter().for_each(|d| go(place(cell, *d), 1)),
                     Drive::Tracks => [facing.left(), facing.right()].iter().for_each(|d| go(place(cell, *d), 1)),
                 }
                 for way in Dir::ALL {
                     let to = cell.step(way);
-                    let Some(cost) = map.cost(drive, grip, cell, to) else { continue };
+                    let Some(cost) = map.cost(going, cell, to) else { continue };
                     if taken[map.index(to)] {
                         continue;
                     }
                     let cost = if fresh && moves > 0 && now == 0 && cell == unit.cell { cost.min(moves) } else { cost };
                     let ends = match turns {
-                        Drive::Legs => way,
-                        Drive::Wheels if way != facing.back() => way,
+                        Drive::Legs | Drive::Air => way,
+                        Drive::Wheels | Drive::Hover if way != facing.back() => way,
                         // Forwards or backwards, still looking the same way.
                         Drive::Tracks if way == facing || way == facing.back() => facing,
                         _ => continue,

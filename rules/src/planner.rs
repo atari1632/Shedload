@@ -8,7 +8,7 @@ use crate::grid::Cell;
 use crate::build::{Bench, Tinker};
 use crate::content::Content;
 use crate::hazards::Lying;
-use crate::parts::{Attack, Goal, PARTS, Part, SIDES, Shape, Side, Weapon};
+use crate::parts::{Attack, Goal, PARTS, Part, SIDES, Shape, Side, Trick, Weapon};
 use crate::run::{Choice, Offer, Run, Stage};
 
 /// How it plays.
@@ -33,8 +33,8 @@ pub const ORDINARY: Player = Player { lapses: 3, ..CAREFUL };
 /// Does whatever looks best next, and doesn't look at the threats.
 pub const CLUMSY: Player = Player { beam: 1, careful: false, lapses: 0, foresees: false };
 
-/// Move, two shots, and another move.
-const LONGEST_PLAN: usize = 4;
+/// A gadget, a move, two shots, and another move.
+const LONGEST_PLAN: usize = 5;
 /// A battle still going after this many turns counts as lost.
 pub const LONGEST: i32 = 60;
 
@@ -98,7 +98,7 @@ pub fn play(mut battle: Battle, player: Player, mut see: impl FnMut(&Battle, Act
 /// the far edge.
 pub fn distances(battle: &Battle) -> Vec<u16> {
     let map = &battle.map;
-    let drive = battle.rig.chassis.drive;
+    let drive = battle.rig.chassis.going();
     match battle.goal {
         Goal::Find if !battle.caches.is_empty() => map.distances(drive, battle.caches.iter().copied()),
         Goal::Cross | Goal::Find => map.distances(drive, (0..map.width).map(|y| Cell::new(map.length - 1, y))),
@@ -185,6 +185,21 @@ fn choices(battle: &Battle, last: Option<&Action>) -> Vec<Action> {
             }
         }
     }
+    for slot in 0..crate::parts::GADGETS {
+        let Ok(gadget) = battle.gadget_ready(slot) else { continue };
+        let close = |c: Cell, far: i32| battle.enemies().any(|u| u.awake && u.cell.apart(c) <= far);
+        let worth = |aim: &Aim| match (gadget.trick, *aim) {
+            // Only where there's somebody to land on, or a long way on.
+            (Trick::Jump, Aim::Spot(spot)) => close(spot, 1) || spot.apart(mech.cell) == gadget.reach,
+            (Trick::Mine, Aim::Spot(spot)) => close(spot, 1),
+            (Trick::Smoke | Trick::Decoy, Aim::Spot(spot)) => spot.apart(mech.cell) <= 2 && close(mech.cell, 7),
+            (Trick::Pulse | Trick::Oil, _) => close(mech.cell, gadget.reach.max(1) + 1),
+            (Trick::Dome | Trick::Anchor, _) => threatened(battle, mech.cell) > 0,
+            (Trick::Flush, _) => mech.heat * 2 > battle.rig.body.heat_limit,
+            _ => true,
+        };
+        found.extend(battle.gadget_aims(slot).into_iter().filter(worth).map(|aim| Action::Gadget { slot, aim }));
+    }
     found
 }
 
@@ -257,6 +272,8 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     for u in battle.enemies() {
         total += if u.stuck { 3.0 } else { 0.0 } + if u.slow { 1.5 } else { 0.0 };
     }
+    // Saving a gadget for when it matters.
+    total -= 0.8 * f64::from(battle.waits.iter().sum::<i32>());
     let mines = battle.hazards.iter().filter(|h| h.ours && h.what == Lying::Mine);
     total += mines.filter(|h| battle.enemies().any(|u| u.awake && u.cell.apart(h.cell) <= 2)).map(|h| 0.12 * f64::from(h.attack.damage)).sum::<f64>();
     // So is a friend, and more so when it's well.
@@ -369,7 +386,7 @@ fn strength(w: &Weapon) -> f64 {
 pub fn fitness(content: &Content, bench: &Bench) -> f64 {
     let rig = bench.rig(content);
     let weapons: f64 = rig.weapons.iter().flatten().map(strength).sum();
-    let heat: f64 = rig.weapons.iter().flatten().map(|w| w.rate() * f64::from(w.heat)).sum::<f64>() + f64::from(rig.strain());
+    let heat: f64 = rig.weapons.iter().flatten().map(|w| w.rate() * f64::from(w.heat)).sum::<f64>() + f64::from(rig.body.cooling - rig.cooling());
     let hot = (heat - f64::from(rig.body.cooling)).max(0.0);
     let armour = rig.armour();
     weapons - 0.8 * hot + 9.0 * f64::from(rig.speed().min(6)) + 0.35 * f64::from(armour[0]) + 0.08 * f64::from(armour[1..].iter().sum::<i32>())

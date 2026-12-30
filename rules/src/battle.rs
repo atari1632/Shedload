@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use crate::content::Content;
 use crate::grid::{Cell, Dir};
-use crate::map::{Drive, Feature, Ground, Map};
+use crate::map::{Drive, Feature, Going, Ground, Map};
 use crate::hazards::{Hazard, Lying};
-use crate::parts::{Arc as Reaches, Attack, Damage, Foe, Goal, Mission, Nature, PARTS, Part, RAM, ROAD_BONUS, Rig, SIDES, Shape, Side, Weapon};
+use crate::parts::{Arc as Reaches, Attack, Damage, Foe, GADGETS, Goal, Mission, Nature, PARTS, Part, RAM, Rig, SIDES, Shape, Side, Trick, Weapon};
 use crate::reach::Reach;
 use crate::rng::Rng;
 use crate::shots::Strike;
@@ -29,6 +29,8 @@ pub const JUMPED: i32 = 70;
 pub const MOST_ALLIES: usize = 3;
 /// How far off an ally notices somebody to bite. Any further, and it stays with the mech.
 const ALLY_SIGHT: i32 = 8;
+/// Percent less damage to a mech that's anchored.
+const DUG_IN: i32 = 30;
 /// One enemy in this many has something rare on it: about one in a whole run.
 pub const RARE: usize = 55;
 
@@ -140,6 +142,8 @@ pub enum Outcome {
 pub enum Action {
     Move { to: Cell, facing: Dir },
     Fire { side: Side, aim: Aim },
+    /// Uses the gadget in one of [`crate::Place::GADGETS`].
+    Gadget { slot: usize, aim: Aim },
     EndTurn,
 }
 
@@ -154,6 +158,16 @@ pub enum Refused {
     Unsettled,
     /// That side of the mech, or too near or far.
     OutOfReach,
+    /// The turbo is running.
+    Sprinting,
+    /// The turbo can't run, because something has been fired.
+    Fired,
+    /// It can't move this turn, whatever pushes it.
+    Stuck,
+    /// It would do nothing.
+    Pointless,
+    /// There's nothing fitted there.
+    Nothing,
 }
 
 impl Refused {
@@ -166,6 +180,11 @@ impl Refused {
             Refused::Reloading(n) => format!("It's ready in {n} turns."),
             Refused::Unsettled => "It has to stand still for that. Fire before you move.".into(),
             Refused::OutOfReach => "It can't reach there from this side.".into(),
+            Refused::Sprinting => "Not with the turbo on.".into(),
+            Refused::Fired => "Not once you've fired something this turn.".into(),
+            Refused::Stuck => "The mech can't move this turn.".into(),
+            Refused::Pointless => "There's nothing for it to do yet.".into(),
+            Refused::Nothing => "There's nothing fitted there.".into(),
         }
     }
 }
@@ -189,13 +208,20 @@ pub enum Event {
     /// A shield stopped it.
     Blocked { unit: u32, cell: Cell },
     Wrecked { unit: u32, part: Part },
-    Overheated { side: Side, damage: i32 },
+    Overheated { part: Part, damage: i32 },
     Felled { cell: Cell },
     Shoved { unit: u32, from: Cell, to: Cell },
     Collided { unit: u32, cell: Cell },
     Drowned { unit: u32, cell: Cell },
     Destroyed { unit: u32, cell: Cell, scrap: i32 },
     Burst { cell: Cell, cells: Vec<Cell> },
+    /// The mech used a gadget. `cells` are the tiles it does it to.
+    Used { slot: usize, trick: Trick, cell: Cell, cells: Vec<Cell> },
+    /// It went over whatever was in the way.
+    Flew { unit: u32, from: Cell, to: Cell, facing: Dir },
+    Mended { unit: u32, part: Part, amount: i32, left: i32, cell: Cell },
+    /// Something in the body wouldn't let it die, this once.
+    Survived { unit: u32, cell: Cell },
     /// The mech opened a cache.
     Opened { cell: Cell, scrap: i32 },
     Woke { unit: u32 },
@@ -242,6 +268,15 @@ pub struct Battle {
     cooled: bool,
     /// What the body's plate still takes off the next hit.
     plate: i32,
+    /// Turns until each gadget can be used again.
+    pub waits: [i32; GADGETS],
+    /// Whether the turbo is running, and whether the mech is spiked to the ground.
+    pub sprinting: bool,
+    pub anchored: bool,
+    /// Damage that a dome will still take this turn.
+    pub dome: i32,
+    /// Whether it has used up the one time it doesn't die.
+    survived: bool,
     /// Who the mech's spikes have caught this turn.
     spiked: Vec<u32>,
     hunters: Arc<Vec<usize>>,
@@ -263,6 +298,8 @@ impl PartialEq for Battle {
             && self.units == other.units
             && (&self.caches, &self.hazards, &self.spoils) == (&other.caches, &other.hazards, &other.spoils)
             && (self.fired, self.idle, self.moved, self.plate) == (other.fired, other.idle, other.moved, other.plate)
+            && (self.waits, self.sprinting, self.anchored, self.dome, self.survived)
+                == (other.waits, other.sprinting, other.anchored, other.dome, other.survived)
             && (self.turn, self.moves, self.scrap, self.ended, self.next_hunter, self.next_id)
                 == (other.turn, other.moves, other.scrap, other.ended, other.next_hunter, other.next_id)
     }
@@ -325,6 +362,11 @@ impl Battle {
             moved: false,
             cooled: false,
             plate: 0,
+            waits: [0; GADGETS],
+            sprinting: false,
+            anchored: false,
+            dome: 0,
+            survived: false,
             spiked: Vec::new(),
             hunters: Arc::new(mission.hunters.clone()),
             next_hunter: 0,
@@ -431,14 +473,14 @@ impl Battle {
     /// Whether it's the mech, or on its side. An ally is, for as long as there's an enemy
     /// to bite.
     pub fn ours(&self, unit: &Unit) -> bool {
-        unit.foe.is_none() || self.nature(unit).tame && self.enemies().next().is_some()
+        unit.foe.is_none() || self.nature(unit).bait || self.nature(unit).tame && self.enemies().next().is_some()
     }
 
     /// Lets everybody know when the allies change their minds about the mech.
     fn change_minds(&mut self) {
         let hungry = self.enemies().next().is_none();
         if hungry && !self.hungry && self.ended.is_none() {
-            for (unit, cell) in self.allies().map(|u| (u.id, u.cell)).collect::<Vec<_>>() {
+            for (unit, cell) in self.allies().filter(|u| !self.nature(u).bait).map(|u| (u.id, u.cell)).collect::<Vec<_>>() {
                 self.tell(|| Event::Turned { unit, cell });
             }
         }
@@ -470,8 +512,24 @@ impl Battle {
         self.foe_of(unit).map_or(Nature::default(), |f| f.nature)
     }
 
-    pub fn drive_of(&self, unit: &Unit) -> Drive {
-        self.foe_of(unit).map_or(self.rig.chassis.drive, |f| f.drive)
+    pub fn going_of(&self, unit: &Unit) -> Going {
+        self.rig_of(unit).map_or_else(|| self.foe_of(unit).map_or(Drive::Legs, |f| f.drive).into(), |r| r.chassis.going())
+    }
+
+    /// How much less of one kind of damage it takes, in percent.
+    pub fn resists(&self, unit: &Unit, kind: Damage) -> i32 {
+        let all = self.rig_of(unit).map_or_else(|| self.foe_of(unit).map_or([0; 4], |f| f.resist), |r| r.body.resist);
+        all[kind as usize]
+    }
+
+    /// What it takes off every round that hits it.
+    pub fn plating(&self, unit: &Unit) -> i32 {
+        self.rig_of(unit).map_or_else(|| self.foe_of(unit).map_or(0, |f| f.plating), |r| r.body.plating)
+    }
+
+    /// How close the mech can come before anybody notices.
+    pub fn sight(&self) -> i32 {
+        (SIGHT - self.rig.body.unseen).max(2)
     }
 
     /// The weapon on one side of a mech, if it still works.
@@ -512,7 +570,8 @@ impl Battle {
         if amount <= 0 {
             return 0;
         }
-        let (plating, resist) = self.foe_of(unit).map_or((0, 0), |f| (f.plating, f.resist[kind as usize]));
+        let plating = self.plating(unit);
+        let resist = self.resists(unit, kind);
         let taken = amount * (100 + unit.mark) / 100 * (100 - resist).max(0) / 100;
         (taken - if plating > 0 { (plating - pierce).max(0) } else { 0 }).max(1)
     }
@@ -527,13 +586,16 @@ impl Battle {
     pub fn ready(&self, side: Side) -> Result<Attack, Refused> {
         let Some(mech) = self.mech().filter(|_| self.ended.is_none()) else { return Err(Refused::Over) };
         let at = side as usize;
+        if self.sprinting {
+            return Err(Refused::Sprinting);
+        }
         let Some(weapon) = self.working(mech, side) else {
             // There's nothing to ram with on the roof.
             return if side == Side::Roof || self.fired[at] > 0 { Err(Refused::Reloading(1)) } else { Ok(RAM) };
         };
         match mech.waits[at] {
             0 if self.fired[at] >= weapon.pulls => Err(Refused::Reloading(1)),
-            0 if weapon.settles && self.moved => Err(Refused::Unsettled),
+            0 if weapon.settles && self.moved && !self.anchored => Err(Refused::Unsettled),
             0 => Ok(weapon.attack),
             n => Err(Refused::Reloading(n)),
         }
@@ -577,8 +639,11 @@ impl Battle {
     pub fn strikes(&self, unit: &Unit, attack: &Attack, aim: Aim) -> (Vec<Strike>, Vec<Cell>) {
         if attack.shape == Shape::Track {
             let other = |c| self.units.iter().any(|u| u.cell == c && u.id != unit.id);
+            // It follows whatever it's after, which might be made of cardboard.
+            let lured = |m: &&Unit| self.nature(m).bait && aim == Aim::Spot(m.cell);
+            let after = self.units.iter().find(lured).or(self.mech());
             let seen = |m: &&Unit| m.cell.apart(unit.cell) <= attack.reach && crate::shots::sees(&self.map, attack, unit.cell, m.cell, other);
-            let mech = self.mech().filter(seen).map(|m| m.cell);
+            let mech = after.filter(seen).map(|m| m.cell);
             let strike = |cell| Strike { cell, damage: attack.damage, way: Some(unit.cell.towards(cell)), push: attack.push, jumped: None };
             return (mech.map(strike).into_iter().collect(), mech.into_iter().collect());
         }
@@ -609,7 +674,17 @@ impl Battle {
         let each = unit.threats.iter().flatten().filter_map(|t| Some((self.attack_of(unit, t.source)?, t.aim)));
         // What the mech would lose, however many rounds it takes.
         let felt = |a: &Attack, n: i32| a.rounds * self.mech().map_or(n, |m| self.softened(m, a.kind, a.pierce, n));
+        // One that's after a decoy isn't after the mech.
+        let each = each.filter(|(a, aim)| a.shape != Shape::Track || matches!(aim, Aim::Way(_)));
         each.flat_map(|(a, aim)| crate::shots::covers(&self.map, &a, unit.cell, aim, taken).into_iter().map(move |(c, n)| (c, felt(&a, n)))).collect()
+    }
+
+    /// What an enemy is after: the mech, or a decoy that's nearer.
+    pub(crate) fn after(&self, unit: &Unit) -> Option<Cell> {
+        let mech = self.mech()?.cell;
+        let decoys = self.units.iter().filter(|u| self.nature(u).bait).map(|u| u.cell);
+        let near = decoys.min_by_key(|c| (c.apart(unit.cell), *c)).filter(|c| c.apart(unit.cell) < mech.apart(unit.cell));
+        Some(near.unwrap_or(mech))
     }
 
     /// Every tile the mech could be hit on by an enemy whose gun follows it, or nothing for
@@ -653,6 +728,7 @@ impl Battle {
         match action {
             Action::Move { to, facing } => self.walk(to, facing)?,
             Action::Fire { side, aim } => self.fire(side, aim)?,
+            Action::Gadget { slot, aim } => self.trick(slot, aim)?,
             Action::EndTurn => self.end_turn(),
         }
         self.check_goal();
@@ -671,32 +747,41 @@ impl Battle {
         let reach = self.reach().ok_or(Refused::Over)?;
         let cost = reach.cost(to, facing).ok_or(Refused::CantReach)?;
         let mut path = reach.path(to, facing);
-        let drive = self.rig.chassis.drive;
         self.moves -= cost;
         // A mine is as far as it gets.
         let mine = self.cut_short(&mut path);
         let to = path.last().copied().unwrap_or(to);
+        self.go(&path, facing);
+        if mine {
+            self.set_off(to);
+        }
+        Ok(())
+    }
+
+    /// Takes the mech along a path, over whatever is on it.
+    fn go(&mut self, path: &[Cell], facing: Dir) {
         self.moved |= path.len() > 1;
-        self.units[0].cell = to;
+        self.units[0].cell = *path.last().unwrap_or(&self.units[0].cell);
         self.units[0].facing = facing;
-        self.tell(|| Event::Moved { unit: MECH, path: path.clone(), facing });
-        if drive == Drive::Tracks {
-            for cell in &path {
+        self.tell(|| Event::Moved { unit: MECH, path: path.to_vec(), facing });
+        if self.rig.chassis.drive == Drive::Tracks {
+            for cell in path {
                 self.crush(*cell);
             }
         }
-        for cell in &path {
+        self.gather(path);
+        self.spike(path);
+    }
+
+    /// Picks up whatever is on a path.
+    fn gather(&mut self, path: &[Cell]) {
+        for cell in path {
             if let Some(at) = self.caches.iter().position(|c| c == cell) {
                 self.caches.remove(at);
                 self.scrap += CACHE_SCRAP;
                 self.tell(|| Event::Opened { cell: *cell, scrap: CACHE_SCRAP });
             }
         }
-        self.spike(&path);
-        if mine {
-            self.set_off(to);
-        }
-        Ok(())
     }
 
     /// Spikes catch every enemy beside the way it went, once a turn each.
@@ -764,18 +849,21 @@ impl Battle {
                 break;
             }
         }
-        let limit = self.rig.body.heat_limit;
-        if let Some(mech) = self.unit_mut(MECH) {
-            mech.heat += heat;
-            let over = mech.heat - limit;
-            // Only a weapon that adds heat can suffer from it.
-            if over > 0 && heat > 0 {
-                mech.heat = limit;
-                self.tell(|| Event::Overheated { side, damage: over });
-                self.damage(MECH, side.part(), over, How::Overheated);
-            }
-        }
+        self.warm(heat, side.part());
         Ok(())
+    }
+
+    /// Adds heat. Whatever is over the limit hurts the part that made it.
+    fn warm(&mut self, heat: i32, part: Part) {
+        let limit = self.rig.body.heat_limit;
+        let Some(mech) = self.unit_mut(MECH).filter(|_| heat > 0) else { return };
+        mech.heat += heat;
+        let over = mech.heat - limit;
+        if over > 0 {
+            mech.heat = limit;
+            self.tell(|| Event::Overheated { part, damage: over });
+            self.damage(MECH, part, over, How::Overheated);
+        }
     }
 
     fn end_turn(&mut self) {
@@ -789,10 +877,9 @@ impl Battle {
     }
 
     fn cool(&mut self) {
-        let (body, strain) = (&self.rig.body, self.rig.strain());
-        let (cooling, limit) = (body.cooling, body.heat_limit);
+        let (cooling, limit) = (self.rig.cooling(), self.rig.body.heat_limit);
         if let Some(mech) = self.unit_mut(MECH) {
-            mech.heat = (mech.heat - cooling + strain).clamp(0, limit);
+            mech.heat = (mech.heat - cooling).clamp(0, limit);
         }
     }
 
@@ -804,6 +891,9 @@ impl Battle {
         if tile.ground == Ground::Water || tile.feature == Feature::Rock || new.turns <= 0 {
             return;
         }
+        if new.what == Lying::Fire {
+            self.light(new.cell, new.turns);
+        }
         if let Some(old) = self.hazards.iter_mut().find(|h| h.cell == new.cell && h.what == new.what) {
             old.turns = old.turns.max(new.turns);
             return;
@@ -813,6 +903,18 @@ impl Battle {
             Arc::make_mut(&mut self.map).change(new.cell, |t| t.smoke = true);
         }
         self.tell(|| Event::Laid { cell: new.cell, what: new.what, turns: new.turns });
+    }
+
+    /// Oil burns, and so does whatever oil is beside it.
+    fn light(&mut self, cell: Cell, turns: i32) {
+        let mut waiting = vec![cell];
+        while let Some(cell) = waiting.pop() {
+            let Some(at) = self.hazards.iter().position(|h| h.cell == cell && h.what == Lying::Oil) else { continue };
+            let oil = self.hazards.remove(at);
+            self.tell(|| Event::Cleared { cell, what: Lying::Oil });
+            waiting.extend(Dir::ALL.map(|d| cell.step(d)));
+            self.lay(Hazard { cell, what: Lying::Fire, turns: turns.max(oil.turns), ours: oil.ours, attack: Attack::default() });
+        }
     }
 
     /// Whether one of these is on a tile.
@@ -875,6 +977,13 @@ impl Battle {
         true
     }
 
+    /// Ends somebody else's path at the first oil on it.
+    fn slip(&self, path: &mut Vec<Cell>) -> bool {
+        let Some(at) = path.iter().skip(1).position(|c| self.lying(*c, Lying::Oil)) else { return false };
+        path.truncate(at + 2);
+        true
+    }
+
     fn set_off(&mut self, cell: Cell) {
         let Some(at) = self.hazards.iter().position(|h| h.cell == cell && h.what == Lying::Mine) else { return };
         let attack = self.hazards.remove(at).attack;
@@ -933,6 +1042,10 @@ impl Battle {
         self.cooled = false;
         self.plate = self.rig.body.plate;
         self.spiked.clear();
+        self.waits.iter_mut().for_each(|w| *w = (*w - 1).max(0));
+        (self.sprinting, self.anchored, self.dome) = (false, false, 0);
+        self.mend(Part::Body, self.rig.body.mends);
+        self.run_down();
         self.set_moves();
         let turn = self.turn;
         self.tell(|| Event::TurnStarted { turn });
@@ -940,8 +1053,8 @@ impl Battle {
 
     fn set_moves(&mut self) {
         let Some(mech) = self.mech().copied() else { return };
-        let road = self.map.tile(mech.cell).ground == Ground::Road && self.rig.chassis.drive == Drive::Wheels;
-        self.full_moves = if mech.left_of(Part::Chassis) > 0 { self.rig.speed() + if road { ROAD_BONUS } else { 0 } } else { 1 };
+        let road = if self.map.tile(mech.cell).ground == Ground::Road { self.rig.chassis.road } else { 0 };
+        self.full_moves = if mech.left_of(Part::Chassis) > 0 { self.rig.speed() + road } else { 1 };
         if mech.stuck {
             self.full_moves = 0;
         } else if mech.slow {
@@ -996,7 +1109,8 @@ impl Battle {
     /// Wakes any group the mech has come near, then lets every awake enemy move and aim.
     fn wake_and_plan(&mut self) {
         let Some(mech) = self.mech().copied() else { return };
-        let near: Vec<u8> = self.enemies().filter(|u| !u.awake && u.cell.apart(mech.cell) <= SIGHT && !self.nature(u).target).map(|u| u.group).collect();
+        let sight = self.sight();
+        let near: Vec<u8> = self.enemies().filter(|u| !u.awake && u.cell.apart(mech.cell) <= sight && !self.nature(u).target).map(|u| u.group).collect();
         for i in 1..self.units.len() {
             let unit = self.units[i];
             if !unit.awake && near.contains(&unit.group) {
@@ -1020,12 +1134,14 @@ impl Battle {
                 }
             }
             let mut plan = crate::enemy::plan(self, i, &mut covered);
-            let mine = self.cut_short(&mut plan.path);
-            if mine {
-                plan.cell = *plan.path.last().expect("a mine is on it");
+            let flies = self.going_of(&self.units[i]).drive == Drive::Air;
+            let slipped = !flies && self.slip(&mut plan.path);
+            let mine = !flies && self.cut_short(&mut plan.path);
+            if mine || slipped {
+                plan.cell = *plan.path.last().expect("something is on it");
                 plan.threats = [None; SIDES];
             }
-            let drive = self.drive_of(&self.units[i]);
+            let drive = self.going_of(&self.units[i]).drive;
             let turned = self.units[i].facing != plan.facing;
             let me = &mut self.units[i];
             (me.stuck, me.slow) = (false, false);
@@ -1099,6 +1215,9 @@ impl Battle {
                 continue;
             }
             let hit = self.hit(&strikes, &attack, unit.cell);
+            if round == 0 {
+                self.answer(id, &hit, unit.cell);
+            }
             if round + 1 < attack.rounds {
                 continue;
             }
@@ -1117,6 +1236,17 @@ impl Battle {
         }
     }
 
+    /// A body that's wired up shocks whoever hits it from the next tile.
+    fn answer(&mut self, id: u32, hit: &[Option<u32>], from: Cell) {
+        for who in hit.iter().flatten().filter(|who| **who != id) {
+            let Some(unit) = self.unit(*who).filter(|u| u.cell.apart(from) == 1).copied() else { continue };
+            let zaps = self.rig_of(&unit).map_or(0, |r| r.body.zaps);
+            if zaps > 0 {
+                self.hurt(id, Blow { amount: zaps, how: How::Shot(Damage::Energy), pierce: i32::MAX / 2, quiet: false }, Some(from.towards(unit.cell)));
+            }
+        }
+    }
+
     // ---- Allies ----
 
     /// Lets one out, on the nearest free tile to where it was sent.
@@ -1127,8 +1257,9 @@ impl Battle {
         let free = |c: &Cell| self.map.has(*c) && self.map.tile(*c).open() && self.unit_at(*c).is_none() && !self.lying(*c, Lying::Mine);
         let near = (-2..=2).flat_map(|x| (-2..=2).map(move |y| Cell::new(spot.x + x, spot.y + y)));
         let Some(cell) = near.filter(free).filter(|c| c.apart(spot) <= 2).min_by_key(|c| (c.apart(spot), *c)) else { return };
-        if self.allies().count() >= MOST_ALLIES {
-            let first = self.units.iter().position(|u| self.nature(u).tame).expect("there are some");
+        let lions = |b: &Battle| b.units.iter().filter(|u| b.nature(u).tame && !b.nature(u).bait).count();
+        if lions(self) >= MOST_ALLIES {
+            let first = self.units.iter().position(|u| self.nature(u).tame && !self.nature(u).bait).expect("there are some");
             let gone = self.units.remove(first);
             self.tell(|| Event::Left { unit: gone.id, cell: gone.cell });
         }
@@ -1143,7 +1274,7 @@ impl Battle {
     /// Every ally goes for whoever it can get at. This is after the threats land, so one
     /// that stands in the way of a shot takes it. With no enemies left, that's the mech.
     fn let_loose(&mut self) {
-        for id in self.allies().map(|u| u.id).collect::<Vec<_>>() {
+        for id in self.allies().filter(|u| !self.nature(u).bait).map(|u| u.id).collect::<Vec<_>>() {
             // A mine can take one off the list, and so can another's bite.
             let Some(at) = self.units.iter().position(|u| u.id == id) else { continue };
             let (path, facing, aim) = self.prey(&self.units[at]);
@@ -1252,7 +1383,9 @@ impl Battle {
     fn displace(&mut self, strikes: &[Strike], hit: &[Option<u32>], pull: i32, puller: Cell) {
         for (strike, unit) in strikes.iter().zip(hit) {
             let (Some(id), Some(way)) = (unit, strike.way) else { continue };
-            for _ in 0..strike.push {
+            let braced = self.unit(*id).and_then(|u| self.rig_of(u)).map_or(0, |r| r.chassis.braced);
+            let pull = pull - braced;
+            for _ in 0..strike.push - braced {
                 if !self.shove(*id, way, None) {
                     break;
                 }
@@ -1268,7 +1401,7 @@ impl Battle {
     /// Leaves acid on one part.
     fn douse(&mut self, id: u32, part: Part, acid: i32) {
         let Some(unit) = self.unit(id).copied() else { return };
-        let resist = self.foe_of(&unit).map_or(0, |f| f.resist[Damage::Chemical as usize]);
+        let resist = self.resists(&unit, Damage::Chemical);
         let acid = acid * (100 - resist).max(0) / 100;
         if acid <= 0 {
             return;
@@ -1285,7 +1418,7 @@ impl Battle {
         if attack.acid > 0 {
             self.douse(id, part, attack.acid);
         }
-        let moves = !self.nature(&unit).fixed;
+        let moves = !self.nature(&unit).fixed && !self.rig_of(&unit).is_some_and(|r| r.body.insulated);
         let new = [
             (attack.shock && moves && !unit.stuck, Ailment::Stuck),
             (attack.slow && moves && !unit.slow, Ailment::Slow),
@@ -1312,8 +1445,26 @@ impl Battle {
             return None;
         }
         let part = self.struck(&unit, from);
+        let blow = self.turned(&unit, part, from, blow);
         self.land_on(id, part, blow);
         Some(part)
+    }
+
+    /// What's left of a hit on a mech after whatever its body does about hits from there.
+    fn turned(&self, unit: &Unit, part: Part, from: Option<Dir>, blow: Blow) -> Blow {
+        let Some(body) = self.rig_of(unit).map(|r| &r.body) else { return blow };
+        if blow.how == How::Bumped && body.caged {
+            return Blow { amount: 0, ..blow };
+        }
+        let side = match from {
+            Some(d) if d == unit.facing => body.front,
+            Some(d) if d == unit.facing.back() => body.rear,
+            _ => 0,
+        };
+        let guards = if matches!(part, Part::Left | Part::Right | Part::Roof) { body.guards } else { 0 };
+        let anchored = if unit.id == MECH && self.anchored { DUG_IN } else { 0 };
+        let amount = [side, guards, anchored].iter().fold(blow.amount, |n, less| n * (100 - less) / 100);
+        Blow { amount, ..blow }
     }
 
     /// A hit on one part, less whatever its armour takes off.
@@ -1326,6 +1477,14 @@ impl Battle {
         };
         if id == MECH && part == Part::Body && amount > 0 {
             amount -= std::mem::take(&mut self.plate);
+            if amount <= 0 {
+                self.tell(|| Event::Blocked { unit: id, cell: unit.cell });
+            }
+        }
+        if id == MECH && self.dome > 0 && amount > 0 {
+            let taken = amount.min(self.dome);
+            self.dome -= taken;
+            amount -= taken;
             if amount <= 0 {
                 self.tell(|| Event::Blocked { unit: id, cell: unit.cell });
             }
@@ -1346,8 +1505,13 @@ impl Battle {
         if had <= 0 {
             return;
         }
-        let left = (had - amount).max(0);
+        let mut left = (had - amount).max(0);
         let cell = self.units[at].cell;
+        let survives = id == MECH && part == Part::Body && left == 0 && self.rig.body.last_stand && !self.survived;
+        if survives {
+            (left, self.survived) = (1, true);
+            self.tell(|| Event::Survived { unit: id, cell });
+        }
         self.units[at].armour[part as usize] = left;
         let bursting = self.nature(&self.units[at]).bursts && left == 0;
         if !bursting {
@@ -1399,13 +1563,14 @@ impl Battle {
     fn shove(&mut self, id: u32, way: Dir, towards: Option<Cell>) -> bool {
         let Some(unit) = self.unit(id).copied() else { return false };
         let to = unit.cell.step(way);
-        if self.nature(&unit).fixed || !self.map.has(to) || towards == Some(to) {
+        if self.nature(&unit).fixed || !self.map.has(to) || towards == Some(to) || (id == MECH && self.anchored) {
             return false;
         }
         let (here, there) = (self.map.tile(unit.cell), self.map.tile(to));
-        let water = there.ground == Ground::Water;
+        let going = self.going_of(&unit);
+        let water = there.ground == Ground::Water && going.floats == 0;
         let heavy = self.rig_of(&unit).is_some();
-        let up = there.high && !here.high && !here.ramp;
+        let up = there.high && !here.high && !here.ramp && going.drive != Drive::Air;
         let blocked = up || matches!(there.feature, Feature::Tree | Feature::Rock) || (water && heavy);
         let other = self.unit_at(to).map(|u| u.id);
         if blocked || other.is_some() {
@@ -1423,7 +1588,7 @@ impl Battle {
             self.destroy(at, true);
             return false;
         }
-        if here.high && !there.high && !there.ramp {
+        if here.high && !there.high && !there.ramp && going.drive != Drive::Air {
             self.hurt(id, Blow::bump(), None);
         }
         if self.unit(id).is_some() && self.lying(to, Lying::Mine) {
@@ -1433,6 +1598,9 @@ impl Battle {
         self.unit(id).is_some()
     }
 }
+
+#[path = "tricks.rs"]
+mod tricks;
 
 /// Shots in each weapon when it's just been loaded.
 fn full_shots(rig: &Rig) -> [i32; SIDES] {

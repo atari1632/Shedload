@@ -3,7 +3,18 @@
 -- knows what belongs where, and as a reference. Every number is whole, and
 -- only a component's can be negative.
 
-export type Drive = "wheels" | "tracks" | "legs"
+-- wheels: more moves from a road, slow in mud, and stopped by scrub and ledges
+-- tracks: mud and scrub are nothing, but turning costs a move, and ledges stop them
+-- legs:   turn for nothing, and climb
+-- hover:  over water and mud, but not up a ledge
+-- air:    over anything, but only for enemies
+export type Drive = "wheels" | "tracks" | "legs" | "hover" | "air"
+
+-- What a gadget does. `damage` is the moves it adds, the armour it mends or takes, the turns
+-- it lasts or the damage it does. `reload` is the turns before it can be used again.
+export type Trick =
+	"turbo" | "jump" | "smoke" | "mine" | "mend" | "winch" | "oil"
+	| "decoy" | "dome" | "pulse" | "overdrive" | "flush" | "anchor" | "ram"
 
 -- next:   the next tile
 -- sweep:  the three tiles across its front
@@ -31,7 +42,9 @@ export type Arc = "ahead" | "side" | "wide" | "every"
 -- else on a part is fitted around.
 export type Place =
 	"type" | "load" | "barrel" | "lens" | "nozzle" | "head" | "calibre" | "feed" | "mount" | "extra"
-	| "chassis" | "body"
+	| "chassis" | "tread" | "engine" | "springs"
+	| "body" | "plating" | "layer" | "cooling" | "power" | "system"
+	| "nose" | "back" | "belly" -- One gadget each.
 
 -- Each number is added to those of everything else on the same part, so most can be
 -- negative. A percentage is written as a whole number.
@@ -51,9 +64,10 @@ export type Component = {
 	calls: string?, -- For "lob": the name of the ally it fires.
 
 	-- For a main component:
-	tags: { string }?, -- What it counts as. An extra uses it to be a "sleeve" or a "collar".
+	tags: { string }?, -- What it counts as. An extra uses it to be a "sleeve" or a "collar". A body with "roof" takes a light gun there.
 	takes: { Place }?, -- The other places it has.
 	drive: Drive?, -- For a chassis.
+	does: Trick?, -- For a gadget.
 
 	-- For a weapon:
 	damage: number?, -- Done by each round.
@@ -96,8 +110,13 @@ export type Component = {
 	draw: number?, -- Power it uses.
 	scrap: number?, -- For each enemy it destroys.
 
-	weight: number?, -- For a weapon or a body.
+	-- For anything. `power`, `ammo`, `reach`, `sees`, `reload`, `mark`, `warmth`, `recoil`, `steady`
+	-- and `quiet` do the same for every weapon if they're on a body.
+	weight: number?,
 	armour: number?,
+	supply: number?, -- Power it gives. Drawing more than that comes out as heat.
+	idle: number?, -- Heat it makes each turn, whatever it does.
+	unseen: number?, -- Tiles closer it gets before anybody wakes.
 
 	-- For a chassis:
 	speed: number?, -- Moves each turn.
@@ -105,12 +124,31 @@ export type Component = {
 	grip: number?, -- Makes mud, scrub and ledges cost this much less.
 	spikes: number?, -- Damage to each enemy it moves past, once a turn.
 	free_turns: boolean?,
+	floats: number?, -- 1 crosses water slowly, and 2 as fast as land.
+	climbs: boolean?, -- Goes up ledges. Legs always do.
+	scrub: boolean?, -- Wheels that go through scrub. Everything else always does.
+	road: number?, -- More moves on a turn that starts on road.
+	braced: number?, -- Tiles less that it's shoved, or kicked back by its own guns.
 
 	-- For a body:
 	cooling: number?, -- Heat lost at the end of each turn.
 	heat_limit: number?,
-	supply: number?, -- Power it gives. Drawing more than that comes out as heat.
 	plate: number?, -- Taken off the first hit on the body each turn.
+	plating: number?, -- Taken off every round that hits any part.
+	ballistic: number?, -- Percent less of each kind of damage.
+	explosive: number?,
+	energy: number?,
+	chemical: number?,
+	front: number?, -- Percent less from whatever comes from ahead, or from behind.
+	rear: number?,
+	guards: number?, -- Percent less when a weapon is hit.
+	mends: number?, -- Armour it puts back on itself each turn.
+	zaps: number?, -- Damage to whoever hits it from the next tile.
+	caged: boolean?, -- Being knocked into things and falling don't hurt.
+	insulated: boolean?, -- Nothing stops it moving, or slows it.
+	magnet: number?, -- Tiles further off that it picks things up.
+	last_stand: boolean?, -- Once a battle, it survives what would have finished it.
+	thrift: number?, -- Percent off the cost of repairs.
 }
 
 export type Components = { place: Place, list: { Component } }
@@ -163,6 +201,9 @@ export type Ally = Attack & {
 	speed: number,
 }
 
+-- Something on the mech's side that only stands there, to be shot at.
+export type Bait = { name: string, text: string, armour: number, bait: boolean }
+
 -- Something on the test range. It only stands there.
 export type Target = {
 	name: string,
@@ -214,6 +255,10 @@ function rules.enemy(t: Enemy): Enemy
 end
 
 function rules.ally(t: Ally): Ally
+	return t
+end
+
+function rules.bait(t: Bait): Bait
 	return t
 end
 

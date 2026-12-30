@@ -1,7 +1,7 @@
 //! A mech in pieces: its components, what else would fit, and the sums.
 
 use godot::prelude::*;
-use rules::{Bench, Component, Content, Good, Item, Part, Place, Tinker, Weapon, repair_cost};
+use rules::{Bench, Body, Chassis, Component, Content, Damage, Drive, Good, Item, Part, Place, Tinker, Weapon, repair_cost};
 
 use crate::{damage_name, shape_name};
 
@@ -36,6 +36,8 @@ pub(crate) fn component(c: &Component) -> VarDictionary {
         "kind" => c.place.kind().id(), "sizes" => &sizes, "plain" => c.plain, "rare" => c.rare, "price" => c.price, "worth" => (c.price / 2).max(1),
         "adds" => &adds.collect::<Array<VarDictionary>>(), "look" => c.look.as_str(),
         "shape" => c.shape.map_or("", shape_name), "damage" => c.kind.map_or("", damage_name), "arc" => c.arc.map_or("", crate::arc_name),
+        "drive" => c.drive.map_or("", crate::drive_name), "does" => c.does.map_or("", rules::Trick::id),
+        "takes" => &c.takes.iter().map(|p| GString::from(p.id())).collect::<Array<GString>>(),
     }
 }
 
@@ -53,7 +55,7 @@ fn item(c: &Content, b: &Bench, part: Part, i: &Item) -> VarDictionary {
     vdict! {
         "kind" => i.kind.id(), "id" => main.id.as_str(), "name" => i.called(c), "plain_name" => i.plain_name(c), "painted" => i.name.as_str(),
         "text" => main.text.as_str(), "size" => i.size(c).id(), "places" => &places.collect::<Array<VarDictionary>>(),
-        "armour" => b.armour(c)[part as usize], "full" => i.full(c), "wrecked" => b.wrecked[part as usize], "repair" => repair_cost(b, part),
+        "armour" => b.armour(c)[part as usize], "full" => i.full(c), "wrecked" => b.wrecked[part as usize], "repair" => repair_cost(c, b, part),
     }
 }
 
@@ -88,6 +90,55 @@ fn weapon(w: &Weapon) -> Array<VarDictionary> {
     .collect()
 }
 
+fn yes(id: &str, name: &str, on: bool) -> VarDictionary {
+    said(id, name, f64::from(on), true, if on { "Yes" } else { "No" })
+}
+
+/// Percent less, or more if it's below 0.
+fn less(id: &str, name: &str, by: i32) -> VarDictionary {
+    let words = if by == 0 { "The same".to_string() } else { format!("{}% {}", by.abs(), if by > 0 { "less" } else { "more" }) };
+    said(id, name, by.into(), true, &words)
+}
+
+/// What a body does about being hit. Whatever is 0 isn't worth showing.
+fn guards(b: &Body) -> Array<VarDictionary> {
+    let mut all: Vec<VarDictionary> = Damage::ALL.iter().map(|k| less(damage_name(*k), ["Ballistic hits", "Explosions", "Energy", "Acid and fire"][*k as usize], b.resist[*k as usize])).collect();
+    all.extend([
+        less("front", "From the front", b.front),
+        less("rear", "From behind", b.rear),
+        less("guards", "To weapons", b.guards),
+        fact("plating", "Off every round", b.plating.into(), true),
+        fact("plate", "Off the first hit", b.plate.into(), true),
+        fact("mends", "Mends a turn", b.mends.into(), true),
+        fact("zaps", "Shocks whoever hits it", b.zaps.into(), true),
+        fact("unseen", "Closer before they wake", b.unseen.into(), true),
+        fact("magnet", "Picks up from further", b.magnet.into(), true),
+        less("thrift", "Repairs cost", b.thrift),
+        yes("cool_first", "First shot adds no heat", b.cool_first),
+        yes("insulated", "Can't be stopped or slowed", b.insulated),
+        yes("caged", "Bumps don't hurt", b.caged),
+        yes("last_stand", "Survives once a battle", b.last_stand),
+        yes("roof", "Room for a roof gun", b.roof),
+    ]);
+    all.into_iter().collect()
+}
+
+/// How a chassis gets about.
+fn ways(c: &Chassis) -> Array<VarDictionary> {
+    let how = c.going();
+    [
+        fact("grip", "Grip in mud and scrub", c.grip.into(), true),
+        fact("road", "More moves from a road", c.road.into(), true),
+        said("floats", "Floats", c.floats.into(), true, ["No", "Slowly", "Well"][c.floats.clamp(0, 2) as usize]),
+        yes("climbs", "Climbs ledges", how.climbs),
+        yes("free_turns", "Turns for nothing", c.free_turns || matches!(c.drive, Drive::Legs | Drive::Air)),
+        fact("spikes", "Rakes whoever it passes", c.spikes.into(), true),
+        fact("braced", "Shoved this much less", c.braced.into(), true),
+    ]
+    .into_iter()
+    .collect()
+}
+
 /// Every number that matters about a whole mech, in groups, for setting two side by side.
 pub(crate) fn facts(c: &Content, bench: &Bench) -> VarDictionary {
     let rig = bench.rig(c);
@@ -99,13 +150,13 @@ pub(crate) fn facts(c: &Content, bench: &Bench) -> VarDictionary {
         fact("draw", "Power needed", rig.draw().into(), false),
         fact("supply", "Power made", rig.body.supply.into(), true),
         fact("heat_limit", "Heat limit", rig.body.heat_limit.into(), true),
-        fact("cooling", "Cools a turn", rig.body.cooling.into(), true),
+        fact("cooling", "Cools a turn", rig.cooling().into(), true),
         fact("body", "Body armour", armour[0].into(), true),
         fact("chassis", "Chassis armour", armour[1].into(), true),
     ]
     .into_iter()
     .collect();
-    let mut groups = vdict! { "mech" => &mech };
+    let mut groups = vdict! { "mech" => &mech, "body" => &guards(&rig.body), "chassis" => &ways(&rig.chassis) };
     for part in [Part::Left, Part::Right, Part::Roof] {
         let made = bench.item(part).map(|i| i.weapon(c));
         groups.set(part.id(), &vdict! {

@@ -18,13 +18,15 @@ pub enum Lying {
     Smoke,
     /// Goes off under the first thing to step on it, and stops it there.
     Mine,
+    /// Whoever isn't expecting it slides to a stop. It burns, all of it at once.
+    Oil,
 }
 
 impl Lying {
-    pub const ALL: [Lying; 4] = [Lying::Fire, Lying::Acid, Lying::Smoke, Lying::Mine];
+    pub const ALL: [Lying; 5] = [Lying::Fire, Lying::Acid, Lying::Smoke, Lying::Mine, Lying::Oil];
 
     pub fn id(self) -> &'static str {
-        ["fire", "acid", "smoke", "mine"][self as usize]
+        ["fire", "acid", "smoke", "mine", "oil"][self as usize]
     }
 }
 

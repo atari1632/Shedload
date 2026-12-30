@@ -53,6 +53,8 @@ pub(crate) fn drive_name(drive: Drive) -> &'static str {
         Drive::Wheels => "wheels",
         Drive::Tracks => "tracks",
         Drive::Legs => "legs",
+        Drive::Hover => "hover",
+        Drive::Air => "air",
     }
 }
 

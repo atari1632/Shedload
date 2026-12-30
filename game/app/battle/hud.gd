@@ -2,6 +2,7 @@ class_name Hud
 extends Control
 ## The panels around the battle.
 
+## 0 to 2 are the weapons, and 3 to 5 the gadgets.
 signal weapon_picked(side: int)
 signal end_turn_pressed
 signal undo_pressed
@@ -11,6 +12,7 @@ signal leave_pressed
 
 var mech := MechPanel.new()
 var weapons: Array[WeaponButton] = [WeaponButton.new(0), WeaponButton.new(1), WeaponButton.new(2)]
+var gadgets: Array[GadgetButton] = [GadgetButton.new(0), GadgetButton.new(1), GadgetButton.new(2)]
 var end_turn := Button.new()
 var undo := Button.new()
 
@@ -37,6 +39,11 @@ func _ready() -> void:
 	for button in weapons:
 		_corner(button, Vector2(408 + button.side * 272, 800 - 16 - 114), Vector2(262, 114))
 		button.pressed.connect(func() -> void: weapon_picked.emit(button.side))
+
+	for button in gadgets:
+		_corner(button, Vector2(408, 800 - 16 - 114 - 50), Vector2(172, 42))
+		button.pressed.connect(func() -> void: weapon_picked.emit(button.which))
+		button.hide()
 
 	end_turn.text = "End turn"
 	end_turn.theme_type_variation = "PrimaryButton"
@@ -129,6 +136,13 @@ func show_view(view: Dictionary, losses: Dictionary) -> void:
 		button.size.x = wide
 		if not view.arms[button.side].is_empty():
 			button.show_arm(view.arms[button.side])
+	var fitted := 0
+	for i in gadgets.size():
+		gadgets[i].show_gadget(view.gadgets[i])
+		if gadgets[i].visible:
+			gadgets[i].position.x = 408 + fitted * 181
+			fitted += 1
+	_note.position.y = 800 - 16 - 114 - (84 if fitted > 0 else 34)
 	undo.disabled = not view.can_undo
 	show_losses(view, losses)
 
@@ -152,6 +166,8 @@ func show_losses(view: Dictionary, losses: Dictionary, there := false) -> void:
 func show_arm(side: int) -> void:
 	for button in weapons:
 		button.set_pressed_no_signal(button.side == side)
+	for button in gadgets:
+		button.set_pressed_no_signal(button.which == side)
 
 
 ## A line above the weapons, for what to do or what went wrong.
@@ -173,5 +189,5 @@ func lock(on: bool) -> void:
 	if on:
 		_forecast.text = ""
 		undo.disabled = true
-		for button in weapons:
+		for button: Button in weapons + gadgets:
 			button.disabled = true

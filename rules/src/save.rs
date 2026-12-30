@@ -17,7 +17,7 @@ use crate::parts::{Part, Side};
 use crate::run::{Choice, Run, Start};
 
 /// Change this whenever old saved runs would no longer play out the same way.
-const RUN_VERSION: u32 = 3;
+const RUN_VERSION: u32 = 4;
 const GARAGE_VERSION: u32 = 2;
 /// The last garage that was made of ready-made parts. Its cores and upgrades still count.
 const READY_MADE: u32 = 1;
@@ -94,6 +94,10 @@ fn choice_text(choice: &Choice) -> String {
                 Aim::Spot(c) => format!("fire {side} spot {} {}", c.x, c.y),
             }
         }
+        Choice::Battle(Action::Gadget { slot, aim }) => match aim {
+            Aim::Way(way) => format!("gadget {slot} way {}", *way as u8),
+            Aim::Spot(c) => format!("gadget {slot} spot {} {}", c.x, c.y),
+        },
         Choice::Battle(Action::EndTurn) => "end_turn".into(),
         Choice::Finish => "finish".into(),
         Choice::Take(i) => format!("take {i}"),
@@ -119,6 +123,8 @@ fn read_choice(line: &str) -> Result<Choice, String> {
         ["move", x, y, facing] => Choice::Battle(Action::Move { to: Cell::new(number(x)?, number(y)?), facing: dir(facing)? }),
         ["fire", s, "way", way] => Choice::Battle(Action::Fire { side: side(s)?, aim: Aim::Way(dir(way)?) }),
         ["fire", s, "spot", x, y] => Choice::Battle(Action::Fire { side: side(s)?, aim: Aim::Spot(Cell::new(number(x)?, number(y)?)) }),
+        ["gadget", slot, "way", way] => Choice::Battle(Action::Gadget { slot: number(slot)?, aim: Aim::Way(dir(way)?) }),
+        ["gadget", slot, "spot", x, y] => Choice::Battle(Action::Gadget { slot: number(slot)?, aim: Aim::Spot(Cell::new(number(x)?, number(y)?)) }),
         ["end_turn"] => Choice::Battle(Action::EndTurn),
         ["finish"] => Choice::Finish,
         ["take", i] => Choice::Take(number(i)?),
@@ -157,6 +163,8 @@ fn read_bench(content: &Content, lines: &mut Lines) -> Result<Bench, String> {
     loop {
         let (first, rest) = split(lines.next().ok_or(DAMAGED)?);
         if first == "built" {
+            bench.check_roof(content);
+            bench.bins.clear();
             return Ok(bench);
         }
         let part = part(first)?;

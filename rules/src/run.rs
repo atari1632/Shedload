@@ -234,17 +234,18 @@ impl Run {
                 self.bench.bins.remove(*at);
             }
             (Choice::Repair(part), Stage::Workshop { .. }) => {
-                let cost = repair_cost(&self.bench, *part);
+                let cost = repair_cost(&content, &self.bench, *part);
                 if cost == 0 {
                     return no("There's nothing to repair.");
                 }
                 let at = *part as usize;
                 let first = if self.bench.wrecked[at] { REBUILD } else { 0 };
                 let paid = cost.min(self.scrap);
-                if paid <= first {
+                if paid <= first && paid < cost {
                     return no("There isn't enough scrap.");
                 }
-                self.bench.damage[at] = (self.bench.damage[at] - (paid - first) * MENDS).max(0);
+                let mended = if paid == cost { self.bench.damage[at] } else { (paid - first) * mends(&content, &self.bench) };
+                self.bench.damage[at] = (self.bench.damage[at] - mended).max(0);
                 self.bench.wrecked[at] = false;
                 self.scrap -= paid;
             }
@@ -327,12 +328,19 @@ impl Run {
     }
 }
 
+/// Armour that one scrap repairs. Having the right tools along helps.
+pub fn mends(content: &Content, bench: &Bench) -> i32 {
+    let thrift = bench.item(Part::Body).map_or(0, |b| b.body(content).thrift);
+    MENDS * 100 / (100 - thrift)
+}
+
 /// What it costs to make a part as good as new.
-pub fn repair_cost(bench: &Bench, part: Part) -> i32 {
+pub fn repair_cost(content: &Content, bench: &Bench, part: Part) -> i32 {
     if bench.item(part).is_none() {
         return 0;
     }
-    (bench.damage[part as usize] + MENDS - 1) / MENDS + if bench.wrecked[part as usize] { REBUILD } else { 0 }
+    let mends = mends(content, bench);
+    (bench.damage[part as usize] + mends - 1) / mends + if bench.wrecked[part as usize] { REBUILD } else { 0 }
 }
 
 #[cfg(test)]

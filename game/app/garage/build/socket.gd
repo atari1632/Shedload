@@ -7,8 +7,7 @@ signal picked(place: String)
 signal taken(place: String)
 signal placed(id: String)
 
-const AREA := Vector2(128, 112)
-const FRAME := Rect2(28, 18, 72, 72)
+const HIGH := 112.0
 
 var place := {}
 ## A component is being dragged that would go here.
@@ -27,9 +26,14 @@ var _knock := 0.0
 
 
 func _init() -> void:
-	size = AREA
+	size = Vector2(128, HIGH)
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_mode = Control.FOCUS_ALL
+
+
+## Where the component is shown, in the middle of its area.
+func frame() -> Rect2:
+	return Rect2(size.x / 2 - 36, 18, 72, 72)
 
 
 func _ready() -> void:
@@ -89,26 +93,27 @@ func _drop_data(_at: Vector2, data: Variant) -> void:
 func _draw() -> void:
 	if place.is_empty():
 		return
+	var box := frame()
 	var lit := Look.HAZARD if wanted or _hovered or open else Color("7fa39a")
-	Look.text(self, Vector2(FRAME.get_center().x, 13), place.name.to_upper(), 12, lit, 1, Look.BLOCK)
-	draw_rect(FRAME, Color("0d1613", 0.86))
+	Look.text(self, Vector2(box.get_center().x, 13), place.name.to_upper(), 12, lit, 1, Look.BLOCK)
+	draw_rect(box, Color("0d1613", 0.86))
 	if wanted:
-		draw_rect(FRAME, Color(Look.HAZARD, 0.22))
+		draw_rect(box, Color(Look.HAZARD, 0.22))
 	var empty: bool = place.piece == ""
 	if empty:
 		for i in 6:
-			draw_dashed_line(FRAME.position, Vector2(FRAME.end.x, FRAME.position.y), lit, 1.5, 6)
-		draw_dashed_line(FRAME.position, Vector2(FRAME.position.x, FRAME.end.y), lit, 1.5, 6)
-		draw_dashed_line(FRAME.end, Vector2(FRAME.end.x, FRAME.position.y), lit, 1.5, 6)
-		draw_dashed_line(FRAME.end, Vector2(FRAME.position.x, FRAME.end.y), lit, 1.5, 6)
-		Look.text(self, FRAME.get_center() + Vector2(0, 5), "Empty", 13, Color("7fa39a"), 1)
+			draw_dashed_line(box.position, Vector2(box.end.x, box.position.y), lit, 1.5, 6)
+		draw_dashed_line(box.position, Vector2(box.position.x, box.end.y), lit, 1.5, 6)
+		draw_dashed_line(box.end, Vector2(box.end.x, box.position.y), lit, 1.5, 6)
+		draw_dashed_line(box.end, Vector2(box.position.x, box.end.y), lit, 1.5, 6)
+		Look.text(self, box.get_center() + Vector2(0, 5), "Empty", 13, Color("7fa39a"), 1)
 		return
-	draw_rect(FRAME, lit, false, 3.0 if wanted or open else 1.5)
+	draw_rect(box, lit, false, 3.0 if wanted or open else 1.5)
 	var icon := Kit.icon(place.piece)
 	if icon != null:
 		var side := 64.0 * (1.0 + _knock * 0.7)
-		draw_texture_rect(icon, Rect2(FRAME.get_center() - Vector2(side, side) / 2, Vector2(side, side)), false)
+		draw_texture_rect(icon, Rect2(box.get_center() - Vector2(side, side) / 2, Vector2(side, side)), false)
 	var name := Kit.title(place.piece)
-	Look.text(self, Vector2(FRAME.get_center().x, FRAME.end.y + 16), name, Look.fit(name, AREA.x, 14, 11), Look.FAINT if Kit.one(place.piece).plain else Look.BONE, 1, Look.PLAIN if Kit.one(place.piece).plain else Look.BOLD)
+	Look.text(self, Vector2(box.get_center().x, box.end.y + 16), name, Look.fit(name, size.x, 14, 11), Look.FAINT if Kit.one(place.piece).plain else Look.BONE, 1, Look.PLAIN if Kit.one(place.piece).plain else Look.BOLD)
 	if place.adapted:
-		Look.text_edged(self, FRAME.end - Vector2(4, 5), "adapted", 12, Look.HAZARD, 2, Look.BOLD)
+		Look.text_edged(self, box.end - Vector2(4, 5), "adapted", 12, Look.HAZARD, 2, Look.BOLD)

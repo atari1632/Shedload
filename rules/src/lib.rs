@@ -27,14 +27,14 @@ mod session;
 mod shots;
 
 pub use battle::{Action, Ailment, Aim, Battle, Event, How, MECH, Outcome, Refused, Source, Threat, Unit};
-pub use build::{Bench, Item, LONGEST_NAME, Tinker, any_mech, any_weapon};
+pub use build::{Bench, Item, LONGEST_NAME, Tinker, any_item, any_mech};
 pub use components::{Component, Good, Place, Size, Stat, Sums};
 pub use content::{Content, read_scripts};
 pub use garage::{Blueprint, Garage, Homecoming, MOST_BLUEPRINTS, Upgrade};
 pub use grid::{Cell, Dir};
 pub use hazards::{Hazard, Lying};
-pub use map::{Drive, Feature, Ground, Map, Tile};
-pub use parts::{Arc, Attack, Body, Chapter, Chassis, Damage, Foe, Goal, Kind, Mission, Nature, PARTS, Part, Rig, SIDES, Shape, Side, Weapon};
+pub use map::{Drive, Feature, Going, Ground, Map, Tile};
+pub use parts::{Arc, Attack, Body, Chapter, Chassis, Damage, Foe, GADGETS, Gadget, Goal, Kind, Mission, Nature, PARTS, Part, Rig, SIDES, Shape, Side, Trick, Weapon};
 pub use reach::Reach;
 pub use rng::Rng;
 pub use range::range;

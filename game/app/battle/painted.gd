@@ -23,6 +23,13 @@ const LIKE := {
 	"rocket_rack": "mortar", "howitzer": "mortar", "mine_layer": "mortar",
 }
 
+## The same for a frame, by what it goes on, or by what it looks most like.
+const FRAME_LIKE := {
+	"backjoint": "legs", "four_legs": "legs", "spider": "legs", "six_wheeler": "wheels", "big_wheels": "wheels", "trike": "wheels",
+	"quad_tracks": "tracks", "half_track": "tracks", "hover_skirt": "wheels",
+	"gunship": "hauler", "van": "hauler", "dome": "scout", "skeleton": "scout", "bunker": "bulwark",
+}
+
 static var _joints := {}
 
 
@@ -79,10 +86,10 @@ static func of(unit: Dictionary, facing: int, ways := {}) -> Array[Piece]:
 		return made
 	var rig: Dictionary = unit.rig
 	var paint := "" if unit.get("id", 0) == 0 else "_enemy"
-	var base := _piece("chassis_" + rig.chassis.look, facing, "chassis", "foot", Vector2.ZERO, paint)
+	var base := _piece(frame("chassis", rig.chassis.look), facing, "chassis", "foot", Vector2.ZERO, paint)
 	if base == null:
 		return none
-	var body := _piece("body_" + rig.body.id, facing, "body", "base", base.joint("top"), paint)
+	var body := _piece(frame("body", rig.body.id), facing, "body", "base", base.joint("top"), paint)
 	if body == null:
 		return none
 	made.append(base)
@@ -97,7 +104,19 @@ static func of(unit: Dictionary, facing: int, ways := {}) -> Array[Piece]:
 			made.append_array(arm)
 		if not near:
 			made.append(body)
+			if not rig.get("roof", {}).is_empty():
+				var turned: int = ways.get("roof", facing)
+				var spot := body.joint("roof")
+				if spot == Vector2.INF:
+					spot = Vector2(body.shown().get_center().x, body.shown().position.y + 6)
+				made.append_array(_arm(rig.roof, from_behind(turned), mirrored(turned), "roof", spot, paint))
 	return made
+
+
+## The picture of a chassis or a body: "chassis_legs".
+static func frame(kind: String, id: String) -> String:
+	var name := "%s_%s" % [kind, id]
+	return name if not _facts(name, "front").is_empty() else "%s_%s" % [kind, FRAME_LIKE.get(id, id)]
 
 
 ## A weapon by itself, coming towards you, with its shoulder in the middle.
@@ -214,6 +233,6 @@ static func _picture(name: String, behind: bool, flip: bool, slot: String, joint
 	made.area = Rect2(-own, Vector2(facts.wide, sheet.get_height()))
 	made.filled = Rect2(Vector2(facts.box[0], facts.box[1]) - own, Vector2(facts.box[2], facts.box[3]))
 	for key: String in facts:
-		if key in ["foot", "top", "base", "near", "far", "at", "muzzle", "socket", "feed"]:
+		if key in ["foot", "top", "base", "near", "far", "roof", "at", "muzzle", "socket", "feed"]:
 			made.joints[key] = Vector2(facts[key][0], facts[key][1]) - own
 	return made

@@ -40,7 +40,7 @@ struct Mind<'a> {
     battle: &'a Battle,
     me: Unit,
     mech: Cell,
-    /// Where the other enemies are.
+    /// Where the other enemies are. `mech` is whatever this one is after.
     friends: Vec<bool>,
 }
 
@@ -73,7 +73,9 @@ impl Mind<'_> {
         if attack.shape == Shape::Track {
             // It follows the mech, so all that matters is seeing it. Nobody else need keep clear.
             let seen = self.mech.apart(from) <= attack.reach && shots::sees(&self.battle.map, attack, from, self.mech, |c| self.friends[self.battle.map.index(c)]);
-            return seen.then(|| (WANTED[0] * attack.damage, Aim::Way(from.towards(self.mech)), Vec::new()));
+            let lured = self.battle.mech().is_some_and(|m| m.cell != self.mech);
+            let aim = if lured { Aim::Spot(self.mech) } else { Aim::Way(from.towards(self.mech)) };
+            return seen.then(|| (WANTED[0] * attack.damage, aim, Vec::new()));
         }
         let aims = match attack.shape {
             Shape::Burst | Shape::Cross => vec![Aim::Way(ways[0])],
@@ -106,12 +108,12 @@ impl Mind<'_> {
 pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
     let me = battle.units[at];
     let stay = Plan { cell: me.cell, facing: me.facing, path: vec![me.cell], threats: [None; SIDES] };
-    let (Some(mech), Some(foe)) = (battle.mech(), battle.foe_of(&me)) else { return stay };
+    let (Some(prey), Some(foe)) = (battle.after(&me), battle.foe_of(&me)) else { return stay };
     let mut friends = vec![false; battle.map.size()];
     for u in battle.enemies().filter(|u| u.id != me.id) {
         friends[battle.map.index(u.cell)] = true;
     }
-    let mind = Mind { battle, me, mech: mech.cell, friends };
+    let mind = Mind { battle, me, mech: prey, friends };
     let speed = match (foe.nature.fixed, &foe.rig) {
         (true, _) => 0,
         (_, None) => foe.speed,
@@ -182,10 +184,10 @@ pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
     }
 
     // Nothing in range, so get closer without walking into anyone's fire.
-    let far = battle.map.distances(battle.drive_of(&me), [mech.cell]);
+    let far = battle.map.distances(battle.going_of(&me), [prey]);
     let value = |c: Cell| {
         let far = far[battle.map.index(c)];
-        let away = if far == u16::MAX { 200 + c.apart(mech.cell) } else { (i32::from(far) - foe.keeps).abs() };
+        let away = if far == u16::MAX { 200 + c.apart(prey) } else { (i32::from(far) - foe.keeps).abs() };
         let nasty = [Lying::Fire, Lying::Acid].iter().any(|w| battle.lying(c, *w));
         -away * 40 + if nasty { NASTY } else { 0 } + FRIEND * covered.0[battle.map.index(c)]
     };
@@ -196,7 +198,7 @@ pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
         }
     }
     let (_, cell, facing) = goal;
-    let facing = if foe.rig.is_none() { cell.towards(mech.cell) } else { facing };
+    let facing = if foe.rig.is_none() { cell.towards(prey) } else { facing };
     let arrives = Dir::ALL.iter().filter(|d| reach.cost(cell, **d).is_some()).min_by_key(|d| reach.cost(cell, **d));
     let path = arrives.map_or_else(|| vec![me.cell], |d| reach.path(cell, *d));
     Plan { cell, facing, path, threats: [None; SIDES] }

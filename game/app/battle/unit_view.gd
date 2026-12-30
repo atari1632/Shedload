@@ -36,6 +36,12 @@ var flash := 0.0:
 var ghost := false
 ## One that's only on show has no shadow, and nothing on the ground to say where it faces.
 var posed := false
+## What a shield dome will still take. There's a bubble round it while there's any.
+var dome := 0:
+	set(value):
+		dome = value
+		_bubble.visible = dome > 0
+		_bubble.queue_redraw()
 ## Pushes an arm back, as it fires: "left" or "right" to pixels on screen.
 var kick := {}:
 	set(value):
@@ -52,6 +58,7 @@ var _picture := Node2D.new()
 var _pointer := Node2D.new()
 ## Wrecked parts smoke.
 var _smoke := Node2D.new()
+var _bubble := Node2D.new()
 var _puffs := randf() * 8.0
 var _gone := 0.0
 var _walking := false
@@ -68,6 +75,9 @@ func _init() -> void:
 	add_child(_picture)
 	_smoke.draw.connect(_draw_smoke)
 	add_child(_smoke)
+	_bubble.draw.connect(_draw_bubble)
+	_bubble.hide()
+	add_child(_bubble)
 
 
 func show_as(from: Dictionary, height: float) -> void:
@@ -264,6 +274,19 @@ func _broken() -> Array[String]:
 		if unit.armour[slot] <= 0 and not unit.rig.is_empty():
 			all.append(slot)
 	return all
+
+
+func _draw_bubble() -> void:
+	var area := bounds().grow(7)
+	var middle := area.get_center()
+	for ring: Array in [[1.0, Color(Look.GUARD, 0.2)], [0.8, Color(Look.GUARD, 0.1)]]:
+		var points := PackedVector2Array()
+		for i in 28:
+			points.append(middle + Vector2.from_angle(TAU * i / 28) * area.size / 2 * ring[0])
+		_bubble.draw_colored_polygon(points, ring[1])
+		points.append(points[0])
+		_bubble.draw_polyline(points, Color(Look.GUARD, 0.85 if ring[0] == 1.0 else 0.25), 1)
+	_bubble.draw_rect(Rect2(middle + area.size * Vector2(-0.24, -0.34), Vector2(6, 3)), Color(1, 1, 1, 0.8))
 
 
 func _draw_smoke() -> void:

@@ -99,7 +99,8 @@ func _fill() -> void:
 	for each in places:
 		_chip(_places, each[1], place == each[0], only.bind(each[0]))
 	TinkerBench.empty(_more)
-	_chip(_more, "Fits this", fitting, func() -> void:
+	# Only a weapon has sizes and kinds of damage. The rest have more places instead.
+	_chip(_more if _kind == "weapon" else _places as Container, "Fits this", fitting, func() -> void:
 		fitting = not fitting
 		_fill(), "Only what would go on the part you've picked, as it is now.")
 	if _kind == "weapon":

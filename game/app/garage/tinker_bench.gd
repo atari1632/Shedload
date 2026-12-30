@@ -70,7 +70,7 @@ func pick(which: String) -> void:
 
 func parts() -> Array[String]:
 	var all: Array[String] = ["left", "right"]
-	if not bench.parts.roof.is_empty():
+	if bench.rig.body.roof:
 		all.append("roof")
 	all.append_array(["body", "chassis"])
 	return all
@@ -79,6 +79,8 @@ func parts() -> Array[String]:
 ## Shows how things stand. `run` is the run's own view of itself, in a workshop.
 func refresh(run := {}) -> void:
 	bench = game.bench(home)
+	if not parts().has(part):
+		part = "body"
 	fits = game.fits(home, part)
 	_model.show_bench(bench)
 	var shown := parts()
@@ -93,7 +95,7 @@ func refresh(run := {}) -> void:
 		var item: Dictionary = bench.parts[each]
 		tab.set_pressed_no_signal(each == part)
 		tab.title = item.get("name", "Nothing")
-		tab.foot = "%s: %s" % [{"left": "Left", "right": "Right", "roof": "Roof", "body": "Body", "chassis": "Base"}[each], _state(item)]
+		tab.foot = "%s: %s" % [{"left": "Left", "right": "Right", "roof": "Roof", "body": "Body", "chassis": "Base"}[each], _state(item) if each != "roof" or not item.is_empty() else "room for a light gun"]
 		tab.foot_colour = Look.HARM if item.get("wrecked", false) else Look.FAINT
 		tab.picture = null if item.is_empty() else Kit.icon(item.id)
 		tab.tint = UnitView.WRECKED if item.get("wrecked", false) else Color.WHITE

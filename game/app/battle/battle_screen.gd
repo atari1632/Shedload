@@ -3,7 +3,10 @@ extends Screen
 ## One battle. It shows how things stand, offers what the rules allow, and plays out
 ## what they say happened. It never works out a result for itself.
 
-const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nA dashed line is a gun that follows you. Get out of its sight, or turn something thick towards it.\nClick a lit tile to move there. Hold and drag, or press Q and E, to choose which way to face.\n1, 2 and 3 aim a weapon. Click to fire, right-click to stop aiming.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nV flips the view."
+const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nA dashed line is a gun that follows you. Get out of its sight, or turn something thick towards it.\nClick a lit tile to move there. Hold and drag, or press Q and E, to choose which way to face.\n1, 2 and 3 aim a weapon, and 4, 5 and 6 a gadget. Click to fire, right-click to stop aiming.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nV flips the view."
+
+## Whatever is aimed has a number: the weapons first, and then the gadgets.
+const GADGETS := 3
 
 var field := Field.new()
 var tags := Tags.new()
@@ -11,7 +14,7 @@ var hud := Hud.new()
 var view := {}
 ## True while something is playing out.
 var busy := false
-## The weapon being aimed, or -1 while moving.
+## The weapon being aimed, from 0, or the gadget, from 3. -1 while moving.
 var arm := -1
 ## Anything the screen got wrong while playing events. Tests look at it.
 var mistakes: Array[String] = []
@@ -99,6 +102,8 @@ func refresh() -> void:
 	view = game.view()
 	field.change_tiles(game.tiles())
 	field.sync(view.units)
+	if field.units.has(0):
+		field.units[0].dome = view.dome
 	field.show_caches(view.caches)
 	field.show_hazards(view.hazards)
 	field.danger = {}
@@ -174,7 +179,7 @@ func _watch(cell: Vector2i) -> void:
 
 
 func _look_at_shot() -> void:
-	hud.mech.adding = view.arms[arm].weapon.get("heat", 0)
+	hud.mech.adding = _gadget(arm).get("heat", 0) if arm >= GADGETS else view.arms[arm].weapon.get("heat", 0)
 	hud.mech.queue_redraw()
 	_aim = _aim_at(_hover)
 	if _aim.is_empty():
@@ -183,6 +188,11 @@ func _look_at_shot() -> void:
 		field.covered[cell] = true
 	for e: Dictionary in _added_up(game.look_at_shot(arm, _aim.way, _aim.spot)):
 		_preview(e)
+
+
+## The gadget with a number from 3, or {}.
+func _gadget(which: int) -> Dictionary:
+	return view.gadgets[which - GADGETS] if which >= GADGETS else {}
 
 
 ## The same events, with every round that hits one part made into a single hit.
@@ -205,6 +215,8 @@ static func _added_up(events: Array) -> Array:
 func _aim_at(cell: Vector2i) -> Dictionary:
 	if not field.has(cell):
 		return {}
+	if arm >= GADGETS and not _gadget(arm).pointed:
+		return _aims[0]
 	var way := Iso.way(Vector2(cell - _mech().cell))
 	var nearest := {}
 	for each: Dictionary in _aims:
@@ -229,6 +241,13 @@ func _preview(e: Dictionary) -> void:
 		"wrecked": tags.previews.append({"at": field.units[e.unit].cell, "words": "%s wrecked" % Words.PARTS[e.part], "colour": Look.MEND if e.unit != 0 else Look.HARM})
 		"felled": tags.previews.append({"at": e.cell, "words": "Tree falls", "colour": Look.FAINT})
 		"opened": tags.previews.append({"at": e.cell, "words": "+%d scrap" % e.scrap, "colour": Look.MEND})
+		"used":
+			if e.trick == "turbo":
+				tags.previews.append({"at": e.cell, "words": "+%s, no shooting" % Words.count(_gadget(arm).power, "move"), "colour": Look.GUARD})
+			elif e.trick in ["dome", "overdrive", "flush", "anchor"]:
+				tags.previews.append({"at": e.cell, "words": {"dome": "Takes the next %d" % _gadget(arm).power, "overdrive": "All loaded", "flush": "No heat", "anchor": "Dug in"}[e.trick], "colour": Look.MEND})
+		"flew": tags.arrows.append({"from": e.from, "to": e.to, "colour": Look.GUARD})
+		"mended": tags.previews.append({"at": e.cell, "words": "+%d %s" % [e.amount, Words.PARTS[e.part].to_lower()], "colour": Look.MEND})
 		"shoved": tags.arrows.append({"from": e.from, "to": e.to, "colour": Look.LAMP})
 		"suffers": tags.previews.append({"at": e.cell, "words": _suffering(e), "colour": Look.HARM if _ours(e.unit) else Look.LAMP})
 
@@ -255,15 +274,16 @@ func _describe(cell: Vector2i) -> void:
 			return
 	var words: Array[String] = []
 	if field.high(cell):
-		words.append("A ledge. Only legs can climb it, but a ramp takes anything.")
+		words.append("A ledge. %s, and a ramp takes anything." % ("You can climb it" if _mech().rig.chassis.climbs else "You can't climb it"))
 	elif field.ramp(cell):
 		words.append("A ramp, up to the ledge beside it.")
+	var goes: Dictionary = _mech().rig.chassis
 	match field.ground(cell):
-		1: words.append("Wheels that start a turn here get 2 more moves.")
-		2: words.append("Slow for wheels and legs. Tracks don't mind it.")
-		3: words.append("Nothing can cross it. Enemies shoved in are lost.")
+		1: words.append("Start a turn here, and you get %s." % Words.count(goes.road, "more move") if goes.road > 0 else "Only wheels go faster from a road.")
+		2: words.append("Your %s doesn't mind mud." % goes.name if goes.drive in ["tracks", "hover"] or goes.grip >= 2 else "Mud, and it slows you down.")
+		3: words.append(["You'd sink", "You float, slowly", "You float"][goes.floats] + ". Enemies shoved in are lost, unless they float too.")
 	match field.feature(cell):
-		1: words.append("Scrub stops wheels and slows legs. Tracks crush it.")
+		1: words.append("Your %s can't get through scrub." % goes.name if goes.drive == "wheels" and not goes.scrub else "Scrub. Tracks crush it, and wheels need to be big ones.")
 		2: words.append("The tree stops a shot, and falls to it.")
 		3: words.append("The wall stops everything, for good.")
 	for each: Dictionary in view.hazards:
@@ -314,7 +334,7 @@ func _about(unit: Dictionary) -> String:
 	if unit.mark > 0:
 		words.append("Marked: hits do %d%% more this turn." % unit.mark)
 	if not unit.awake:
-		words.append("Asleep. It wakes when you come within 9 tiles, or hit it.")
+		words.append("Asleep. It wakes when you come within %d tiles, or hit it." % view.sight)
 	return "\n".join(words)
 
 
@@ -322,6 +342,9 @@ func _about(unit: Dictionary) -> String:
 
 func aim(side: int) -> void:
 	if busy or view.ended != "":
+		return
+	if side >= GADGETS:
+		_aim_gadget(side)
 		return
 	if arm == side or not view.arms[side].ready:
 		if arm != side:
@@ -337,6 +360,38 @@ func aim(side: int) -> void:
 			field.aims[cell] = true
 	hud.show_arm(side)
 	hud.note("Pick a target. Right-click to stop aiming.")
+	_look()
+
+
+## A gadget that isn't pointed at anything goes off on the second press, or on a click anywhere.
+func _aim_gadget(which: int) -> void:
+	var gadget := _gadget(which)
+	if gadget.is_empty() or not gadget.ready:
+		hud.note("There's no gadget there." if gadget.is_empty() else gadget.why, Look.HARM)
+		stop_aiming()
+		return
+	if arm == which:
+		if gadget.pointed:
+			stop_aiming()
+		else:
+			press()
+		return
+	_aims = game.aims(which)
+	if _aims.is_empty():
+		hud.note("There's nowhere for that from here.", Look.HARM)
+		stop_aiming()
+		return
+	arm = which
+	field.reach = {}
+	field.aims = {}
+	for each: Dictionary in _aims:
+		if each.way < 0:
+			field.aims[each.spot] = true
+		else:
+			for cell: Vector2i in each.cells:
+				field.aims[cell] = true
+	hud.show_arm(which)
+	hud.note("Pick a place for it. Right-click to stop." if gadget.pointed else "Click to use it. Right-click to stop.")
 	_look()
 
 
@@ -475,6 +530,9 @@ func _key(event: InputEventKey) -> void:
 		KEY_1: aim(0)
 		KEY_2: aim(1)
 		KEY_3: aim(2)
+		KEY_4: aim(3)
+		KEY_5: aim(4)
+		KEY_6: aim(5)
 		KEY_Q: turn(-1)
 		KEY_E: turn(1)
 		KEY_Z: undo()
@@ -616,6 +674,35 @@ func _play_one(e: Dictionary) -> void:
 		"overheated":
 			tags.rise(_mech().cell, "Too hot", Look.HEAT)
 			await Motion.wait(self, 0.2)
+		"used": await _play_trick(e)
+		"flew":
+			var shown: UnitView = field.units[e.unit]
+			field.look(e.to)
+			if not Motion.off():
+				var from := shown.position
+				_settle(shown, e.to, e.facing)
+				var to := shown.position
+				shown.z_index = RenderingServer.CANVAS_ITEM_Z_MAX - 4 * Field.LAYERS
+				var flight := shown.create_tween()
+				flight.tween_method(func(t: float) -> void: shown.position = (from.lerp(to, t) - Vector2(0, 4 * t * (1 - t) * 90)).round(), 0.0, 1.0, Motion.time(0.55))
+				shown.set_meta("walk", flight)
+				await Motion.wait(self, 0.57)
+				field.effect("burst", 0.45, [Iso.middle(e.to, field.height(e.to))], Look.BONE)
+				_shake(6.0)
+			_settle(shown, e.to, e.facing)
+		"mended":
+			var shown: UnitView = field.units[e.unit]
+			shown.unit.armour[e.part] = e.left
+			if e.unit == 0:
+				view.units[0].armour[e.part] = e.left
+				hud.mech.show_view(view, {})
+			field.effect("spark", 0.3, [shown.position + shown.bounds().get_center()])
+			tags.rise(e.cell, "+%d" % e.amount, Look.MEND, 20)
+			await Motion.wait(self, 0.2)
+		"survived":
+			tags.rise(e.cell, "Not today!", Look.HAZARD, 28)
+			field.effect("burst", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 20)], Look.HAZARD)
+			await Motion.wait(self, 0.5)
 		"crushed", "felled": field.change_tiles(game.tiles())
 		"jumped":
 			field.effect("beam", 0.24, [Iso.middle(e.from, field.height(e.from) + 16), Iso.middle(e.to, field.height(e.to) + 16)], _colour)
@@ -651,7 +738,7 @@ func _play_one(e: Dictionary) -> void:
 			# Water puts out the fire. An ally only runs off home.
 			if _ours(e.unit):
 				field.effect("burst", 0.4, [Iso.middle(e.cell, field.height(e.cell) + 8)], Look.BONE)
-				tags.rise(e.cell, "Gone home in a huff", Look.BONE, 20)
+				tags.rise(e.cell, "Flat" if field.units[e.unit].unit.kind == "decoy" else "Gone home in a huff", Look.BONE, 20)
 			elif e.unit != _drowned:
 				field.effect("blast", 0.6, [Iso.middle(e.cell, field.height(e.cell) + 18)], Look.HEAT)
 			if e.scrap > 0:
@@ -687,10 +774,11 @@ func _play_one(e: Dictionary) -> void:
 					var shown: UnitView = field.units[e.unit] if field.units.has(e.unit) else field.add_unit(unit)
 					_settle(shown, e.cell, unit.facing)
 			field.effect("burst", 0.4, [Iso.middle(e.cell, field.height(e.cell) + 4)], Look.BONE)
-			tags.rise(e.cell, Words.ROARS[e.unit % Words.ROARS.size()], Look.HAZARD, 24)
+			var calls := Words.CARDBOARD if field.units[e.unit].unit.kind == "decoy" else Words.ROARS
+			tags.rise(e.cell, calls[e.unit % calls.size()], Look.HAZARD, 24)
 			await Motion.wait(self, 0.3)
 		"left":
-			tags.rise(e.cell, "Had enough", Look.BONE, 20)
+			tags.rise(e.cell, "Fell over" if field.units[e.unit].unit.kind == "decoy" else "Had enough", Look.BONE, 20)
 			field.remove_unit(e.unit)
 			await Motion.wait(self, 0.15)
 		"turned":
@@ -701,6 +789,45 @@ func _play_one(e: Dictionary) -> void:
 			tags.rise(e.cell, "%s!" % Kit.one(e.piece).name, Look.HAZARD, 26)
 			await Motion.wait(self, 0.5)
 		"turn_started": await Motion.wait(self, 0.05)
+
+
+func _play_trick(e: Dictionary) -> void:
+	var gadget: Dictionary = view.gadgets[e.slot]
+	var shown: UnitView = field.units[0]
+	var middle := shown.position + shown.bounds().get_center()
+	tags.rise(e.cell, gadget.name, Look.HAZARD, 22)
+	match e.trick:
+		"smoke", "mine", "decoy":
+			var to: Vector2i = e.cells[0]
+			field.effect("lob", 0.4, [middle, Iso.middle(to, field.height(to))], Look.BONE)
+			await Motion.wait(self, 0.4)
+		"winch":
+			var end: Vector2i = e.cells[-1]
+			field.effect("line", 0.35, [middle, Iso.middle(end, field.height(end) + 14)], Look.BONE)
+			await Motion.wait(self, 0.3)
+		"pulse":
+			field.effect("tiles", 0.5, e.cells + [e.cell], Kit.COLOURS.energy)
+			for cell: Vector2i in e.cells:
+				field.effect("beam", 0.3, [middle, Iso.middle(cell, field.height(cell) + 10)], Kit.COLOURS.energy)
+			await Motion.wait(self, 0.3)
+		"oil": field.effect("tiles", 0.5, e.cells, Color("2b2530"))
+		"dome":
+			shown.dome = gadget.power
+			field.effect("tiles", 0.5, e.cells, Look.GUARD)
+			await Motion.wait(self, 0.3)
+		"flush":
+			field.effect("splash", 0.7, [middle], Color("dff3f5"))
+			await Motion.wait(self, 0.3)
+		"turbo", "jump":
+			field.effect("blast", 0.5, [Iso.middle(e.cell, field.height(e.cell) + 6)], Look.HEAT)
+			await Motion.wait(self, 0.2)
+		"anchor", "ram":
+			field.effect("burst", 0.4, [Iso.middle(e.cell, field.height(e.cell))], Look.BONE)
+			_shake(4.0)
+			await Motion.wait(self, 0.15)
+		_:
+			field.effect("burst", 0.5, [middle], Look.LAMP)
+			await Motion.wait(self, 0.2)
 
 
 func _play_shot(e: Dictionary) -> void:

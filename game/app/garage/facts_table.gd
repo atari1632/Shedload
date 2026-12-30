@@ -9,7 +9,7 @@ const GAUGED: Array[String] = ["weight", "capacity", "draw", "supply"]
 
 var facts := {}
 var after := {}
-## The weapons to show in full. The others get a line or two.
+## The parts to show in full. Other weapons get a line or two.
 var parts: Array[String] = []
 
 
@@ -28,6 +28,12 @@ func _draw() -> void:
 	y = _gauge(y, "Weight", "weight", "capacity", "%s lost" % Words.count(last.slowed, "move") if last.slowed > 0 else "")
 	y = _gauge(y, "Power", "draw", "supply", "+%d heat a turn" % last.strain if last.strain > 0 else "")
 	y = _rows(y, facts.mech, after.get("mech", []))
+	for part: String in ["chassis", "body"]:
+		if parts.has(part):
+			var now: Array = facts[part].filter(func(fact: Dictionary) -> bool: return fact.value != 0 or _find(last[part], fact.id).value != 0)
+			var then: Array = last[part].filter(func(fact: Dictionary) -> bool: return _find(now, fact.id) != {})
+			y = _title(y + 6, Words.PARTS[part], "") if not now.is_empty() else y
+			y = _rows(y, now, then if not after.is_empty() else [])
 	for part: String in ["left", "right", "roof"]:
 		var now: Dictionary = facts[part]
 		var then: Dictionary = after.get(part, now)

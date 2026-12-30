@@ -3,7 +3,7 @@
 //! `game/content/components`.
 
 use crate::map::Drive;
-use crate::parts::{Arc, Damage, Kind, Shape};
+use crate::parts::{Arc, Damage, Kind, Shape, Trick};
 
 /// The three sizes a weapon comes in. A weapon's type sets it, and the rest must match.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -36,13 +36,24 @@ pub enum Place {
     Mount,
     Extra,
     Chassis,
+    Tread,
+    Engine,
+    Springs,
     Body,
+    Plating,
+    Layer,
+    Cooling,
+    Power,
+    System,
+    Nose,
+    Back,
+    Belly,
 }
 
 impl Place {
     /// In the order they're put together, so a barrel has the last word over a load on
     /// how a weapon reaches.
-    pub const ALL: [Place; 12] = [
+    pub const ALL: [Place; 23] = [
         Place::Type,
         Place::Load,
         Place::Barrel,
@@ -54,11 +65,27 @@ impl Place {
         Place::Mount,
         Place::Extra,
         Place::Chassis,
+        Place::Tread,
+        Place::Engine,
+        Place::Springs,
         Place::Body,
+        Place::Plating,
+        Place::Layer,
+        Place::Cooling,
+        Place::Power,
+        Place::System,
+        Place::Nose,
+        Place::Back,
+        Place::Belly,
     ];
+    /// Where gadgets go.
+    pub const GADGETS: [Place; crate::parts::GADGETS] = [Place::Nose, Place::Back, Place::Belly];
 
     pub fn id(self) -> &'static str {
-        ["type", "load", "barrel", "lens", "nozzle", "head", "calibre", "feed", "mount", "extra", "chassis", "body"][self as usize]
+        [
+            "type", "load", "barrel", "lens", "nozzle", "head", "calibre", "feed", "mount", "extra", "chassis", "tread", "engine", "springs", "body",
+            "plating", "layer", "cooling", "power", "system", "nose", "back", "belly",
+        ][self as usize]
     }
 
     pub fn find(id: &str) -> Option<Place> {
@@ -66,14 +93,17 @@ impl Place {
     }
 
     pub fn name(self) -> &'static str {
-        ["Type", "Load", "Barrel", "Lens", "Nozzle", "Head", "Calibre", "Feed", "Mount", "Extra", "Frame", "Frame"][self as usize]
+        [
+            "Type", "Load", "Barrel", "Lens", "Nozzle", "Head", "Calibre", "Feed", "Mount", "Extra", "Frame", "Tread", "Engine", "Springs", "Frame",
+            "Plating", "Layer", "Cooling", "Power", "System", "Nose", "Back", "Belly",
+        ][self as usize]
     }
 
     /// The kind of part it belongs to.
     pub fn kind(self) -> Kind {
         match self {
-            Place::Chassis => Kind::Chassis,
-            Place::Body => Kind::Body,
+            Place::Chassis | Place::Tread | Place::Engine | Place::Springs => Kind::Chassis,
+            _ if self >= Place::Body => Kind::Body,
             _ => Kind::Weapon,
         }
     }
@@ -87,9 +117,13 @@ impl Place {
         }
     }
 
+    pub fn gadget(self) -> bool {
+        Place::GADGETS.contains(&self)
+    }
+
     /// Whether it can be left empty.
     pub fn spare(self) -> bool {
-        self == Place::Extra
+        self.gadget() || matches!(self, Place::Extra | Place::Layer | Place::System)
     }
 }
 
@@ -180,13 +214,35 @@ stats! {
     Speed "speed" "Moves" More "",
     Carries "carries" "Carries" More "",
     Grip "grip" "Grip" More "",
+    Floats "floats" "Floats" More "",
+    Climbs "climbs" "Climbs ledges" More "!",
+    Scrub "scrub" "Goes through scrub" More "!",
+    Road "road" "Moves from a road" More "",
+    Braced "braced" "Shoved less far, tiles" More "",
     Spikes "spikes" "Damage to what it passes" More "",
     FreeTurns "free_turns" "Turns for nothing" More "!",
     // Bodies.
     Cooling "cooling" "Cools a turn" More "",
     HeatLimit "heat_limit" "Heat limit" More "",
+    Idle "idle" "Heat it makes a turn" Less "",
     Supply "supply" "Power it gives" More "",
     Plate "plate" "Taken off the first hit each turn" More "",
+    Plating "plating" "Taken off every round" More "",
+    Ballistic "ballistic" "Against ballistic" More "%",
+    Explosive "explosive" "Against explosive" More "%",
+    Energy "energy" "Against energy" More "%",
+    Chemical "chemical" "Against chemical" More "%",
+    Front "front" "Against hits from ahead" More "%",
+    Rear "rear" "Against hits from behind" More "%",
+    Guards "guards" "Against hits on weapons" More "%",
+    Mends "mends" "Mends the body a turn" More "",
+    Zaps "zaps" "Shocks who hits it up close" More "",
+    Caged "caged" "Bumps and falls don't hurt" More "!",
+    Insulated "insulated" "Can't be stopped or slowed" More "!",
+    Unseen "unseen" "Closer before they wake, tiles" More "",
+    Magnet "magnet" "Picks things up further off" More "",
+    LastStand "last_stand" "Survives once" More "!",
+    Thrift "thrift" "Off the cost of repairs" More "%",
 }
 
 impl Stat {
@@ -194,6 +250,10 @@ impl Stat {
         Stat::ALL.into_iter().find(|s| s.id() == id)
     }
 }
+
+/// What a body does for every weapon on it, just as if it were on each of them.
+pub const SHARED: [Stat; 10] =
+    [Stat::Power, Stat::Ammo, Stat::Reach, Stat::Sees, Stat::Reload, Stat::Mark, Stat::Warmth, Stat::Recoil, Stat::Steady, Stat::Quiet];
 
 /// Something for every [`Stat`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -212,6 +272,15 @@ impl Sums {
 
     pub fn has(&self, stat: Stat) -> bool {
         self.get(stat) > 0
+    }
+
+    /// Only what one part does for the rest of the mech.
+    pub(crate) fn shared(&self) -> Sums {
+        let mut some = Sums::default();
+        for stat in SHARED {
+            some.set(stat, self.get(stat));
+        }
+        some
     }
 
     pub(crate) fn set(&mut self, stat: Stat, n: i32) {
@@ -259,6 +328,8 @@ pub struct Component {
     pub arc: Option<Arc>,
     /// For a chassis.
     pub drive: Option<Drive>,
+    /// For a gadget.
+    pub does: Option<Trick>,
 }
 
 impl Component {

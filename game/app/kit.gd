@@ -16,6 +16,21 @@ const SHAPES := {
 }
 const ARCS := {"ahead": "", "side": "Can also turn to its own side", "wide": "Turns to three sides", "every": "Points any way"}
 
+const DRIVES := {
+	"wheels": "Fast on a road. Turning is cheap, but scrub and ledges stop it", "tracks": "Ignores mud and crushes scrub, but every turn costs a move",
+	"legs": "Turns for nothing and climbs ledges", "hover": "Goes over water and mud alike. Ledges stop it",
+}
+## What each gadget does. `power` and `reach` are its own numbers.
+const TRICKS := {
+	"turbo": "{power} more moves, but nothing fires", "jump": "Up to {reach} tiles over anything. Shoves whoever's beside it, {power} damage",
+	"smoke": "Smoke up to {reach} tiles off, for {power} turns", "mine": "A mine on the next tile, {power} damage",
+	"mend": "Mends {power} armour on the worst part", "winch": "Drags in the first thing within {reach} tiles, or you to it",
+	"oil": "Oil all round you, for {power} turns", "decoy": "Stands up a decoy within {reach} tiles",
+	"dome": "Takes the next {power} damage this turn", "pulse": "Whoever's next to you can't shoot or move, {power} damage",
+	"overdrive": "Loads every weapon to fire again", "flush": "Loses all its heat", "anchor": "No moves, no shoves, and 30% less damage this turn",
+	"ram": "Charges up to {reach} tiles ahead. {power} damage, and 10 more a tile",
+}
+
 static var all := {}
 ## Their ids in order: by place, then as the scripts have them.
 static var order: Array[String] = []
@@ -53,6 +68,16 @@ static func sizes(id: String) -> String:
 static func lines(id: String) -> Array[Dictionary]:
 	var part := one(id)
 	var made: Array[Dictionary] = []
+	if part.drive != "":
+		made.append({"words": DRIVES[part.drive], "good": 0})
+	if part.does != "":
+		var own := {}
+		for add: Dictionary in part.adds:
+			own[add.id] = add.value
+		made.append({"words": TRICKS[part.does].format({"power": own.get("damage", 0), "reach": own.get("reach", 0)}), "good": 1})
+		made.append({"words": "Ready again in %s" % Words.count(own.get("reload", 0) + 1, "turn"), "good": 0})
+		if own.has("heat"):
+			made.append({"words": "Heat %+d" % own.heat, "good": -1})
 	if part.shape != "":
 		made.append({"words": SHAPES[part.shape], "good": 0})
 	if part.damage != "":
@@ -60,10 +85,17 @@ static func lines(id: String) -> Array[Dictionary]:
 	if part.arc != "" and ARCS[part.arc] != "":
 		made.append({"words": ARCS[part.arc], "good": 1})
 	for add: Dictionary in part.adds:
+		if part.does != "" and add.id in ["damage", "reach", "reload", "heat"]:
+			continue
 		match add.unit:
 			"!": made.append({"words": add.name if add.value > 0 else "Not: " + add.name.to_lower(), "good": add.good})
 			_: made.append({"words": "%s %+d%s" % [add.name, add.value, add.unit], "good": add.good})
 	return made
+
+
+## What a gadget does, from the battle's own view of it.
+static func trick(gadget: Dictionary) -> String:
+	return TRICKS[gadget.trick].format(gadget)
 
 
 ## The same in one line.

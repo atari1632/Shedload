@@ -10,6 +10,7 @@ const AILMENTS := {"acid": "ground_acid", "stuck": "fx_shock", "slow": "fx_foam"
 
 ## What the lads have to say when they're hit.
 const MOANS: Array[String] = ["Oi!", "My back!", "Mind the paintwork!", "I'm on my break!", "To me! To me!", "That's my good leg!", "Not paid enough for this"]
+const CARDBOARD: Array[String] = ["Ta-da!", "Over here!", "Psst!", "Look at me!"]
 const HUNGRY: Array[String] = ["Still hungry", "You'll do", "No hard feelings"]
 const ROARS: Array[String] = ["RAAAR!", "Mrow!", "GRRR!", "Raaaaaaaa!"]
 
@@ -74,6 +75,7 @@ static func hazard(h: Dictionary) -> String:
 		"fire": return "Burning for %s. It hurts whatever stands in it, and heats up a mech." % turns
 		"acid": return "Acid for %s. It eats into whatever stands in it." % turns
 		"smoke": return "Smoke for %s. Nothing can see or shoot straight through it." % turns
+		"oil": return "Oil for %s. Whoever follows you slides to a stop on it, and it burns, all of it at once." % turns
 		"mine": return "A mine. It goes off under whatever steps on it, even you." if h.ours else "One of their mines."
 	return ""
 

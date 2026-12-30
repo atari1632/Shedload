@@ -146,6 +146,13 @@ static func _arm(to: Array[Block], id: String, side: float, half: float, base: f
 static func foe(kind: String) -> Array[Block]:
 	var all: Array[Block] = []
 	match kind:
+		"decoy":
+			# Cardboard, and the paint hasn't dried.
+			_pair(all, Vector2(-0.05, 0.05), Vector2(0.08, 0.2), Vector2(0, 16), Color("a9824f"))
+			_add(all, Vector2(-0.06, 0.06), Vector2(-0.24, 0.24), Vector2(16, 36), Color("c49a5f"))
+			_add(all, Vector2(0.06, 0.08), Vector2(-0.14, 0.14), Vector2(26, 31), PAINT)
+			_pair(all, Vector2(-0.05, 0.26), Vector2(0.24, 0.32), Vector2(20, 26), Color("8f6d40"))
+			_add(all, Vector2(-0.03, 0.03), Vector2(-0.04, 0.04), Vector2(36, 42), GLASS)
 		"sentry_gun":
 			_add(all, Vector2(-0.27, 0.27), Vector2(-0.27, 0.27), Vector2(0, 8), STONE)
 			_add(all, Vector2(-0.1, 0.1), Vector2(-0.1, 0.1), Vector2(8, 14), DARK)

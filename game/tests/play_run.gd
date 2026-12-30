@@ -413,7 +413,8 @@ func _use_workshop() -> void:
 		await _press(Kit.title(ware.piece), screen._cards)
 		_count.bought += 1
 		_check(app.game.bench(false).bins.get(ware.piece, 0) == had + 1, "what was bought isn't in the bins.")
-		_pointer.press(screen.tinker._tabs.left)
+		var kind: String = Kit.one(ware.piece).kind
+		_pointer.press(screen.tinker._tabs["left" if kind == "weapon" else kind])
 		await _settle()
 		await _press("Your bins")
 		if screen.bins.fitting:

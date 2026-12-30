@@ -66,6 +66,11 @@ func _draw() -> void:
 			left += BESIDE
 	var wide := size.x - left - 14
 	var room := wide - Look.width(corner, 13) - 8
+	if size.y < 44:
+		# A line each, and nothing else.
+		Look.stencil(self, Vector2(left, 17), title.to_upper(), Look.fit(title.to_upper(), wide, 14, 9, Look.BLOCK), Look.HAZARD)
+		Look.text(self, Vector2(left, 32), foot, Look.fit(foot, wide, 12, 10), foot_colour)
+		return
 	# There's only just room for two lines of title and a foot on a low one.
 	var low := size.y < 60 and Look.fit(title.to_upper(), room, 17, 9, Look.BLOCK) < 14
 	top += Look.title(self, Vector2(left, 17 if low else 25), title.to_upper(), room, 17, Look.FAINT if disabled else Look.HAZARD)

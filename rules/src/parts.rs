@@ -1,7 +1,7 @@
 //! What a mech is made of, and what an enemy is. All plain numbers, read from the
 //! scripts in `game/content`.
 
-use crate::map::Drive;
+use crate::map::{Drive, Going};
 
 /// The part of a mech that a hit strikes. An ordinary enemy only has a body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -160,7 +160,7 @@ pub struct Attack {
     pub calls: Option<u8>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Chassis {
     pub id: String,
     pub name: String,
@@ -172,13 +172,108 @@ pub struct Chassis {
     pub armour: i32,
     /// Makes mud, scrub and ledges cheaper to cross.
     pub grip: i32,
+    /// As in [`Going`].
+    pub floats: i32,
+    pub climbs: bool,
+    pub scrub: bool,
+    /// More moves on a turn that starts on road.
+    pub road: i32,
+    /// Tiles taken off every shove and kick.
+    pub braced: i32,
+    /// Of the engine and everything else. The frame's own doesn't count.
+    pub weight: i32,
+    /// Heat it makes each turn, whatever it does.
+    pub heat: i32,
+    pub supply: i32,
+    pub draw: i32,
     /// Turns as freely as legs do.
     pub free_turns: bool,
     /// Damage to each enemy it moves past, once a turn.
     pub spikes: i32,
 }
 
+impl Chassis {
+    pub fn going(&self) -> Going {
+        let own = Going::from(self.drive);
+        Going { drive: self.drive, grip: self.grip, floats: self.floats.max(own.floats), climbs: self.climbs || own.climbs, scrub: self.scrub || own.scrub }
+    }
+}
+
+/// What a gadget does. Each has a button of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Trick {
+    /// More moves, but no shooting.
+    Turbo,
+    /// Over anything, and down hard beside somebody.
+    Jump,
+    Smoke,
+    Mine,
+    /// Mends whichever part needs it most.
+    Mend,
+    /// Drags somebody in, or the mech to something that won't move.
+    Winch,
+    Oil,
+    /// Something for them to shoot at.
+    Decoy,
+    /// Takes the next of the damage.
+    Dome,
+    /// Switches off whoever is on the next tile.
+    Pulse,
+    /// Everything is loaded again.
+    Overdrive,
+    /// No heat.
+    Flush,
+    /// Stays put, whatever happens.
+    Anchor,
+    /// A charge, straight ahead.
+    Ram,
+}
+
+impl Trick {
+    /// Whether it has to be pointed at something.
+    pub fn pointed(self) -> bool {
+        matches!(self, Trick::Jump | Trick::Smoke | Trick::Mine | Trick::Winch | Trick::Decoy | Trick::Ram)
+    }
+
+    pub const ALL: [Trick; 14] = [
+        Trick::Turbo,
+        Trick::Jump,
+        Trick::Smoke,
+        Trick::Mine,
+        Trick::Mend,
+        Trick::Winch,
+        Trick::Oil,
+        Trick::Decoy,
+        Trick::Dome,
+        Trick::Pulse,
+        Trick::Overdrive,
+        Trick::Flush,
+        Trick::Anchor,
+        Trick::Ram,
+    ];
+
+    pub fn id(self) -> &'static str {
+        ["turbo", "jump", "smoke", "mine", "mend", "winch", "oil", "decoy", "dome", "pulse", "overdrive", "flush", "anchor", "ram"][self as usize]
+    }
+}
+
+/// How many gadgets there can be: on the nose, the back and the belly.
+pub const GADGETS: usize = 3;
+
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gadget {
+    pub id: String,
+    pub name: String,
+    pub trick: Trick,
+    /// Moves, armour or damage, depending on what it does.
+    pub power: i32,
+    pub reach: i32,
+    pub heat: i32,
+    /// Turns before it can be used again.
+    pub wait: i32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Body {
     pub id: String,
     pub name: String,
@@ -194,6 +289,37 @@ pub struct Body {
     pub cool_first: bool,
     /// Taken off the first hit on the body each turn.
     pub plate: i32,
+    /// Taken off every round that hits any part.
+    pub plating: i32,
+    /// How much less of each kind of damage it takes, in percent. Below 0, it takes more.
+    pub resist: [i32; 4],
+    /// The same for whatever comes from ahead or behind, or hits a weapon.
+    pub front: i32,
+    pub rear: i32,
+    pub guards: i32,
+    pub draw: i32,
+    /// Heat it makes each turn, whatever it does.
+    pub heat: i32,
+    /// Armour it puts back on itself each turn.
+    pub mends: i32,
+    /// Damage to anyone who hits it from the next tile.
+    pub zaps: i32,
+    /// Being bumped, shoved and dropped doesn't hurt.
+    pub caged: bool,
+    /// Nothing stops it moving, or slows it.
+    pub insulated: bool,
+    /// How much closer it can get before anybody wakes.
+    pub unseen: i32,
+    /// How much further off it picks things up.
+    pub magnet: i32,
+    /// Once a battle, what would have finished it doesn't.
+    pub last_stand: bool,
+    /// Percent off the cost of repairs.
+    pub thrift: i32,
+    /// On the nose, the back and the belly.
+    /// Whether a light gun can go on top.
+    pub roof: bool,
+    pub gadgets: [Option<Gadget>; GADGETS],
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -284,8 +410,6 @@ pub const RAM: Attack = Attack {
 
 /// Every this much weight past what the chassis carries costs a move.
 pub const OVERWEIGHT_STEP: i32 = 20;
-/// What a turn that starts on road is worth to wheels.
-pub const ROAD_BONUS: i32 = 2;
 
 impl Rig {
     pub fn weapon(&self, side: Side) -> Option<&Weapon> {
@@ -293,7 +417,7 @@ impl Rig {
     }
 
     pub fn weight(&self) -> i32 {
-        self.body.weight + self.weapons.iter().flatten().map(|w| w.weight).sum::<i32>()
+        self.chassis.weight + self.body.weight + self.weapons.iter().flatten().map(|w| w.weight).sum::<i32>()
     }
 
     /// Moves each turn, after weight.
@@ -303,12 +427,22 @@ impl Rig {
     }
 
     pub fn draw(&self) -> i32 {
-        self.weapons.iter().flatten().map(|w| w.draw).sum()
+        self.chassis.draw + self.body.draw + self.weapons.iter().flatten().map(|w| w.draw).sum::<i32>()
+    }
+
+    pub fn supply(&self) -> i32 {
+        self.chassis.supply + self.body.supply
+    }
+
+    /// Heat lost at the end of each turn, after what the engine and generator make. Below 0,
+    /// it only gets hotter.
+    pub fn cooling(&self) -> i32 {
+        self.body.cooling - self.chassis.heat - self.body.heat - self.strain()
     }
 
     /// Heat it can't help making each turn, from drawing more power than it has.
     pub fn strain(&self) -> i32 {
-        (self.draw() - self.body.supply).max(0)
+        (self.draw() - self.supply()).max(0)
     }
 
     /// Full armour, in the order of [`Part::ALL`].
@@ -331,6 +465,8 @@ pub struct Nature {
     pub bursts: bool,
     /// On the mech's side. It goes where it likes, and bites whoever it finds there.
     pub tame: bool,
+    /// A tame one that only stands there, and gets shot at instead of the mech.
+    pub bait: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

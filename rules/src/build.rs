@@ -7,12 +7,14 @@
 use crate::components::{Component, Place, Size, Stat, Sums};
 use crate::content::Content;
 use crate::map::Drive;
-use crate::parts::{Arc, Attack, Body, Chassis, Kind, PARTS, Part, Rig, Shape, Side, Weapon};
+use crate::parts::{Arc, Attack, Body, Chassis, Gadget, Kind, PARTS, Part, Rig, Shape, Side, Weapon};
 
 /// Damage a cone loses for each tile further out, in percent, before anything changes it.
 const FALLOFF: i32 = 25;
 /// The furthest a cone can reach.
 const WIDEST: i32 = 5;
+/// The most that any armour takes off, in percent.
+const MOST_RESIST: i32 = 75;
 /// The most letters in a name that's painted on.
 pub const LONGEST_NAME: usize = 24;
 /// Words from its components in the name of a weapon.
@@ -164,9 +166,26 @@ impl Item {
 
     fn sums(&self, content: &Content) -> Sums {
         self.components(content).fold(Sums::default(), |mut all, c| {
-            all.add(&c.adds);
+            if c.place.gadget() {
+                // The rest of what a gadget has is its own affair.
+                for stat in [Stat::Weight, Stat::Armour, Stat::Draw] {
+                    all.set(stat, all.get(stat) + c.adds.get(stat));
+                }
+            } else {
+                all.add(&c.adds);
+            }
             all
         })
+    }
+
+    /// What it does for every weapon on the mech.
+    fn shared(&self, content: &Content) -> Sums {
+        if self.kind == Kind::Body { self.sums(content).shared() } else { Sums::default() }
+    }
+
+    /// Whether there's somewhere on it for a roof gun.
+    pub fn has_roof(&self, content: &Content) -> bool {
+        self.main(content).tags.iter().any(|t| t == "roof")
     }
 
     /// What it's called, unless something else is painted on it. Plain pieces go without
@@ -197,6 +216,15 @@ impl Item {
             capacity: sums.get(Stat::Carries).max(0),
             armour: self.full(content),
             grip: sums.get(Stat::Grip),
+            floats: sums.get(Stat::Floats).clamp(0, 2),
+            climbs: sums.has(Stat::Climbs),
+            scrub: sums.has(Stat::Scrub),
+            road: sums.get(Stat::Road).max(0),
+            braced: sums.get(Stat::Braced).max(0),
+            weight: sums.get(Stat::Weight).max(0),
+            heat: sums.get(Stat::Idle).max(0),
+            supply: sums.get(Stat::Supply).max(0),
+            draw: sums.get(Stat::Draw).max(0),
             free_turns: sums.has(Stat::FreeTurns),
             spikes: sums.get(Stat::Spikes).max(0),
         }
@@ -215,11 +243,34 @@ impl Item {
             weight: sums.get(Stat::Weight).max(0),
             cool_first: sums.has(Stat::CoolFirst),
             plate: sums.get(Stat::Plate).max(0),
+            plating: sums.get(Stat::Plating).max(0),
+            resist: [Stat::Ballistic, Stat::Explosive, Stat::Energy, Stat::Chemical].map(|s| sums.get(s).min(MOST_RESIST)),
+            front: sums.get(Stat::Front).min(MOST_RESIST),
+            rear: sums.get(Stat::Rear).min(MOST_RESIST),
+            guards: sums.get(Stat::Guards).min(MOST_RESIST),
+            draw: sums.get(Stat::Draw).max(0),
+            heat: sums.get(Stat::Idle).max(0),
+            mends: sums.get(Stat::Mends).max(0),
+            zaps: sums.get(Stat::Zaps).max(0),
+            caged: sums.has(Stat::Caged),
+            insulated: sums.has(Stat::Insulated),
+            unseen: sums.get(Stat::Unseen),
+            magnet: sums.get(Stat::Magnet).max(0),
+            last_stand: sums.has(Stat::LastStand),
+            thrift: sums.get(Stat::Thrift).clamp(0, 90),
+            roof: self.has_roof(content),
+            gadgets: Place::GADGETS.map(|p| self.at(content, p).and_then(gadget)),
         }
     }
 
+    /// The weapon by itself, whatever it's on.
     pub fn weapon(&self, content: &Content) -> Weapon {
-        let sums = self.sums(content);
+        self.weapon_on(content, &Sums::default())
+    }
+
+    fn weapon_on(&self, content: &Content, shared: &Sums) -> Weapon {
+        let mut sums = self.sums(content);
+        sums.add(shared);
         let (mut shape, mut kind, mut arc) = Default::default();
         // The last to say anything has its way.
         for c in self.components(content) {
@@ -291,6 +342,11 @@ impl Item {
     }
 }
 
+fn gadget(c: &Component) -> Option<Gadget> {
+    let n = |stat| c.adds.get(stat).max(0);
+    Some(Gadget { id: c.id.clone(), name: c.name.clone(), trick: c.does?, power: n(Stat::Damage), reach: n(Stat::Reach), heat: n(Stat::Heat), wait: n(Stat::Reload) })
+}
+
 /// A mech in pieces: what's fitted, how damaged it is, and what's lying beside it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Bench {
@@ -329,7 +385,11 @@ impl Bench {
         if Part::ALL.iter().any(|p| items[*p as usize].as_ref().is_some_and(|i| i.kind != p.kind())) {
             return no("Those don't go there.");
         }
-        Ok(Bench { items, damage: [0; PARTS], wrecked: [false; PARTS], bins: Vec::new() })
+        let bench = Bench { items, damage: [0; PARTS], wrecked: [false; PARTS], bins: Vec::new() };
+        if let Some(gun) = bench.item(Part::Roof) {
+            bench.roof_takes(content, gun.main(content))?;
+        }
+        Ok(bench)
     }
 
     /// The mech, without what's in the bins.
@@ -345,9 +405,26 @@ impl Bench {
         self.items[part as usize] = item;
     }
 
+    /// Whether a type of weapon could go on the roof, or why not.
+    fn roof_takes(&self, content: &Content, main: &Component) -> Done {
+        if !self.item(Part::Body).is_some_and(|b| b.has_roof(content)) {
+            return no("This body has nowhere for a roof gun.");
+        }
+        if main.size() != Size::Light { no("Only something light goes on the roof.") } else { Ok(()) }
+    }
+
+    /// Takes off a roof gun that has nowhere to go any more.
+    pub(crate) fn check_roof(&mut self, content: &Content) {
+        if self.item(Part::Roof).is_some_and(|gun| self.roof_takes(content, gun.main(content)).is_err()) {
+            let gun = self.items[Part::Roof as usize].take().expect("there is one");
+            gun.pieces.iter().for_each(|id| self.give(content, id));
+        }
+    }
+
     pub fn rig(&self, content: &Content) -> Rig {
+        let shared = self.item(Part::Body).map_or(Sums::default(), |b| b.shared(content));
         let weapon = |side: Side| {
-            let made = self.item(side.part())?.weapon(content);
+            let made = self.item(side.part())?.weapon_on(content, &shared);
             // Nothing is in a roof gun's way.
             Some(if side == Side::Roof { Weapon { arc: Arc::Every, ..made } } else { made })
         };
@@ -441,12 +518,16 @@ impl Bench {
             });
             self.items[part as usize] = made;
         }
+        self.check_roof(content);
     }
 
     /// Whether one of the bins' pieces would go on a part, or why not.
     pub fn can_fit(&self, content: &Content, part: Part, piece: &Component) -> Done {
         if piece.place.kind() != part.kind() {
             return no("That goes somewhere else.");
+        }
+        if part == Part::Roof && piece.place == Place::Type {
+            self.roof_takes(content, piece)?;
         }
         let Some(item) = self.item(part) else {
             return if piece.place == Place::Type { Ok(()) } else { no("Choose a type of weapon first.") };
@@ -469,6 +550,7 @@ impl Bench {
                 let mut off: Vec<String> = item.put(content, new).into_iter().collect();
                 off.extend(item.settle(content));
                 off.iter().for_each(|id| self.give(content, id));
+                self.check_roof(content);
             }
             Tinker::Drop { part, place } => {
                 let item = self.items[*part as usize].as_mut().ok_or(BARE)?;
@@ -526,21 +608,23 @@ pub(crate) fn mended(content: &Content, kind: Kind, pieces: &[&str], name: &str)
 
 /// Any mech at all, for trying out what the rules allow.
 pub fn any_mech(content: &Content, luck: &mut crate::Rng) -> Bench {
-    let any = |place: Place, luck: &mut crate::Rng| {
-        let all: Vec<&Component> = content.parts(place).collect();
-        all[luck.below(all.len())].id.clone()
-    };
-    let (chassis, body) = (any(Place::Chassis, luck), any(Place::Body, luck));
-    let weapons: [Vec<String>; 2] = [0, 1].map(|_| any_weapon(content, luck, None));
-    let [left, right] = weapons.each_ref().map(|w| w.iter().map(String::as_str).collect::<Vec<_>>());
-    Bench::new(content, &[&chassis], &[&body], [&left, &right, &[]]).expect("everything was tried first")
+    let parts = [Kind::Chassis, Kind::Body, Kind::Weapon, Kind::Weapon].map(|kind| any_item(content, luck, kind, None));
+    let [chassis, body, left, right] = parts.each_ref().map(|w| w.iter().map(String::as_str).collect::<Vec<_>>());
+    let mut made = Bench::new(content, &chassis, &body, [&left, &right, &[]]).expect("everything was tried first");
+    if made.item(Part::Body).is_some_and(|b| b.has_roof(content)) && luck.below(4) > 0 {
+        let light: Vec<&Component> = content.parts(Place::Type).filter(|c| c.size() == Size::Light).collect();
+        let main = light[luck.below(light.len())].id.clone();
+        let gun = any_item(content, luck, Kind::Weapon, Some(&main));
+        made.items[Part::Roof as usize] = Some(Item::of(content, &gun.iter().map(String::as_str).collect::<Vec<_>>()).expect("everything was tried first"));
+    }
+    made
 }
 
-/// The pieces of any weapon at all, or of any with this type.
-pub fn any_weapon(content: &Content, luck: &mut crate::Rng, main: Option<&str>) -> Vec<String> {
-    let types: Vec<&Component> = content.parts(Place::Type).collect();
-    let main = main.map_or_else(|| types[luck.below(types.len())].id.clone(), String::from);
-    let mut item = Item::new(content, &main).expect("a type");
+/// The pieces of any part of one kind, or of any with this main one.
+pub fn any_item(content: &Content, luck: &mut crate::Rng, kind: Kind, main: Option<&str>) -> Vec<String> {
+    let mains: Vec<&Component> = content.parts(Place::main(kind)).collect();
+    let main = main.map_or_else(|| mains[luck.below(mains.len())].id.clone(), String::from);
+    let mut item = Item::new(content, &main).expect("a main one");
     // The extra first, in case it's an adapter.
     for place in item.main(content).takes.clone().into_iter().rev() {
         let mut fits: Vec<&Component> = content.parts(place).filter(|c| item.can_fit(content, c).is_ok()).collect();

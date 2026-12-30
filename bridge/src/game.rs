@@ -102,6 +102,16 @@ impl Game {
     }
 }
 
+/// How many weapons there can be. Whatever is numbered from there on is a gadget.
+const SIDES: usize = 3;
+
+fn shot(which: i64, way: i64, spot: Vector2i) -> Action {
+    match (which as usize).checked_sub(SIDES) {
+        Some(slot) => Action::Gadget { slot, aim: aim(way, spot) },
+        None => Action::Fire { side: side(which), aim: aim(way, spot) },
+    }
+}
+
 fn part_called(name: &GString) -> Result<Part, String> {
     Part::find(&name.to_string()).ok_or_else(|| "There's no such part.".into())
 }
@@ -357,6 +367,10 @@ impl Game {
                     let (way, spot) = aim_parts(aim);
                     vdict! { "do" => "fire", "side" => side as i32, "way" => way, "spot" => spot }
                 }
+                Action::Gadget { slot, aim } => {
+                    let (way, spot) = aim_parts(aim);
+                    vdict! { "do" => "fire", "side" => (SIDES + slot) as i64, "way" => way, "spot" => spot }
+                }
                 Action::EndTurn => vdict! { "do" => "end" },
             });
             Ok(steps.collect())
@@ -447,10 +461,19 @@ impl Game {
     }
 
     /// Everywhere a weapon could be pointed: `way` or `spot`, and the tiles it would cover.
+    /// 0 to 2 are the weapons, and 3 to 5 the gadgets.
     #[func]
     fn aims(&mut self, which: i64) -> Array<VarDictionary> {
         self.ask(|s, _| {
             let b = s.battle();
+            if let Some(slot) = (which as usize).checked_sub(SIDES) {
+                b.gadget_ready(slot).map_err(Refused::words)?;
+                let each = b.gadget_aims(slot).into_iter().map(|a| {
+                    let (way, spot) = aim_parts(a);
+                    vdict! { "way" => way, "spot" => spot, "cells" => &points(&b.covers(slot, a)) }
+                });
+                return Ok(each.collect());
+            }
             let attack = b.ready(side(which)).map_err(Refused::words)?;
             let Some(mech) = b.mech() else { return Ok(Array::new()) };
             let each = b.aims(side(which)).into_iter().map(|a| {
@@ -466,7 +489,7 @@ impl Game {
     fn look_at_shot(&mut self, which: i64, way: i64, spot: Vector2i) -> Array<VarDictionary> {
         self.ask(|s, _| {
             let mut then = s.battle().clone();
-            then.act(Action::Fire { side: side(which), aim: aim(way, spot) }).map(events::all).map_err(Refused::words)
+            then.act(shot(which, way, spot)).map(events::all).map_err(Refused::words)
         })
     }
 
@@ -479,7 +502,7 @@ impl Game {
 
     #[func]
     fn fire(&mut self, which: i64, way: i64, spot: Vector2i) -> Array<VarDictionary> {
-        self.act(Action::Fire { side: side(which), aim: aim(way, spot) })
+        self.act(shot(which, way, spot))
     }
 
     #[func]

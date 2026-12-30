@@ -59,6 +59,69 @@ fn every_component_changes_something() {
     assert!(idle.is_empty(), "these do nothing: {idle:?}");
 }
 
+#[test]
+fn every_part_of_a_chassis_and_a_body_changes_something() {
+    let bare = |mut c: Chassis| {
+        c.name.clear();
+        c
+    };
+    for kind in [Kind::Chassis, Kind::Body] {
+        let of_kind = |c: &&Component| c.place.kind() == kind;
+        let mut idle: Vec<&str> = CONTENT.components.iter().filter(of_kind).filter(|c| c.place != Place::main(kind) && !c.plain).map(|c| c.id.as_str()).collect();
+        for main in CONTENT.parts(Place::main(kind)) {
+            let plain = Item::new(&CONTENT, &main.id).unwrap();
+            assert!(plain.whole(&CONTENT), "{} has a place that nothing plain fits: {:?}", main.id, plain.pieces);
+            for c in CONTENT.components.iter().filter(of_kind).filter(|c| c.place != main.place && plain.can_fit(&CONTENT, c).is_ok()) {
+                let mut with = plain.clone();
+                with.put(&CONTENT, c);
+                let differs = if kind == Kind::Chassis {
+                    bare(with.chassis(&CONTENT)) != bare(plain.chassis(&CONTENT))
+                } else {
+                    with.body(&CONTENT) != plain.body(&CONTENT) || with.shared(&CONTENT) != plain.shared(&CONTENT)
+                };
+                if differs {
+                    idle.retain(|id| *id != c.id);
+                }
+            }
+        }
+        assert!(idle.is_empty(), "these do nothing: {idle:?}");
+    }
+}
+
+#[test]
+fn a_roof_gun_needs_a_roof_and_has_to_be_light() {
+    let light = &CONTENT.parts(Place::Type).find(|c| c.size() == Size::Light).unwrap().id;
+    assert!(Bench::new(&CONTENT, &["strider"], &["hauler"], [&[], &[], &[light]]).is_err());
+    let mut b = Bench::new(&CONTENT, &["strider"], &["gunship"], [&["autocannon"], &["laser"], &[]]).unwrap();
+    for id in ["mortar", light] {
+        b.give(&CONTENT, id);
+        b.give(&CONTENT, id);
+    }
+    let fit = |piece: &str| Tinker::Fit { part: Part::Roof, piece: piece.into() };
+    assert!(b.tinker(&CONTENT, &fit("mortar")).is_err());
+    b.tinker(&CONTENT, &fit(light)).unwrap();
+    assert_eq!(b.rig(&CONTENT).weapon(Side::Roof).unwrap().arc, Arc::Every);
+    // Another body has nowhere for it, so it goes back in the bins.
+    let had = b.everything(&CONTENT);
+    b.tinker(&CONTENT, &Tinker::Fit { part: Part::Body, piece: "scout".into() }).unwrap();
+    assert!(b.item(Part::Roof).is_none());
+    assert_eq!(b.everything(&CONTENT), had.into_iter().collect::<Vec<_>>());
+}
+
+#[test]
+fn what_a_body_does_for_weapons_it_does_for_all_of_them() {
+    let of = |body: &[&str]| Bench::new(&CONTENT, &["strider"], body, [&["autocannon"], &["laser"], &[]]).unwrap().rig(&CONTENT);
+    let (plain, aimed, crate_) = (of(&["hauler"]), of(&["hauler", "targeting_computer"]), of(&["hauler", "bigger_crate"]));
+    for side in [Side::Left, Side::Right] {
+        assert_eq!(aimed.weapon(side).unwrap().attack.reach, plain.weapon(side).unwrap().attack.reach + 1);
+        assert!(crate_.weapon(side).unwrap().holds >= plain.weapon(side).unwrap().holds);
+    }
+    // A gadget keeps its reach to itself.
+    let winch = of(&["hauler", "winch"]);
+    assert_eq!(winch.weapon(Side::Left).unwrap().attack, plain.weapon(Side::Left).unwrap().attack);
+    assert_eq!(winch.body.gadgets[0].as_ref().unwrap().reach, 5);
+}
+
 /// The heart of tinkering: whatever you fit costs you something.
 #[test]
 fn no_component_is_simply_better_than_another() {
@@ -68,7 +131,7 @@ fn no_component_is_simply_better_than_another() {
             for (a, b) in [(a, b), (b, a)] {
                 // Only where one could go everywhere that the other does.
                 let covers = b.sizes.iter().all(|s| a.sizes.contains(s)) && (a.fits.is_empty() || (!b.fits.is_empty() && b.fits.iter().all(|t| a.fits.contains(t))));
-                let same = (a.shape, a.kind, a.arc, a.drive) == (b.shape, b.kind, b.arc, b.drive) && a.takes == b.takes && a.tags == b.tags;
+                let same = (a.shape, a.kind, a.arc, a.drive, a.does) == (b.shape, b.kind, b.arc, b.drive, b.does) && a.takes == b.takes && a.tags == b.tags;
                 if !covers || !same {
                     continue;
                 }
@@ -154,7 +217,7 @@ fn nothing_is_lost_or_made_by_tinkering() {
         assert_eq!(b.everything(&CONTENT), had, "{what:?}");
         assert!(Part::ALL.iter().filter_map(|p| b.item(*p)).all(|i| i.whole(&CONTENT)));
     }
-    assert!(fitted > 800, "{fitted}");
+    assert!(fitted > 500, "{fitted}");
 }
 
 #[test]

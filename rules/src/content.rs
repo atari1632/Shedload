@@ -7,7 +7,7 @@ use mlua::Table;
 use crate::build::Bench;
 use crate::components::{Component, Place, Size, Stat, Sums};
 use crate::map::Drive;
-use crate::parts::{Arc, Attack, Chapter, Damage, Foe, Goal, Mission, Nature, Shape};
+use crate::parts::{Arc, Attack, Chapter, Damage, Foe, Goal, Mission, Nature, Shape, Trick};
 use crate::script::{MAKERS, Sandbox, amount, amount_or_none, change, choice, choices, first_line, maybe, need, only, pick, wrong};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -23,13 +23,13 @@ const ATTACK: [&str; 19] = [
     "shock", "slow", "above",
 ];
 /// What a component has besides its stats.
-const COMPONENT: [&str; 16] =
-    ["name", "text", "sizes", "fits", "tags", "takes", "word", "look", "plain", "rare", "calls", "price", "shape", "kind", "arc", "drive"];
+const COMPONENT: [&str; 17] =
+    ["name", "text", "sizes", "fits", "tags", "takes", "word", "look", "plain", "rare", "calls", "price", "shape", "kind", "arc", "drive", "does"];
 const SIZES: [(&str, Size); 3] = [("light", Size::Light), ("medium", Size::Medium), ("heavy", Size::Heavy)];
 const ARCS: [(&str, Arc); 4] = [("ahead", Arc::Ahead), ("side", Arc::Side), ("wide", Arc::Wide), ("every", Arc::Every)];
 const DAMAGE: [(&str, Damage); 4] =
     [("ballistic", Damage::Ballistic), ("explosive", Damage::Explosive), ("energy", Damage::Energy), ("chemical", Damage::Chemical)];
-const DRIVES: [(&str, Drive); 3] = [("wheels", Drive::Wheels), ("tracks", Drive::Tracks), ("legs", Drive::Legs)];
+const DRIVES: [(&str, Drive); 5] = [("wheels", Drive::Wheels), ("tracks", Drive::Tracks), ("legs", Drive::Legs), ("hover", Drive::Hover), ("air", Drive::Air)];
 const SHAPES: [(&str, Shape); 10] = [
     ("next", Shape::Next),
     ("sweep", Shape::Sweep),
@@ -71,6 +71,8 @@ impl Content {
                     if e.starts_with(path.as_str()) { e } else { format!("{path}: {e}") }
                 })?;
             }
+            // By where they go, whatever the scripts are called.
+            content.components.sort_by_key(|c| c.place as usize);
         }
         Ok(content)
     }
@@ -130,20 +132,20 @@ impl Content {
 
     fn add_foe(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
         let makes = need::<String>(t, "makes")?;
-        let (rival, target, tame) = (makes == "rival", makes == "target", makes == "ally");
+        let (rival, target, tame) = (makes == "rival", makes == "target", matches!(makes.as_str(), "ally" | "bait"));
         if target {
             only(t, "target", &["name", "text", "armour", "plating"])?;
         } else if rival {
             only(t, "rival", &["name", "text", "armour", "keeps", "scrap", "mech"])?;
         } else if tame {
-            let own = ["name", "text", "armour", "speed", "drive"];
+            let own = ["name", "text", "armour", "speed", "drive", "bait"];
             only(t, "ally", &[&own[..], &ATTACK].concat())?;
         } else {
             let own = ["name", "text", "armour", "plating", "resist", "speed", "drive", "keeps", "fixed", "shield", "bursts", "scrap"];
             only(t, "enemy", &[&own[..], &ATTACK].concat())?;
         }
         let flag = |key| Ok::<bool, mlua::Error>(maybe(t, key)?.unwrap_or(false));
-        let nature = Nature { fixed: flag("fixed")? || target, target, shield: flag("shield")?, bursts: flag("bursts")?, tame };
+        let nature = Nature { fixed: flag("fixed")? || target || flag("bait")?, target, shield: flag("shield")?, bursts: flag("bursts")?, tame, bait: flag("bait")? };
         let armour = amount(t, "armour", 1)?;
         let rig = match rival {
             false => None,
@@ -175,13 +177,13 @@ impl Content {
             speed: amount_or_none(t, "speed")?,
             drive: match &rig {
                 Some(r) => r.chassis.drive,
-                None if target => Drive::Legs,
+                None if target || nature.bait => Drive::Legs,
                 None => choice(t, "drive", &DRIVES)?,
             },
             keeps: if target || tame { 1 } else { amount(t, "keeps", 1)? },
             nature,
             scrap: amount_or_none(t, "scrap")?,
-            attack: if rig.is_some() || target { None } else { Some(attack(t)?) },
+            attack: if rig.is_some() || target || nature.bait { None } else { Some(attack(t)?) },
             rig,
         });
         Ok(())
@@ -312,6 +314,7 @@ fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], alli
         kind: if given("kind")? { Some(choice(t, "kind", &DAMAGE)?) } else { None },
         arc: if given("arc")? { Some(choice(t, "arc", &ARCS)?) } else { None },
         drive: if given("drive")? { Some(choice(t, "drive", &DRIVES)?) } else { None },
+        does: if given("does")? { Some(choice(t, "does", &Trick::ALL.map(|d| (d.id(), d)))?) } else { None },
         sizes: if sizes.is_empty() { Size::ALL.to_vec() } else { sizes },
     };
     if new.plain && new.rare {
@@ -331,6 +334,12 @@ fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], alli
     }
     if (place == Place::Chassis) != new.drive.is_some() {
         return wrong("a chassis needs a \"drive\", and nothing else can have one");
+    }
+    if new.drive == Some(Drive::Air) {
+        return wrong("only an enemy can fly");
+    }
+    if place.gadget() != new.does.is_some() {
+        return wrong("a gadget \"does\" something, and nothing else can");
     }
     Ok(new)
 }

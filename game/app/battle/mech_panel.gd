@@ -102,7 +102,8 @@ func _draw_gauges() -> void:
 		Look.text(self, Vector2(X, 78), "Cools %d a turn" % view.cooling, 14, Look.FAINT)
 	Look.stencil(self, Vector2(X, 110), "MOVES", 15, Look.FAINT)
 	Look.text(self, Vector2(size.x - 18, 110), "%d of %d" % [view.moves, view.full_moves], 16, Look.BONE, 2, Look.BOLD)
+	var step := minf(24.0, (size.x - 14 - X) / maxi(view.full_moves, 1))
 	for i: int in maxi(view.full_moves, 1):
-		var box := Rect2(X + i * 24, 118, 20, 14)
+		var box := Rect2(X + i * step, 118, step - 4, 14)
 		draw_rect(box, Look.GUARD if i < view.moves else Color("12150e"))
 		draw_rect(box, Look.STEEL, false, 1)

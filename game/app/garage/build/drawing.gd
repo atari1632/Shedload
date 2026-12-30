@@ -12,11 +12,22 @@ signal refused(words: String)
 
 const MAT := Color("16302b")
 const LINE := Color("7fa39a")
-## Where each place goes, by column and row. The weapon itself is underneath.
+## Where the middle of each place goes. The part itself is underneath.
 const SPOTS := {
-	"mount": Vector2i(0, 0), "load": Vector2i(0, 1), "feed": Vector2i(0, 2),
-	"extra": Vector2i(1, 0), "barrel": Vector2i(1, 1), "lens": Vector2i(1, 1), "nozzle": Vector2i(1, 1), "head": Vector2i(1, 1), "calibre": Vector2i(1, 2),
-	"type": Vector2i(2, 2), "chassis": Vector2i(2, 2), "body": Vector2i(2, 2),
+	"mount": Vector2(72, 50), "load": Vector2(72, 169), "feed": Vector2(72, 288),
+	"extra": Vector2(488, 50), "barrel": Vector2(488, 169), "lens": Vector2(488, 169), "nozzle": Vector2(488, 169), "head": Vector2(488, 169), "calibre": Vector2(488, 288),
+	"type": Vector2(280, 288), "chassis": Vector2(280, 288), "body": Vector2(280, 288),
+	"engine": Vector2(72, 50), "tread": Vector2(72, 169), "springs": Vector2(488, 50),
+	"plating": Vector2(60, 50), "layer": Vector2(60, 169), "cooling": Vector2(500, 50), "power": Vector2(500, 169),
+	"system": Vector2(60, 288), "nose": Vector2(500, 288), "back": Vector2(170, 288), "belly": Vector2(390, 288),
+}
+## How wide the places on a body are, because there are so many.
+const NARROW := 108.0
+## Where a chassis's and a body's own places are on their pictures, from 0 to 1 each way.
+const LEADS := {
+	"engine": Vector2(0.4, 0.3), "tread": Vector2(0.3, 0.9), "springs": Vector2(0.65, 0.5),
+	"plating": Vector2(0.3, 0.4), "layer": Vector2(0.28, 0.65), "cooling": Vector2(0.6, 0.2), "power": Vector2(0.75, 0.5),
+	"system": Vector2(0.45, 0.72), "nose": Vector2(0.8, 0.78), "back": Vector2(0.2, 0.3), "belly": Vector2(0.55, 0.92),
 }
 const VIEW := Rect2(142, 52, 276, 236)
 
@@ -113,9 +124,7 @@ func show_item(which: String, new: Dictionary, weapon: Dictionary, new_fits: Dic
 	_pieces.assign(Painted.gun(weapon) if not weapon.is_empty() else [])
 	_whole = null
 	if item.get("kind", "") in ["body", "chassis"]:
-		_whole = Painted.portrait("%s_%s" % [item.kind, item.id if item.kind == "body" else Kit.one(item.id).look])
-		if _whole == null and item.kind == "chassis":
-			_whole = Painted.portrait("chassis_" + Kit.one(item.id).look)
+		_whole = Painted.portrait(Painted.frame(item.kind, Kit.one(item.id).look))
 	if fresh:
 		clunk()
 	else:
@@ -125,8 +134,9 @@ func show_item(which: String, new: Dictionary, weapon: Dictionary, new_fits: Dic
 
 func _add_socket(place: String) -> void:
 	var socket := Socket.new()
-	var spot: Vector2i = SPOTS[place]
-	socket.position = Vector2([8.0, size.x - 8 - Socket.AREA.x, (size.x - Socket.AREA.x) / 2][spot.x], 50 + spot.y * 119)
+	if part == "body":
+		socket.size.x = NARROW
+	socket.position = SPOTS[place] - Vector2(socket.size.x / 2, 0)
 	socket.placed.connect(_drop)
 	socket.taken.connect(taken.emit)
 	socket.picked.connect(place_picked.emit)
@@ -182,7 +192,7 @@ func _draw_art() -> void:
 ## Where a place's line leads: the piece it's for.
 func _end_of(place: String) -> Vector2:
 	if _pieces.is_empty():
-		return VIEW.get_center()
+		return _art.position + _whole.get_size() * _art.scale * LEADS[place] if _whole != null and LEADS.has(place) else VIEW.get_center()
 	var gun: Painted.Piece
 	var found := {}
 	for piece in _pieces:
@@ -210,15 +220,22 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Look.STEEL, false, 3)
 	draw_rect(Rect2(0, 0, size.x, 44), Color(0, 0, 0, 0.3))
 	if item.is_empty():
-		Look.text(self, VIEW.get_center(), "Nothing on this side. Drop a weapon here to start one.", 15, LINE, 1)
+		Look.text(self, VIEW.get_center(), "Nothing on the roof. A light weapon goes here." if part == "roof" else "Nothing on this side. Drop a weapon here to start one.", 15, LINE, 1)
 		return
 	for place: String in sockets:
 		if place in ["type", "chassis", "body"]:
 			continue
-		var from: Vector2 = sockets[place].position + Socket.FRAME.get_center()
+		var box: Rect2 = sockets[place].frame()
+		var from: Vector2 = sockets[place].position + box.get_center()
 		var to := _end_of(place)
-		from.x += (Socket.FRAME.size.x / 2) * (1 if from.x < to.x else -1)
-		var knee := Vector2(from.x + 22 * signf(to.x - from.x), from.y)
+		var knee: Vector2
+		if from.x > VIEW.position.x and from.x < VIEW.end.x:
+			# From underneath, straight up.
+			from.y -= box.size.y / 2 + 18
+			knee = Vector2(from.x, from.y - 12)
+		else:
+			from.x += (box.size.x / 2) * (1 if from.x < to.x else -1)
+			knee = Vector2(from.x + 22 * signf(to.x - from.x), from.y)
 		var colour := Look.HAZARD if sockets[place].wanted or sockets[place].open else Color(LINE, 0.75)
 		draw_polyline(PackedVector2Array([from, knee, to]), colour, 1.5, true)
 		draw_circle(to, 3.5, colour)

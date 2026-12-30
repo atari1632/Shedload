@@ -5,7 +5,8 @@ extends SceneTree
 ##
 ## With `run`, it shows the garage and a whole run, with `bench` only the bench, the montage
 ## and the test range, with `effects` one of each kind of shot, with `rare` whatever is too
-## daft to be sold in a shop, and without any of them, one battle.
+## daft to be sold in a shop, with `gadgets` bodies, chassis and what gadgets do, and without
+## any of them, one battle.
 
 const OwnFolder := preload("res://tests/own_folder.gd")
 
@@ -36,6 +37,11 @@ func _initialize() -> void:
 		return
 	if words.has("rare"):
 		await _shoot_rare(app)
+		OwnFolder.clear(app.saves.folder)
+		quit()
+		return
+	if words.has("gadgets"):
+		await _shoot_gadgets(app)
 		OwnFolder.clear(app.saves.folder)
 		quit()
 		return
@@ -321,3 +327,55 @@ func _shoot_run(app: App) -> void:
 		else:
 			await _shoot("result")
 			return
+
+
+func _shoot_gadgets(app: App) -> void:
+	var garage: GarageScreen = app.screen
+	var tinker := garage.tinker
+	_fit(tinker, "body", ["van", "composite", "mirror_foil", "fan", "generator", "radar", "winch", "turbo", "jump_jets"])
+	tinker.look_at_piece("sloped_plate")
+	garage.bins.point_at("sloped_plate")
+	await _shoot("van")
+	tinker.drawing.place_picked.emit("nose")
+	garage.bins.point_at("ram_plate")
+	tinker.look_at_piece("ram_plate")
+	await _shoot("nose")
+	_fit(tinker, "body", ["gunship", "shock_plate", "oil_slick"])
+	_fit(tinker, "chassis", ["six_wheeler", "balloon_tyres", "twin_diesel", "hydraulic_springs"])
+	tinker.look_at_piece("paddle_tyres")
+	garage.bins.point_at("paddle_tyres")
+	await _shoot("chassis")
+	tinker.pick("roof")
+	await _shoot("no-roof-gun")
+	_fit(tinker, "roof", ["acid_sprayer"])
+	await _shoot("roof")
+	for body: Array in [["van", "winch", "turbo", "jump_jets"], ["van", "smoke_launcher", "oil_slick", "shield_dome"], ["van", "shock_pulse", "mine_dropper", "decoy"], ["gunship", "oil_slick"]]:
+		if not app.screen is GarageScreen:
+			app.go(GarageScreen.new())
+		await process_frame
+		tinker = (app.screen as GarageScreen).tinker
+		var pieces: Array[String] = []
+		pieces.assign(body)
+		_fit(tinker, "body", pieces)
+		app.go(BattleScreen.new(), {"mission": "clear", "drive": true, "seed": 4})
+		var screen: BattleScreen = app.screen
+		await _shoot("fight-" + body[1])
+		for which: int in [3, 4, 5]:
+			if screen._gadget(which).is_empty():
+				continue
+			screen.aim(which)
+			for each: Dictionary in screen._aims:
+				if each.way < 0 and Iso.depth(each.spot) < Iso.depth(screen._mech().cell):
+					screen.point_at(each.spot)
+			if screen._aims.size() == 1 and screen._aims[0].way >= 0:
+				screen.point_at(screen._mech().cell)
+			await _shoot("aim-" + screen._gadget(which).trick if screen.arm >= 0 else "no-aim")
+			if screen.arm >= 0:
+				screen.press()
+				await create_timer(0.35).timeout
+				await _shoot("doing")
+				while screen.busy:
+					await process_frame
+				await _shoot("done")
+		if not screen.mistakes.is_empty():
+			print("mistakes: ", screen.mistakes)

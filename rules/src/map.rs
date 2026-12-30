@@ -22,11 +22,43 @@ pub enum Feature {
 }
 
 /// What a chassis moves on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Drive {
     Wheels,
     Tracks,
+    #[default]
     Legs,
+    /// Over water and mud alike, but not up a ledge.
+    Hover,
+    /// Over everything it could stand on. Only for enemies.
+    Air,
+}
+
+/// How a machine gets about.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Going {
+    pub drive: Drive,
+    /// Makes rough ground this much cheaper.
+    pub grip: i32,
+    /// 0 sinks, 1 floats and 2 goes as fast on water as on land.
+    pub floats: i32,
+    pub climbs: bool,
+    /// Whether it can cross scrub at all.
+    pub scrub: bool,
+}
+
+impl From<Drive> for Going {
+    fn from(drive: Drive) -> Self {
+        let (hovers, flies) = (drive == Drive::Hover, drive == Drive::Air);
+        Going { drive, grip: 0, floats: if hovers || flies { 2 } else { 0 }, climbs: flies || drive == Drive::Legs, scrub: drive != Drive::Wheels }
+    }
+}
+
+impl Going {
+    /// Whether it can stand on a tile, once it's there.
+    pub fn stands_on(&self, tile: Tile) -> bool {
+        tile.open() || (tile.ground == Ground::Water && self.floats > 0 && !matches!(tile.feature, Feature::Tree | Feature::Rock))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,7 +79,7 @@ impl Tile {
         Tile { ground, ..Tile::GRASS }
     }
 
-    /// Whether anything can stand here at all.
+    /// Whether anything can stand here, even if it can't swim.
     pub fn open(self) -> bool {
         self.ground != Ground::Water && !matches!(self.feature, Feature::Tree | Feature::Rock)
     }
@@ -111,28 +143,31 @@ impl Map {
     }
 
     /// Moves needed to go from one tile to the next, or `None` if it can't be done.
-    /// Doesn't look at who is standing there. `grip` makes rough ground cheaper.
-    pub fn cost(&self, drive: Drive, grip: i32, from: Cell, to: Cell) -> Option<i32> {
+    /// Doesn't look at who is standing there.
+    pub fn cost(&self, how: Going, from: Cell, to: Cell) -> Option<i32> {
         let (Some(a), Some(b)) = (self.at(from), self.at(to)) else { return None };
-        if !b.open() {
+        if !how.stands_on(b) {
             return None;
         }
-        let mut cost = match (b.ground, drive) {
-            (Ground::Mud, Drive::Wheels) => (3 - grip).max(1),
-            (Ground::Mud, Drive::Legs) => (2 - grip).max(1),
+        let rough = (2 - how.grip).max(1);
+        let mut cost = match (b.ground, how.drive) {
+            (Ground::Water, _) => (3 - how.floats).max(1),
+            (Ground::Mud, Drive::Wheels) => (3 - how.grip).max(1),
+            (Ground::Mud, Drive::Legs) => rough,
             _ => 1,
         };
-        match (b.feature, drive) {
-            (Feature::Scrub, Drive::Wheels) => return None,
-            (Feature::Scrub, Drive::Legs) => cost = cost.max((2 - grip).max(1)),
-            _ => {}
-        }
-        if a.high != b.high && !a.ramp && !b.ramp {
-            if drive != Drive::Legs {
+        if b.feature == Feature::Scrub && !matches!(how.drive, Drive::Tracks | Drive::Air) {
+            if !how.scrub {
                 return None;
             }
-            if b.high {
-                cost = cost.max((2 - grip).max(1));
+            cost = cost.max(rough);
+        }
+        if a.high != b.high && !a.ramp && !b.ramp {
+            if !how.climbs {
+                return None;
+            }
+            if b.high && how.drive != Drive::Air {
+                cost = cost.max(rough);
             }
         }
         Some(cost)
@@ -140,7 +175,8 @@ impl Map {
 
     /// The fewest moves from every tile to any of `goals`, or `u16::MAX`. Ignores who is
     /// standing where.
-    pub fn distances(&self, drive: Drive, goals: impl IntoIterator<Item = Cell>) -> Vec<u16> {
+    pub fn distances(&self, how: impl Into<Going>, goals: impl IntoIterator<Item = Cell>) -> Vec<u16> {
+        let how = how.into();
         let mut far = vec![u16::MAX; self.size()];
         let mut edge: Vec<Vec<Cell>> = vec![goals.into_iter().filter(|c| self.has(*c)).collect()];
         for c in &edge[0] {
@@ -155,10 +191,10 @@ impl Map {
                 for way in crate::grid::Dir::ALL {
                     // Backwards: from the neighbour to here.
                     let from = c.step(way);
-                    let Some(cost) = self.cost(drive, 0, from, c) else { continue };
+                    let Some(cost) = self.cost(how, from, c) else { continue };
                     let total = now + cost as usize;
                     let i = self.index(from);
-                    if self.tile(from).open() && total < far[i] as usize {
+                    if how.stands_on(self.tile(from)) && total < far[i] as usize {
                         far[i] = total as u16;
                         if edge.len() <= total {
                             edge.resize(total + 1, Vec::new());

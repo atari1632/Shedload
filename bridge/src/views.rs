@@ -1,7 +1,7 @@
 //! How things stand, as dictionaries.
 
 use godot::prelude::*;
-use rules::{Attack, Battle, Body, Cell, Chassis, Content, Damage, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, Session, Side, Stage, Unit, Weapon};
+use rules::{Attack, Battle, Body, Cell, Chassis, Content, Damage, GADGETS, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, Session, Side, Stage, Unit, Weapon};
 
 use crate::bench;
 use crate::{arc_name, damage_name, drive_name, outcome_name, point, points, shape_name};
@@ -20,14 +20,16 @@ pub(crate) fn attack(a: &Attack) -> VarDictionary {
 fn chassis(c: &Chassis) -> VarDictionary {
     vdict! {
         "id" => c.id.as_str(), "name" => c.name.as_str(), "look" => c.look.as_str(), "drive" => drive_name(c.drive),
-        "speed" => c.speed, "capacity" => c.capacity, "armour" => c.armour,
+        "speed" => c.speed, "capacity" => c.capacity, "armour" => c.armour, "floats" => c.floats, "climbs" => c.going().climbs,
+        "scrub" => c.scrub, "grip" => c.grip, "road" => c.road, "free_turns" => c.free_turns,
     }
 }
 
 fn body(b: &Body) -> VarDictionary {
     vdict! {
         "id" => b.id.as_str(), "name" => b.name.as_str(), "look" => b.look.as_str(), "armour" => b.armour,
-        "cooling" => b.cooling, "heat_limit" => b.heat_limit, "weight" => b.weight, "supply" => b.supply,
+        "cooling" => b.cooling, "heat_limit" => b.heat_limit, "weight" => b.weight, "supply" => b.supply, "roof" => b.roof,
+        "magnet" => b.magnet, "gadgets" => &b.gadgets.iter().flatten().map(|g| g.trick.id().to_godot()).collect::<Array<GString>>(),
     }
 }
 
@@ -132,13 +134,13 @@ fn unit(b: &Battle, u: &Unit) -> VarDictionary {
     let target = foe.is_some_and(|f| f.nature.target);
     let mut resist = VarDictionary::new();
     for kind in Damage::ALL {
-        resist.set(damage_name(kind), foe.map_or(0, |f| f.resist[kind as usize]));
+        resist.set(damage_name(kind), b.resists(u, kind));
     }
     vdict! {
         "id" => u.id, "kind" => foe.map_or("mech", |f| f.id.as_str()), "name" => b.name_of(u),
         "text" => foe.map_or("", |f| f.text.as_str()), "cell" => point(u.cell), "facing" => u.facing as i64,
         "armour" => &parts(u.armour), "full" => &parts(b.full_armour(u)), "acid" => &parts(u.acid), "awake" => u.awake || target,
-        "stuck" => u.stuck, "slow" => u.slow, "mark" => u.mark, "heat" => u.heat, "plating" => foe.map_or(0, |f| f.plating), "resist" => &resist,
+        "stuck" => u.stuck, "slow" => u.slow, "mark" => u.mark, "heat" => u.heat, "plating" => b.plating(u), "resist" => &resist,
         "ours" => b.ours(u), "tame" => foe.is_some_and(|f| f.nature.tame), "carries" => b.carried(u).map_or("", |c| c.id.as_str()),
         "shield" => foe.is_some_and(|f| f.nature.shield), "rig" => &rigged.map(rig).unwrap_or_default(),
         "danger" => &danger(&if watched.is_empty() { b.danger(u) } else { Vec::new() }), "watched" => &danger(&watched),
@@ -165,6 +167,16 @@ fn arm(b: &Battle, side: Side) -> VarDictionary {
     }
 }
 
+/// What a gadget could do now. Empty if there's none in that place.
+fn gadget(b: &Battle, slot: usize) -> VarDictionary {
+    let Some(g) = b.gadget(slot) else { return VarDictionary::new() };
+    let ready = b.gadget_ready(slot);
+    vdict! {
+        "id" => g.id.as_str(), "name" => g.name.as_str(), "trick" => g.trick.id(), "power" => g.power, "reach" => g.reach, "heat" => g.heat,
+        "wait" => b.waits[slot], "ready" => ready.is_ok(), "why" => ready.err().map(Refused::words).unwrap_or_default(), "pointed" => g.trick.pointed(),
+    }
+}
+
 pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
     let b = s.battle();
     let goal = match b.goal {
@@ -172,7 +184,7 @@ pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
         Goal::Find => "find",
         Goal::Clear => "clear",
     };
-    let (heat, limit, cooling) = b.mech().and_then(|m| Some((m.heat, b.rig_of(m)?))).map_or((0, 1, 0), |(h, r)| (h, r.body.heat_limit, r.body.cooling));
+    let (heat, limit, cooling) = b.mech().and_then(|m| Some((m.heat, b.rig_of(m)?))).map_or((0, 1, 0), |(h, r)| (h, r.body.heat_limit, r.cooling()));
     let hazards = b.hazards.iter().map(|h| vdict! { "cell" => point(h.cell), "what" => h.what.id(), "turns" => h.turns, "ours" => h.ours });
     vdict! {
         "mission" => mission.name.as_str(), "goal_text" => mission.text.as_str(), "goal" => goal, "turn" => b.turn, "alarm" => b.alarm,
@@ -181,6 +193,8 @@ pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
         "arms" => &Side::ALL.iter().map(|side| arm(b, *side)).collect::<Array<VarDictionary>>(),
         "units" => &b.units.iter().map(|u| unit(b, u)).collect::<Array<VarDictionary>>(),
         "strain" => b.mech().and_then(|m| b.rig_of(m)).map_or(0, Rig::strain), "hazards" => &hazards.collect::<Array<VarDictionary>>(),
+        "gadgets" => &(0..GADGETS).map(|slot| gadget(b, slot)).collect::<Array<VarDictionary>>(),
+        "sprinting" => b.sprinting, "anchored" => b.anchored, "dome" => b.dome, "sight" => b.sight(),
         "caches" => &points(&b.caches), "all_caches" => mission.caches,
         "enemies" => b.enemies().count() as i64,
     }
