@@ -15,6 +15,10 @@ func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
+func ask_sound() -> void:
+	AskBox.put(self, "Sound", VolumeRow.WORDS, [["Done", func() -> void: pass]], VolumeRow.new(app.sound))
+
+
 ## Asks whether to end the run. From a battle, the mech doesn't come home.
 func ask_home() -> void:
 	var run := game.run()
@@ -26,6 +30,8 @@ func ask_home() -> void:
 		["Give up" if fighting else "Drive home", func() -> void:
 			if game.give_up():
 				app.save()
+				if fighting:
+					SoundBox.cue("mech_lost")
 				app.follow()],
 		["Carry on", func() -> void: pass],
 	])

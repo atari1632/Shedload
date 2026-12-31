@@ -9,6 +9,7 @@ extends RefCounted
 
 const GARAGE := "garage.txt"
 const RUN := "run.txt"
+const SETTINGS := "settings.cfg"
 
 ## Tests must set this to a folder of their own before the app starts.
 var folder := "user://saves"
@@ -87,6 +88,29 @@ func _load(file: String, loader: Callable, game: Game) -> String:
 		_keep_older(game)
 	_known[file] = _disk(file)
 	return why
+
+
+## The settings are beside the saves and not among them, and every garage shares them. A
+## test's are in its own folder.
+func _settings_path() -> String:
+	return "user://" + SETTINGS if folder.begins_with("user://") else _path(SETTINGS)
+
+
+## How the sound was left, as {volume, muted}. Whatever can't be read is as it was at first.
+func sound_settings() -> Dictionary:
+	var file := ConfigFile.new()
+	if FileAccess.file_exists(_settings_path()):
+		file.load(_settings_path())
+	var volume: Variant = file.get_value("sound", "volume", 0.8)
+	return {"volume": clampf(volume, 0.0, 1.0) if volume is float or volume is int else 0.8, "muted": file.get_value("sound", "muted", false) is bool and file.get_value("sound", "muted", false)}
+
+
+func keep_sound(volume: float, muted: bool) -> void:
+	var file := ConfigFile.new()
+	file.set_value("sound", "volume", volume)
+	file.set_value("sound", "muted", muted)
+	if file.save(_settings_path() + ".new") == OK:
+		DirAccess.rename_absolute(_settings_path() + ".new", _settings_path())
 
 
 ## A garage from an older version of the game is about to be written in the new way, so a

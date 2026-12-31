@@ -18,6 +18,7 @@ func _ready() -> void:
 		if not tinker.bench.bins.has(id):
 			note("There's no end of those, so there are always some in the van.")
 		elif game.pack(id):
+			SoundBox.cue("drop")
 			done()
 			note("%s goes in the van." % Kit.title(id), Look.MEND)
 		else:
@@ -66,6 +67,7 @@ func refresh() -> void:
 	record.theme_type_variation = "FaintLabel"
 	record.text = "%s, %d won" % [Words.count(_home.runs, "run"), _home.won] if _home.runs > 0 else "No runs yet"
 	_top.add_child(record)
+	_tool(_top, "Sound", "How loud it is. M turns it off and on.", ask_sound)
 	TinkerBench.empty(_corner)
 	var row := HBoxContainer.new()
 	if _run.is_empty():
@@ -97,7 +99,7 @@ func _fill_van() -> void:
 	for id in Kit.order:
 		if _home.van.has(id):
 			var card := _component(id, {"corner": "x%d" % _home.van[id] if _home.van[id] > 1 else "", "foot": "Take it out", "foot_colour": Look.FAINT})
-			card.pressed.connect(func() -> void: attempt(game.unpack(id)))
+			card.pressed.connect(func() -> void: attempt(game.unpack(id), "take_off"))
 			_put(card)
 	_hint(("Nothing in it yet. " if _home.van.is_empty() else "") + "What's in the van comes on the run, for rebuilding the mech in a workshop. It gets home even if the mech doesn't. Right-click something in your bins to put it in.")
 
@@ -109,6 +111,7 @@ func _fill_lathe() -> void:
 		card.disabled = not enough
 		card.pressed.connect(func() -> void:
 			if game.copy(each.piece):
+				SoundBox.cue("repair")
 				done()
 				note("Another %s for the bins." % Kit.title(each.piece), Look.MEND)
 			else:
@@ -136,7 +139,7 @@ func _fill_upgrades() -> void:
 		card.disabled = full or each.cost > _home.cores
 		card.pressed.connect(func() -> void:
 			AskBox.put(self, "Build %s?" % each.name, "It takes %d of your %s, for good.\n\n%s" % [each.cost, Words.count(_home.cores, "core"), each.text], [
-				["Build", func() -> void: attempt(game.build(each.id))],
+				["Build", func() -> void: attempt(game.build(each.id), "hammer")],
 				["Not yet", func() -> void: pass]]))
 		_put(card)
 	_hint("Cores come from finished maps, whether or not you win the run.")
@@ -153,7 +156,7 @@ func _fill_blueprints() -> void:
 		var card := Card.make(Vector2(264, 94), {"title": plan.name, "words": plan.parts, "picture": Thumb.icon("blueprint")})
 		card.pressed.connect(func() -> void:
 			AskBox.put(self, "Rebuild as %s?" % plan.name, "The mech is put together from this blueprint, with something plain wherever you no longer have the component. How it is now is lost, unless you've kept it too.", [
-				["Rebuild", func() -> void: attempt(game.follow(i))],
+				["Rebuild", func() -> void: attempt(game.follow(i), "fit_heavy")],
 				["Not yet", func() -> void: pass]]))
 		_put(card, "Throw away", func() -> void:
 			AskBox.put(self, "Throw away %s?" % plan.name, "It can't be brought back.", [
@@ -167,7 +170,7 @@ func _fill_paint() -> void:
 		var card := Card.make(Vector2(196, 94), {"title": Coats.ALL[id].name, "words": "On it now" if id == _home.paint else "", "picture": Painted.portrait(body, id), "times": 2})
 		card.disabled = id == _home.paint
 		card.pressed.connect(func() -> void:
-			attempt(game.repaint(id))
+			attempt(game.repaint(id), "paint")
 			note("%s it is." % Coats.ALL[id].name, Look.MEND))
 		_put(card)
 	_hint("It costs nothing, and does nothing. It does look good, though.")

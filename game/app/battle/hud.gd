@@ -8,6 +8,7 @@ signal end_turn_pressed
 signal undo_pressed
 signal flip_pressed
 signal help_pressed
+signal sound_pressed
 signal leave_pressed
 
 var mech := MechPanel.new()
@@ -73,7 +74,7 @@ func _ready() -> void:
 	_corner(top, Vector2(16, 16), Vector2(300, 0))
 
 	var buttons := HBoxContainer.new()
-	for each: Array in [["Flip view", "V. Runs the strip the other way across the screen.", flip_pressed], ["Controls", "H", help_pressed], ["Leave", "Back to the garage. A run waits where you left it.", leave_pressed]]:
+	for each: Array in [["Flip view", "V. Runs the strip the other way across the screen.", flip_pressed], ["Controls", "H", help_pressed], ["Sound", "How loud it is. M turns it off and on.", sound_pressed], ["Leave", "Back to the garage. A run waits where you left it.", leave_pressed]]:
 		var button := Button.new()
 		button.text = each[0]
 		button.tooltip_text = each[1]
@@ -81,7 +82,7 @@ func _ready() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect((each[2] as Signal).emit)
 		buttons.add_child(button)
-	_corner(buttons, Vector2(1280 - 16 - 300, 16), Vector2(300, 0))
+	_corner(buttons, Vector2(1280 - 16 - 400, 16), Vector2(400, 0))
 	buttons.alignment = BoxContainer.ALIGNMENT_END
 
 	var words := VBoxContainer.new()

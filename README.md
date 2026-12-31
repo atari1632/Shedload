@@ -2,7 +2,7 @@
 
 A turn-based, isometric mech game for tinkerers. You home-brew a war machine from barrels, engines, armour plate and whatever else you can find, cross a strip of hostile country in it a tile at a time, and take what you beat home to build with.
 
-It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to. There are 275 components to build with and 25 enemies to try them on, all painted. There's no sound yet.
+It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to. There are 275 components to build with and 25 enemies to try them on, all painted. It makes all the right noises, but there's no music.
 
 ## Play it
 
@@ -29,7 +29,7 @@ To go straight to a practice battle, name any of its parts, each as a list of co
 ./play.sh mission=warden chassis=crawler body=bulwark left=autocannon,twin_barrel,belt right=harpoon seed=4
 ```
 
-Your garage and any unfinished run are saved in `~/.local/share/godot/app_userdata/MechGame/saves`. The stocked garage is beside it, in `stocked`. A file that can't be read is renamed, never deleted.
+Your garage and any unfinished run are saved in `~/.local/share/godot/app_userdata/MechGame/saves`. The stocked garage is beside it, in `stocked`. A file that can't be read is renamed, never deleted. The volume is in `settings.cfg`, one folder up.
 
 ## Find your way around
 
@@ -43,9 +43,11 @@ Your garage and any unfinished run are saved in `~/.local/share/godot/app_userda
 | `bridge/` | Connects the rules to Godot |
 | `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
 | `art/` | The pictures as they came from PixelLab, and the scripts that turn them into the game's |
+| `sound/` | The sounds as they came from PixelLab, and the scripts that turn them into the game's |
 | `game/content/` | The components, enemies, missions and chapters, as Luau scripts |
 | [docs/writing-content.md](docs/writing-content.md) | How to write them |
 | [docs/adding-art.md](docs/adding-art.md) | How to paint a part or an enemy |
+| [docs/adding-sound.md](docs/adding-sound.md) | How to make a sound, and where it's played |
 | [docs/bridge.md](docs/bridge.md) | Everything a screen can ask the rules |
 
 ## Try things out

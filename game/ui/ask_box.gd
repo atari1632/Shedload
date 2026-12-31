@@ -4,12 +4,13 @@ extends CenterContainer
 ##
 ##     AskBox.put(self, "Give up?", "The run ends here.", [["Give up", _give_up], ["Carry on", func() -> void: pass]])
 ##
-## The first button has the focus. Escape picks the last.
+## The first button has the focus. Escape picks the last. `extra` goes between the words and
+## the buttons.
 
 var _buttons: Array[Button] = []
 
 
-static func put(over: Control, title: String, words: String, choices: Array) -> AskBox:
+static func put(over: Control, title: String, words: String, choices: Array, extra: Control = null) -> AskBox:
 	var box := AskBox.new()
 	box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	box.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -36,8 +37,9 @@ static func put(over: Control, title: String, words: String, choices: Array) -> 
 			(choice[1] as Callable).call())
 		box._buttons.append(button)
 		row.add_child(button)
-	for each: Control in [heading, body, row]:
-		column.add_child(each)
+	for each: Control in [heading, body, extra, row]:
+		if each != null:
+			column.add_child(each)
 	panel.add_child(column)
 	box.add_child(panel)
 	over.add_child(box)

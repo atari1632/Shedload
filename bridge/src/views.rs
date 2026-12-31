@@ -152,6 +152,7 @@ fn unit(b: &Battle, u: &Unit) -> VarDictionary {
     vdict! {
         "id" => u.id, "kind" => foe.map_or("mech", |f| f.id.as_str()), "name" => b.name_of(u),
         "text" => foe.map_or("", |f| f.text.as_str()), "cell" => point(u.cell), "facing" => u.facing as i64,
+        "drive" => rigged.map(|r| r.chassis.drive).or(foe.map(|f| f.drive)).map_or("", drive_name),
         "armour" => &parts(u.armour), "full" => &parts(b.full_armour(u)), "acid" => &parts(u.acid), "awake" => u.awake || target,
         "stuck" => u.stuck, "slow" => u.slow, "mark" => u.mark, "heat" => u.heat, "plating" => b.plating(u), "resist" => &resist,
         "ours" => b.ours(u), "tame" => foe.is_some_and(|f| f.nature.tame), "carries" => &b.carried(u).iter().map(|c| c.id.to_godot()).collect::<Array<GString>>(),

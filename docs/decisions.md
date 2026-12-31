@@ -18,7 +18,7 @@ Choices made while building, with the reason and how hard each is to undo. The o
 | 10 | Mechs can't be shoved into water. Enemies can, and are destroyed | Losing a run to one shove would be too harsh | Easy |
 | 11 | Everything was first drawn in code from boxes, at half size and shown doubled | It cost no PixelLab credits, and pictures could then replace the boxes one by one | |
 | 12 | The colours are olive plate, amber for what you can act on, blue for where you can go and red for danger. Danger is striped as well | It suits chapter 1, and stripes can be told apart without seeing red | Easy |
-| 13 | There's no sound yet | Planned with the art, in step 7 | |
+| 13 | *Replaced by 52.* There's no sound yet | | |
 | 14 | **Check this.** Gun hounds were added. Their gun follows the mech, unlike every other threat | On a map played by hand, everything else could be sidestepped every turn | Easy: leave them out of the missions |
 
 ## The run and the garage
@@ -79,3 +79,20 @@ You asked for this after playing: at least 200 components, a proper building scr
 
 - The Skeleton body is the riskiest, as it should be. It wins 70% of battles, against 79% for all mechs.
 - Jump Jets and the Ram Plate have been cut twice, and may still be a little too good.
+
+## Sound
+
+You asked for PixelLab's sounds, and later for at least three versions of each, picked by chance. There's no music, because you haven't asked for any.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 52 | Every sound was chosen by its numbers, and then you listened and were happy with them | Claude can't listen. It can tell a silent one, or a noise where there should be a knock, but not a dull one. `python3 sound/listen.py` plays them all, and any can be made again | Easy, one at a time |
+| 53 | Every sound has three takes or more. Chance picks one, but never the one just heard | With pure chance, a third of all shots would sound the same as the last | Easy, in `sound.gd` |
+| 54 | A shot sounds like its shape and its kind of damage, and not like its name | There are 27 weapons and more to come. Thirteen kinds of shot cover them all | Easy, in `noises.gd` |
+| 55 | A machine sounds like the way it gets about, and deeper the more armour it has | You can hear a heavy one coming | Easy |
+| 56 | **Check this.** Whatever makes ten noises at once makes one instead, such as a row of tiles that catch fire | Ten of the same at once are only louder | Easy, `GAPS` in `sound.gd` |
+| 57 | Every file is equally loud, and a table in the game says how loud each is beside the others | Turning one down doesn't mean making it again | Easy |
+| 58 | A button clicks only if what it did made no sound of its own | Otherwise every clunk on the bench would come with a click | Easy |
+| 59 | The six button sounds are sums in code, and not recordings | They're too small to be worth a recording | Easy |
+| 60 | The volume is kept apart from the garage and the run, and M turns the sound off anywhere | A new garage, or a broken save, shouldn't change how loud the game is | Easy |
+| 61 | Too hot is a boiler's whistle, and losing ends with a wheel that rolls away and falls over | You asked for comedy, not too much of it. The rest is played straight | Easy |

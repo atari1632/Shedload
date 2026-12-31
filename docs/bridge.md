@@ -82,7 +82,7 @@ None of these change anything.
 |---|---|
 | `map_size()` | Length and width, in tiles |
 | `tiles()` | One number a tile, row by row: ground in bits 0–1, feature in bits 2–3, high in bit 4, ramp in bit 5 |
-| `view()` | Everything else: the turn, moves, heat, the three `arms`, the three `gadgets`, `hazards`, `drops`, `caches` and `units`. Your mech is unit 0, and comes first |
+| `view()` | Everything else: the turn, moves, heat, the three `arms`, the three `gadgets`, `hazards`, `drops`, `caches` and `units`. Your mech is unit 0, and comes first. A unit's `drive` is `legs`, `wheels`, `tracks`, `hover` or `air`, and decides what it sounds like on the move |
 | `reach()` | Every tile the mech can get to, with the cheapest `facing` and its `cost` |
 | `look_at_move(to, facing)` | `cost`, `path`, what `happens` on the way, and `losses` if the turn ended there |
 | `forecast()` | What ending the turn now would take from each part, and whether the mech `dies` |

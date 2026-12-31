@@ -43,6 +43,8 @@ func _ready() -> void:
 	middle.add_child(panel)
 	add_child(middle)
 	home.grab_focus()
+	if run.ending != "lost":      # That was heard when it happened.
+		SoundBox.cue("run_won" if run.ending == "won" else "drive_home")
 
 
 ## "Drum, Turbo and 2 of Tin Sheet".

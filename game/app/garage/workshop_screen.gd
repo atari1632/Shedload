@@ -18,7 +18,7 @@ func _ready() -> void:
 		return "Right-click to sell for %d." % Kit.one(id).worth if tinker.bench.bins.has(id) else ""
 	bins.second.connect(func(id: String) -> void:
 		if tinker.bench.bins.has(id):
-			attempt(game.sell(id))
+			attempt(game.sell(id), "till")
 		else:
 			note("There's no end of those, so nobody will buy one."))
 	super()
@@ -40,6 +40,7 @@ func refresh() -> void:
 	tinker.refresh(_run)
 	super()
 	TinkerBench.empty(_top)
+	_tool(_top, "Sound", "How loud it is. M turns it off and on.", ask_sound)
 	_tool(_top, "Drive home", "Ends the run here, with everything you have.", ask_home)
 	_tool(_top, "Back to the garage", "The run waits here for you.", func() -> void: app.go(GarageScreen.new()))
 	TinkerBench.empty(_corner)
@@ -63,7 +64,7 @@ func _fill() -> void:
 			"picture": Kit.icon(ware.piece), "times": 2})
 		card.disabled = not enough
 		card.tooltip_text = "%s %s." % [part.text, Kit.sizes(ware.piece)] if part.kind == "weapon" else part.text
-		card.pressed.connect(func() -> void: attempt(game.buy(i)))
+		card.pressed.connect(func() -> void: attempt(game.buy(i), "till"))
 		for enter: Signal in [card.mouse_entered, card.focus_entered]:
 			enter.connect(tinker.look_at_piece.bind(ware.piece))
 		for leave: Signal in [card.mouse_exited, card.focus_exited]:

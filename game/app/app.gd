@@ -10,14 +10,19 @@ extends Control
 
 var game := Game.new()
 var saves := Saves.new()
+var sound := SoundBox.new()
 var screen: Screen
 ## A practice battle asked for on the command line, or by a test.
 var picked := {"mission": "cross", "chassis": "strider", "body": "hauler", "left": "scattergun", "right": "laser", "seed": 0}
+
+var _said := Label.new()
+var _saying: Tween
 
 
 func _ready() -> void:
 	get_window().theme = Look.theme()
 	RenderingServer.set_default_clear_color(Look.ABYSS)
+	add_child(sound)
 	if not game.load("res://content"):
 		var words := Label.new()
 		words.text = "The game's scripts can't be read.\n\n" + game.last_problem()
@@ -35,6 +40,20 @@ func _ready() -> void:
 			picked[half[0]] = int(half[1]) if half[0] == "seed" else half[1]
 			straight = true
 	saves.open(game)
+	var kept := saves.sound_settings()
+	sound.volume = kept.volume
+	sound.muted = kept.muted
+	sound.changed.connect(func() -> void: saves.keep_sound(sound.volume, sound.muted))
+	_said.theme_type_variation = "HeadingLabel"
+	_said.add_theme_color_override("font_outline_color", Look.OUTLINE)
+	_said.add_theme_constant_override("outline_size", 10)
+	_said.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_said.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_said.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_said.position.y = 64
+	_said.z_index = 100
+	_said.modulate.a = 0.0
+	add_child(_said)
 	if saves.folder == "user://stocked":
 		game.stock_up()
 	if straight:
@@ -43,6 +62,21 @@ func _ready() -> void:
 		go(GarageScreen.new())
 	for words: String in saves.notices:
 		AskBox.put(screen, "About your save", words, [["Carry on", func() -> void: pass]])
+
+
+## M turns the sound off and on, on every screen.
+func _unhandled_key_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		get_viewport().set_input_as_handled()
+		sound.muted = not sound.muted
+		SoundBox.cue("aim")
+		_said.text = "Sound off" if sound.muted else "Sound on"
+		if _saying != null:
+			_saying.kill()
+		_said.modulate.a = 1.0
+		_saying = create_tween()
+		_saying.tween_interval(0.9)
+		_saying.tween_property(_said, "modulate:a", 0.0, 0.4)
 
 
 func go(next: Screen, details := {}) -> void:

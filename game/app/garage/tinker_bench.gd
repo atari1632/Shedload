@@ -16,6 +16,8 @@ signal pointed(id: String)
 
 const WIDE := 284.0
 const HIGH := 414.0
+## What lands with more of a thump than the rest.
+const BIG: Array[String] = ["type", "chassis", "body", "engine", "plating"]
 
 var game: Game
 ## The mech at home, or the one in the run.
@@ -120,7 +122,7 @@ func _show_jobs(item: Dictionary, run: Dictionary) -> void:
 	if not run.is_empty() and item.get("repair", 0) > 0:
 		var mend := _job("Repair for %d" % item.repair, "Makes it as good as new, or as good as your scrap goes.")
 		mend.disabled = run.scrap <= 0
-		mend.pressed.connect(func() -> void: _tell(game.repair(part)))
+		mend.pressed.connect(func() -> void: _tell(game.repair(part), "repair"))
 	if part in ["left", "right", "roof"]:
 		if part != "roof":
 			_offer(_job("Swap", "The left weapon goes on the right, and the right one on the left."), {"do": "swap"})
@@ -177,11 +179,18 @@ func take_off(place: String) -> void:
 
 
 func alter(change: Dictionary) -> void:
-	_tell(game.tinker(home, change))
+	_tell(game.tinker(home, change), sound_of(change))
 
 
-func _tell(done: bool) -> void:
+static func sound_of(change: Dictionary) -> String:
+	if change.do == "fit":
+		return "fit_heavy" if BIG.has(Kit.one(change.piece).get("place", "")) else "fit_small"
+	return {"drop": "take_off", "strip": "strip", "swap": "swap", "name": "paint"}.get(change.do, "")
+
+
+func _tell(done: bool, sound: String) -> void:
 	if done:
+		SoundBox.cue(sound)
 		changed.emit()
 	else:
 		refused.emit(game.last_problem())

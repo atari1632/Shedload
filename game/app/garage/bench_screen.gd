@@ -46,6 +46,7 @@ func _ready() -> void:
 		tab = BINS
 		bins.fitting = true
 		bins.place = "" if bins.place == place else place
+		SoundBox.cue("tab")
 		refresh())
 
 	_tabs.position = Vector2(16, 486)
@@ -125,9 +126,11 @@ func done() -> void:
 	refresh()
 
 
-## Does something with the rules, and says so if it can't be done.
-func attempt(worked: bool) -> void:
+## Does something with the rules, and says so if it can't be done. `sound` is for when it is.
+func attempt(worked: bool, sound := "") -> void:
 	if worked:
+		if sound != "":
+			SoundBox.cue(sound)
 		done()
 	else:
 		note(game.last_problem())
@@ -136,6 +139,8 @@ func attempt(worked: bool) -> void:
 func note(words: String, colour := Look.HARM) -> void:
 	_note.text = words
 	_note.add_theme_color_override("font_color", colour)
+	if words != "" and colour == Look.HARM:
+		SoundBox.cue("refused")
 
 
 # ---- Building ----

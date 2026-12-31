@@ -3,7 +3,7 @@ extends Screen
 ## One battle. It shows how things stand, offers what the rules allow, and plays out
 ## what they say happened. It never works out a result for itself.
 
-const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nA dashed line is a gun that follows you. Get out of its sight, or turn something thick towards it.\nClick a lit tile to move there. Hold and drag, or press Q and E, to choose which way to face.\n1, 2 and 3 aim a weapon, and 4, 5 and 6 a gadget. Click to fire, right-click to stop aiming.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nV flips the view."
+const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nA dashed line is a gun that follows you. Get out of its sight, or turn something thick towards it.\nClick a lit tile to move there. Hold and drag, or press Q and E, to choose which way to face.\n1, 2 and 3 aim a weapon, and 4, 5 and 6 a gadget. Click to fire, right-click to stop aiming.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nV flips the view, and M turns the sound off and on."
 
 ## Whatever is aimed has a number: the weapons first, and then the gadgets.
 const GADGETS := 3
@@ -35,6 +35,7 @@ var _moans := 0           ## So that the lads don't repeat themselves.
 var _sent: Array = []     ## Allies who are about to come out of a weapon.
 var _drowned := -1        ## The last machine lost to deep water.
 var _over: Control
+var _alarmed := false     ## Whether the alarm has been heard.
 ## The run this battle is part of, as it stood at the start. Empty for practice.
 var _run := {}
 
@@ -51,12 +52,14 @@ func _ready() -> void:
 	hud.undo_pressed.connect(undo)
 	hud.flip_pressed.connect(flip)
 	hud.help_pressed.connect(help)
+	hud.sound_pressed.connect(sound)
 	hud.leave_pressed.connect(_leave)
 	if not _begin():
 		mistakes.append(game.last_problem())
 		push_error(game.last_problem())
 		return
 	_build()
+	_alarmed = view.turn >= view.alarm
 
 
 ## With no details, it's the battle the run has got to.
@@ -357,7 +360,7 @@ func aim(side: int) -> void:
 		return
 	if arm == side or not view.arms[side].ready:
 		if arm != side:
-			hud.note("There's nothing on the roof." if side == 2 and view.arms[side].fitted == "" else view.arms[side].why, Look.HARM)
+			_refuse("There's nothing on the roof." if side == 2 and view.arms[side].fitted == "" else view.arms[side].why)
 		stop_aiming()
 		return
 	arm = side
@@ -369,6 +372,7 @@ func aim(side: int) -> void:
 			field.aims[cell] = true
 	hud.show_arm(side)
 	hud.note("Pick a target. Right-click to stop aiming.")
+	SoundBox.cue("aim")
 	_look()
 
 
@@ -376,7 +380,7 @@ func aim(side: int) -> void:
 func _aim_gadget(which: int) -> void:
 	var gadget := _gadget(which)
 	if gadget.is_empty() or not gadget.ready:
-		hud.note("There's no gadget there." if gadget.is_empty() else gadget.why, Look.HARM)
+		_refuse("There's no gadget there." if gadget.is_empty() else gadget.why)
 		stop_aiming()
 		return
 	if arm == which:
@@ -387,7 +391,7 @@ func _aim_gadget(which: int) -> void:
 		return
 	_aims = game.aims(which)
 	if _aims.is_empty():
-		hud.note("There's nowhere for that from here.", Look.HARM)
+		_refuse("There's nowhere for that from here.")
 		stop_aiming()
 		return
 	arm = which
@@ -401,7 +405,14 @@ func _aim_gadget(which: int) -> void:
 				field.aims[cell] = true
 	hud.show_arm(which)
 	hud.note("Pick a place for it. Right-click to stop." if gadget.pointed else "Click to use it. Right-click to stop.")
+	SoundBox.cue("aim")
 	_look()
+
+
+## Says why something can't be done.
+func _refuse(words: String) -> void:
+	hud.note(words, Look.HARM)
+	SoundBox.cue("refused")
 
 
 ## Back to moving.
@@ -449,12 +460,14 @@ func press() -> void:
 
 func end_turn() -> void:
 	if not busy and view.ended == "" and _guard.lets():
+		SoundBox.cue("end_turn")
 		await _perform(game.end_turn())
 		_guard.hold(250)
 
 
 func undo() -> void:
 	if not busy and game.undo():
+		SoundBox.cue("undo")
 		_save()
 		refresh()
 		field.look(_mech().cell)
@@ -471,6 +484,11 @@ func help() -> void:
 	if _over != null:
 		return
 	_ask("Controls", HELP, [["Carry on", func() -> void: pass]])
+
+
+func sound() -> void:
+	if _over == null:
+		_ask("Sound", VolumeRow.WORDS, [["Done", func() -> void: pass]], VolumeRow.new(app.sound))
 
 
 # ---- Input ----
@@ -556,7 +574,7 @@ func _key(event: InputEventKey) -> void:
 
 func _perform(events: Array) -> void:
 	if events.is_empty():
-		hud.note(game.last_problem(), Look.HARM)
+		_refuse(game.last_problem())
 		return
 	busy = true
 	_save()      # Before it's shown, in case the game is closed while it is.
@@ -575,6 +593,9 @@ func _perform(events: Array) -> void:
 	refresh()
 	if view.ended != "":
 		_finish()
+	elif not _alarmed and view.turn >= view.alarm:
+		_alarmed = true
+		SoundBox.cue("alarm")
 
 
 func _save() -> void:
@@ -612,19 +633,31 @@ func _play_moves(moves: Array) -> void:
 		longest = maxf(longest, late + each * (e.path.size() - 1))
 		if e.unit == 0:
 			field.look(e.path[-1])
+		var noise := Noises.going(shown.unit)
+		var how := {"pitch": Noises.pitch(shown.unit), "loud": 1.0 if e.unit == 0 else 0.6}
+		var strides := Noises.STEPS.has(noise)
 		if Motion.off() or e.path.size() < 2:
+			if e.unit == 0:
+				how.long = 0.2      # It only turned round.
+				SoundBox.cue(noise, how)
 			continue
+		if not strides:
+			how.long = Motion.time(each * (e.path.size() - 1))
 		var walk := shown.create_tween()
 		walk.tween_interval(Motion.time(late) + 0.001)
 		walk.tween_callback(shown.walk.bind(true))
+		if not strides:
+			walk.tween_callback(SoundBox.cue.bind(noise, how))
 		for n in range(1, e.path.size()):
 			var from: Vector2i = e.path[n - 1]
 			var to: Vector2i = e.path[n]
 			walk.tween_callback(func() -> void:
+				if strides:
+					SoundBox.cue(noise, how)
 				shown.stand_at(from if Iso.depth(from) > Iso.depth(to) else to)
 				# Legs can step sideways, so they face where they'll end up.
-				var strides: bool = not shown.unit.rig.is_empty() and shown.unit.rig.chassis.drive == "legs"
-				shown.turn(e.facing if strides else Iso.way(Vector2(to - from))))
+				var sideways: bool = not shown.unit.rig.is_empty() and shown.unit.rig.chassis.drive == "legs"
+				shown.turn(e.facing if sideways else Iso.way(Vector2(to - from))))
 			walk.tween_property(shown, "place", Vector2(to) + Vector2(0.5, 0.5), Motion.time(each))
 			walk.parallel().tween_property(shown, "up", field.height(to), Motion.time(each))
 		walk.tween_callback(shown.walk.bind(false))
@@ -650,6 +683,7 @@ func _settle(shown: UnitView, cell: Vector2i, facing: int) -> void:
 
 
 func _play_one(e: Dictionary) -> void:
+	_sound_of(e)
 	match e.type:
 		"fired": await _play_shot(e)
 		"hit":
@@ -670,6 +704,7 @@ func _play_one(e: Dictionary) -> void:
 				if e.part == "chassis" and shown.unit.rig.chassis.look == "lads" and e.how != "overheated":
 					_moans += 1
 					tags.rise(e.cell, Words.MOANS[_moans % Words.MOANS.size()], Look.BONE, 18)
+					SoundBox.cue("lads_grunt")
 			await Motion.wait(self, 0.16 if _round == 0 else 0.07)
 		"blocked":
 			tags.rise(e.cell, "Blocked", Look.FAINT)
@@ -697,6 +732,7 @@ func _play_one(e: Dictionary) -> void:
 				shown.set_meta("walk", flight)
 				await Motion.wait(self, 0.57)
 				field.effect("burst", 0.45, [Iso.middle(e.to, field.height(e.to))], Look.BONE)
+				SoundBox.cue("anchor")
 				_shake(6.0)
 			_settle(shown, e.to, e.facing)
 		"mended":
@@ -810,6 +846,28 @@ func _play_one(e: Dictionary) -> void:
 		"turn_started": await Motion.wait(self, 0.05)
 
 
+## Most things are heard as they start.
+func _sound_of(e: Dictionary) -> void:
+	var shown: UnitView = field.units.get(e.get("unit", -1))
+	match e.type:
+		"fired":
+			# Theirs are a little deeper than yours, and later rounds a little quieter.
+			SoundBox.cue(Noises.event(e), {"pitch": 1.0 if e.unit == 0 else 0.88, "loud": 1.0 if e.round == 0 else 0.8})
+		"destroyed":
+			if _ours(e.unit):
+				SoundBox.cue("decoy" if shown.unit.kind == "decoy" else "lion_leaves")
+			elif e.unit != _drowned:
+				SoundBox.cue("destroyed", {"pitch": Noises.pitch(shown.unit)})
+		"left": SoundBox.cue("decoy" if shown.unit.kind == "decoy" else "lion_leaves")
+		"called":
+			var found: Array = game.view().units.filter(func(u: Dictionary) -> bool: return u.id == e.unit)
+			SoundBox.cue("decoy" if not found.is_empty() and found[0].kind == "decoy" else "roar")
+		_:
+			var noise := Noises.event(e)
+			if noise != "":
+				SoundBox.cue(noise)
+
+
 func _play_trick(e: Dictionary) -> void:
 	var gadget: Dictionary = view.gadgets[e.slot]
 	var shown: UnitView = field.units[0]
@@ -897,6 +955,7 @@ func _play_shot(e: Dictionary) -> void:
 			await Motion.wait(self, 0.5 * pace)
 			field.effect("tiles", 0.35, e.cells, _colour)
 			if e.kind == "explosive":
+				SoundBox.cue("blast")
 				field.effect("blast", 0.45, [Iso.middle(e.spot, field.height(e.spot) + 4)], Look.HEAT)
 		"burst": pass
 		_:
@@ -912,6 +971,7 @@ func _send(e: Dictionary, from: Vector2) -> void:
 	var found: Array = game.view().units.filter(func(u: Dictionary) -> bool: return u.id == e.unit)
 	if found.is_empty() or Motion.off():
 		return
+	SoundBox.cue("roar")
 	var shown := field.add_unit(found[0])
 	var to := shown.position
 	shown.z_index = RenderingServer.CANVAS_ITEM_Z_MAX - 4 * Field.LAYERS
@@ -949,6 +1009,7 @@ func _shake(by: float) -> void:
 func _finish() -> void:
 	hud.lock(true)
 	var won: bool = view.ended == "won"
+	SoundBox.cue("mission_done" if won else "mech_lost")
 	var reached: String = {"cross": "Reached the far edge", "find": "Every cache opened"}.get(view.goal, "Nothing left standing")
 	if details.has("range"):
 		_ask("All down", "Every target's in pieces, in %s." % Words.count(view.turn, "turn"), [
@@ -978,10 +1039,10 @@ func _finish() -> void:
 	])
 
 
-func _ask(title: String, words: String, choices: Array) -> void:
+func _ask(title: String, words: String, choices: Array, extra: Control = null) -> void:
 	var mine := []
 	for choice: Array in choices:
 		mine.append([choice[0], func() -> void:
 			_over = null
 			(choice[1] as Callable).call()])
-	_over = AskBox.put(self, title, words, mine)
+	_over = AskBox.put(self, title, words, mine, extra)

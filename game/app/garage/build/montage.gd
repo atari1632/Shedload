@@ -17,6 +17,10 @@ const BEAT := 0.36
 const LAST := 1.9
 const DOOR := 0.3
 const TOOLS: Array[String] = ["ui_weld", "repair_arm", "toolbox"]
+## What each of those sounds like.
+const NOISES: Array[String] = ["welder", "spanner", "hammer"]
+## How far into a beat the part lands.
+const HIT := 0.34
 const SHOUTS: Array[String] = ["Measure once", "Cut twice", "Hold this", "Bit more", "That'll do", "Mind your fingers", "Hit it", "Hit it again", "Close enough"]
 const BACKS: Array[Color] = [Color("16302b"), Color("33270f"), Color("2f1a14"), Color("1c2a35")]
 
@@ -26,7 +30,8 @@ var bench := {}
 var at := 0.0
 
 var _model := MechModel.new()
-var _struck := -1
+var _struck := -1         ## The last part to have been heard landing.
+var _started := false
 var _done := false
 
 
@@ -47,6 +52,8 @@ func _ready() -> void:
 		at = _building()      # Only the finished mech.
 	if Motion.off():
 		end.call_deferred()
+	elif at < _building():
+		SoundBox.cue("door")
 
 
 func _building() -> float:
@@ -58,8 +65,20 @@ func _process(delta: float) -> void:
 	_model.visible = at >= _building()
 	_model.modulate = Color.WHITE.lerp(Color(4, 4, 4), clampf(1.0 - (at - _building()) / 0.35, 0, 1))
 	queue_redraw()
+	_be_heard()
 	if at >= _building() + LAST:
 		end()
+
+
+func _be_heard() -> void:
+	var landed := mini(floori((at - DOOR) / BEAT + 1.0 - HIT), pieces.size()) - 1
+	if landed > _struck and at < _building():
+		_struck = landed
+		SoundBox.cue("plate" if landed % 2 == 0 else "fit_heavy")
+		SoundBox.cue(NOISES[landed % NOISES.size()])
+	if at >= _building() and not _started and not _done:
+		_started = true
+		SoundBox.cue("engine_start")
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -116,7 +135,7 @@ func _draw_beat(n: int) -> void:
 	if pieces.is_empty():
 		return
 	var side := -1.0 if n % 2 == 0 else 1.0
-	var hit := 0.34
+	var hit := HIT
 	var icon := Kit.icon(pieces[n])
 	var from := middle + Vector2(900 * side, -260 + 520 * _luck(n, 3))
 	var land := minf(t / hit, 1.0)

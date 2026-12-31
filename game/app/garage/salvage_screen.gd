@@ -51,13 +51,19 @@ func _ready() -> void:
 	home.theme_type_variation = "TagButton"
 	home.pressed.connect(func() -> void: app.go(GarageScreen.new()))
 	home.position = Vector2(1090, 18)
+	var loud := Button.new()
+	loud.text = "Sound"
+	loud.tooltip_text = "How loud it is. M turns it off and on."
+	loud.theme_type_variation = "TagButton"
+	loud.pressed.connect(ask_sound)
+	loud.position = Vector2(1008, 18)
 	var leave := Button.new()
 	leave.text = "Leave the rest"
 	leave.theme_type_variation = "PrimaryButton"
 	leave.pressed.connect(func() -> void: _then(game.go_on()))
 	leave.position = Vector2(896, 722)
 	leave.size = Vector2(368, 62)
-	for each: Control in [_title, coin, _purse, route, _picks, _found, _offers, facts, _sides, _note, home, leave]:
+	for each: Control in [_title, coin, _purse, route, _picks, _found, _offers, facts, _sides, _note, loud, home, leave]:
 		add_child(each)
 	refresh()
 
@@ -79,7 +85,7 @@ func refresh() -> void:
 		var card := _card(run.offers[i])
 		cards.append(card)
 		_offers.add_child(card)
-		card.pressed.connect(func() -> void: _then(game.take(i)))
+		card.pressed.connect(func() -> void: _then(game.take(i), "picked_up"))
 	TinkerBench.empty(_sides)
 	var words := Label.new()
 	words.theme_type_variation = "SmallLabel"
@@ -129,10 +135,13 @@ func _offer_card(offer: Dictionary, area: Vector2) -> Card:
 	return card
 
 
-func _then(worked: bool) -> void:
+func _then(worked: bool, sound := "") -> void:
 	if not worked:
 		_note.text = game.last_problem()
+		SoundBox.cue("refused")
 		return
+	if sound != "":
+		SoundBox.cue(sound)
 	app.save()
 	if game.run().stage == "salvage":
 		refresh()
