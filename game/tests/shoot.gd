@@ -1,7 +1,7 @@
 extends SceneTree
 ## Saves pictures of the screens, to look over. It needs a display, but not yours:
 ##
-##     WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/shoot.gd -- <folder> [seed=3] [up]
+##     WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/shoot.gd -- <folder> [seed=3]
 ##
 ## With `run`, it shows the garage and a whole run, with `bench` only the bench, the montage
 ## and the test range, with `effects` one of each kind of shot, with `rare` whatever is too
@@ -17,7 +17,6 @@ var _count := 0
 func _initialize() -> void:
 	var words := OS.get_cmdline_user_args()
 	_folder = words[0]
-	Iso.down = not words.has("up")
 	root.size = Vector2i(1280, 800)
 	var app: App = load("res://app/app.tscn").instantiate()
 	app.saves.folder = OwnFolder.make("shoot")
@@ -289,11 +288,6 @@ func _shoot_run(app: App) -> void:
 	await _shoot("starter")
 	garage.turn_to("upgrades")
 	await _shoot("upgrades")
-	for id: String in app.game.bench(true).bins.keys().slice(0, 6):
-		app.game.pack(id)
-	garage.done()
-	garage.turn_to("van")
-	await _shoot("van")
 	garage.name_box.text = "First try"
 	garage._keep()
 	garage.turn_to("blueprints")
@@ -344,9 +338,6 @@ func _shoot_run(app: App) -> void:
 			for part: String in screen.tinker.parts():
 				if app.game.repair(part):
 					screen.done()
-			for id: String in app.game.bench(false).bins:
-				if app.game.run().van > app.game.run().van_holds:
-					app.game.sell(id)
 			screen.leave()
 		else:
 			await _shoot("result")
@@ -389,7 +380,7 @@ func _shoot_gadgets(app: App) -> void:
 				continue
 			screen.aim(which)
 			for each: Dictionary in screen._aims:
-				if each.way < 0 and Iso.depth(each.spot) < Iso.depth(screen._mech().cell):
+				if each.way < 0 and each.spot.x > screen._mech().cell.x:
 					screen.point_at(each.spot)
 			if screen._aims.size() == 1 and screen._aims[0].way >= 0:
 				screen.point_at(screen._mech().cell)

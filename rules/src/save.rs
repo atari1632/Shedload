@@ -17,12 +17,18 @@ use crate::parts::{Part, Side};
 use crate::run::{Choice, Run, Start};
 
 /// Change this whenever old saved runs would no longer play out the same way.
-const RUN_VERSION: u32 = 5;
-const GARAGE_VERSION: u32 = 3;
+const RUN_VERSION: u32 = 6;
+/// The last run in which a mech walked straight over mines, and took only some spares along.
+const HEEDLESS: u32 = 5;
+const GARAGE_VERSION: u32 = 4;
+/// The last garage with a van to pack.
+const PACKED: u32 = 3;
 /// The last garage that had two of everything. Its mech and blueprints still count.
 const STOCKED: u32 = 2;
 /// The last garage that was made of ready-made parts. Its cores and upgrades still count.
 const READY_MADE: u32 = 1;
+/// Upgrades that are gone, and what each of their levels cost. The cores are given back.
+const GONE: [(&str, &[i32]); 3] = [("tool_bench", &[8, 16]), ("mod_rack", &[5, 10]), ("van", &[3, 5, 8])];
 /// The longest text worth reading.
 const LONGEST: usize = 2 << 20;
 const DAMAGED: &str = "This save is damaged.";
@@ -192,8 +198,8 @@ fn fingerprint(content: &Content) -> u64 {
 pub fn run_text(run: &Run) -> String {
     let start = run.start();
     let mut body = format!(
-        "content {:016x}\nticket {}\nchapter {}\nseed {}\nscrap {}\nvan {}\nspares {}\n{}",
-        fingerprint(run.content()), start.ticket, start.chapter, start.seed, start.scrap, start.van, start.bench.bins.join(","), bench_text(&start.bench)
+        "content {:016x}\nticket {}\nchapter {}\nseed {}\nscrap {}\nheedless {}\nspares {}\n{}",
+        fingerprint(run.content()), start.ticket, start.chapter, start.seed, start.scrap, run.heedless, start.bench.bins.join(","), bench_text(&start.bench)
     );
     for choice in run.choices() {
         let _ = writeln!(body, "{}", choice_text(choice));
@@ -204,7 +210,9 @@ pub fn run_text(run: &Run) -> String {
 
 /// Loads a run by making every choice in it again.
 pub fn read_run(content: &Arc<Content>, text: &str) -> Result<Run, String> {
-    let mut lines = unseal(text, "run", RUN_VERSION)?.into_iter();
+    let older = unseal(text, "run", HEEDLESS);
+    let was_heedless = older.is_ok();
+    let mut lines = older.or_else(|_| unseal(text, "run", RUN_VERSION))?.into_iter();
     let mut next = |name: &str| match lines.next().map(split) {
         Some((first, rest)) if first == name => Ok(rest),
         _ => damaged(),
@@ -216,13 +224,17 @@ pub fn read_run(content: &Arc<Content>, text: &str) -> Result<Run, String> {
     let chapter = next("chapter")?.to_string();
     let seed = number(next("seed")?)?;
     let scrap = number(next("scrap")?)?;
-    let van = number(next("van")?)?;
+    let heedless = if was_heedless { next("van").map(|_| usize::MAX)? } else { number(next("heedless")?)? };
     let spares = next("spares")?;
     let mut bench = read_bench(content, &mut lines)?;
     spares.split(',').for_each(|id| bench.give(content, id));
-    let mut run = Run::new(content, Start { ticket, chapter, seed, bench, scrap, van })?;
+    let mut run = Run::new(content, Start { ticket, chapter, seed, bench, scrap })?;
+    run.heedless = heedless;
+    run.heed();
     for line in lines.by_ref() {
         if let ("standing", was) = split(line) {
+            run.heedless = run.heedless.min(run.choices().len());
+            run.heed();
             return if was == format!("{:016x}", standing(&run)) { Ok(run) } else { damaged() };
         }
         run.choose(read_choice(line)?).or_else(|_| damaged())?;
@@ -245,13 +257,26 @@ pub fn garage_text(garage: &Garage) -> String {
     for all in garage.bench.bins.chunk_by(|a, b| a == b) {
         let _ = writeln!(body, "bin {} {}", all[0], all.len());
     }
-    for all in garage.spares.chunk_by(|a, b| a == b) {
-        let _ = writeln!(body, "spare {} {}", all[0], all.len());
+    for id in &garage.fresh {
+        let _ = writeln!(body, "fresh {id}");
     }
     for plan in &garage.blueprints {
         let _ = write!(body, "blueprint {}\n{}", plan.name, bench_text(&plan.bench));
     }
     seal("garage", GARAGE_VERSION, &body)
+}
+
+/// Reads how far an upgrade has been built, such as `stores 2`.
+fn read_level(garage: &mut Garage, words: &str) -> Result<(), String> {
+    let (id, level) = split(words);
+    let level = number::<usize>(level)?;
+    if let Some(u) = Upgrade::find(id) {
+        garage.levels[u as usize] = level.min(u.costs().len()) as i32;
+        return Ok(());
+    }
+    let (_, costs) = GONE.iter().find(|g| g.0 == id).ok_or(DAMAGED)?;
+    garage.cores += costs.iter().take(level).sum::<i32>();
+    Ok(())
 }
 
 /// Loads a garage, and puts right anything the scripts no longer allow.
@@ -264,13 +289,7 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
                 "runs" => garage.runs = number(rest)?,
                 "won" => garage.won = number(rest)?,
                 "level" => {
-                    let (id, level) = split(rest);
-                    let level = number::<usize>(level)?;
-                    match Upgrade::find(id) {
-                        Some(u) => garage.levels[u as usize] = level.min(u.costs().len()) as i32,
-                        // The two that are gone give back what they cost.
-                        None => garage.cores += [("tool_bench", &[8, 16]), ("mod_rack", &[5, 10])].iter().filter(|g| g.0 == id).flat_map(|g| g.1).take(level).sum::<i32>(),
-                    }
+                    let _ = read_level(&mut garage, rest);
                 }
                 _ => {}
             }
@@ -278,7 +297,8 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
         return Ok(garage);
     }
     let stocked = unseal(text, "garage", STOCKED);
-    let (older, lines) = (stocked.is_ok(), stocked.or_else(|_| unseal(text, "garage", GARAGE_VERSION))?);
+    let older = stocked.is_ok();
+    let lines = stocked.or_else(|_| unseal(text, "garage", PACKED)).or_else(|_| unseal(text, "garage", GARAGE_VERSION))?;
     let mut lines = lines.into_iter();
     let starters = std::mem::take(&mut garage.bench.bins);
     let mut bins = Vec::new();
@@ -288,21 +308,16 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
             "cores" => garage.cores = number(rest)?,
             "runs" => garage.runs = number(rest)?,
             "won" => garage.won = number(rest)?,
-            "level" => {
-                let (id, level) = split(rest);
-                let upgrade = Upgrade::find(id).ok_or(DAMAGED)?;
-                garage.levels[upgrade as usize] = number::<i32>(level)?.clamp(0, upgrade.costs().len() as i32);
-            }
+            "level" => read_level(&mut garage, rest)?,
             "paint" => garage.repaint(rest).or_else(|_| damaged())?,
             "mech" => garage.bench = read_bench(content, &mut lines)?,
             "bin" => {
                 let (id, count) = split(rest);
                 bins.push((id.to_string(), number::<usize>(count)?.min(99)));
             }
-            "spare" => {
-                let (id, count) = split(rest);
-                garage.spares.extend(vec![id.to_string(); number::<usize>(count)?.min(99)]);
-            }
+            // What was packed in the van is in the bins as well.
+            "spare" => {}
+            "fresh" if garage.fresh.len() < 999 => garage.fresh.push(rest.into()),
             "blueprint" if garage.blueprints.len() < MOST_BLUEPRINTS => {
                 garage.blueprints.push(Blueprint { name: rest.into(), bench: read_bench(content, &mut lines)? });
             }
@@ -317,6 +332,6 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
     for (id, count) in bins {
         (0..count).for_each(|_| garage.bench.give(content, &id));
     }
-    garage.spares = garage.van();
+    garage.fresh.retain(|id| content.component(id).is_some());
     Ok(garage)
 }

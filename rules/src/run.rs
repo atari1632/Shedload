@@ -3,8 +3,8 @@
 //! A run is its start and the choices made since, and nothing else. So it's saved as
 //! those, and loaded by making them all again.
 //!
-//! The spares it has along are in the bins of its bench. They're called the van, and what's
-//! in it always gets home. What's fitted only does if the mech does.
+//! Everything that was at home comes along, in the bins of its bench, and always gets back
+//! there. What's fitted only does if the mech does.
 
 use std::sync::Arc;
 
@@ -31,11 +31,9 @@ pub struct Start {
     pub ticket: u32,
     pub chapter: String,
     pub seed: u64,
-    /// What's in its bins is what the van sets out with.
+    /// What's in its bins comes along.
     pub bench: Bench,
     pub scrap: i32,
-    /// How many components the van holds.
-    pub van: usize,
 }
 
 /// How a run came to an end.
@@ -102,6 +100,9 @@ pub struct Run {
     pub stage: Stage,
     /// What was picked up on the last map, by id.
     pub found: Vec<String>,
+    /// How many of its choices were made when a mech still walked straight over mines. Playing
+    /// those again has to end where they did.
+    pub(crate) heedless: usize,
 }
 
 /// What each part of a run's luck is for, so that one doesn't change another.
@@ -129,6 +130,7 @@ impl Run {
             finished: 0,
             stage: Stage::Over { ending: Ending::Home },
             found: Vec::new(),
+            heedless: 0,
             start,
         };
         run.set_out();
@@ -175,11 +177,6 @@ impl Run {
         }
     }
 
-    /// How many more components are in the van than it holds.
-    pub fn too_many(&self) -> usize {
-        self.bench.bins.len().saturating_sub(self.start.van)
-    }
-
     /// Cores earned so far.
     pub fn cores(&self) -> i32 {
         self.chapter.cores.iter().take(self.finished).sum()
@@ -205,6 +202,7 @@ impl Run {
     pub fn choose(&mut self, choice: Choice) -> Result<Vec<Event>, String> {
         let events = self.carry_out(&choice)?;
         self.choices.push(choice);
+        self.heed();
         Ok(events)
     }
 
@@ -214,8 +212,18 @@ impl Run {
         let undone = session.undo();
         if undone {
             self.choices.pop();
+            // Whatever is done instead is done with more care.
+            self.heedless = self.heedless.min(self.choices.len());
+            self.heed();
         }
         undone
+    }
+
+    /// Has the battle treat mines as the next choice should.
+    pub(crate) fn heed(&mut self) {
+        if let Stage::Battle(session) = &mut self.stage {
+            session.heed(self.choices.len() >= self.heedless);
+        }
     }
 
     fn carry_out(&mut self, choice: &Choice) -> Result<Vec<Event>, String> {
@@ -246,13 +254,7 @@ impl Run {
                 }
             }
             (Choice::Leave, Stage::Salvage { .. }) => self.open_workshop(),
-            (Choice::Leave, Stage::Workshop { .. }) => {
-                let (holds, extra) = (self.start.van, self.too_many());
-                if extra > 0 {
-                    return no(format!("The van only holds {holds}. Fit or sell {extra} more."));
-                }
-                self.set_out();
-            }
+            (Choice::Leave, Stage::Workshop { .. }) => self.set_out(),
             (Choice::Buy(at), Stage::Workshop { stock }) => {
                 let price = stock.get(*at).ok_or("That isn't for sale.")?.price;
                 if price > self.scrap {
@@ -327,8 +329,8 @@ impl Run {
         self.find(&mut self.luck(Luck::Salvage), count).into_iter().map(Offer::Piece).chain([Offer::Scrap(10)]).collect()
     }
 
-    /// A few components, none of them rare, and all unlike any that are already here. Two of
-    /// them go on something the mech has now.
+    /// A few components, none of them rare, and unlike any that are already here for as long as
+    /// there are any of those. Two of them go on something the mech has now.
     fn find(&self, luck: &mut Rng, count: usize) -> Vec<String> {
         let held = self.bench.everything(&self.content);
         let mut all: Vec<&Component> = self.content.components.iter().filter(|c| !c.plain && !c.rare && !held.contains(&c.id)).collect();
@@ -339,7 +341,14 @@ impl Run {
         let first: Vec<&Component> = fits.by_ref().take(2).collect();
         let mut rest: Vec<&Component> = fits.chain(others).collect();
         luck.shuffle(&mut rest);
-        first.into_iter().chain(rest).map(|c| c.id.clone()).take(count).collect()
+        let mut found: Vec<String> = first.into_iter().chain(rest).map(|c| c.id.clone()).take(count).collect();
+        if found.len() < count {
+            // Somebody who has nearly everything finds more of the same.
+            let mut again: Vec<&Component> = self.content.components.iter().filter(|c| !c.plain && !c.rare && !found.contains(&c.id)).collect();
+            luck.shuffle(&mut again);
+            found.extend(again.into_iter().map(|c| c.id.clone()).take(count - found.len()));
+        }
+        found
     }
 
     /// What selling a component brings in.

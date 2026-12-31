@@ -24,14 +24,13 @@
 
 | Call | Gives or does |
 |---|---|
-| `garage()` | `cores`, `runs`, `won`, `paint`, `upgrades`, `blueprints`, and what's in the `van` and how many it `van_holds` |
-| `build(upgrade)` | Spends cores on `stores`, `van` or `lathe` |
-| `pack(piece)`, `unpack(piece)` | Puts a spare in the van for the next run, or takes it out |
+| `garage()` | `cores`, `runs`, `won`, `paint`, `upgrades`, `blueprints`, and `fresh`, which is how many of each component the last run brought home |
+| `build(upgrade)` | Spends cores on `stores` or `lathe` |
 | `copies()`, `copy(piece)` | What the lathe could copy and for how much, and copies it |
-| `repaint(colour)` | Paints the mech in one of the coats in `game/app/battle/coats.gd` |
+| `repaint(colour)` | Paints the mech in one of the coats in `game/app/machines/coats.gd` |
 | `keep(name)`, `follow(which)`, `discard(which)` | Saves, rebuilds or throws away a blueprint |
 | `set_out(chapter, seed)` | Starts a run |
-| `stock_up()` | Fills the bins with two of everything. Only `./play.sh stocked` uses it |
+| `stock_up()` | Fills the bins with three of everything, and gives plenty of cores. Only the unlocked garage uses it |
 
 ## Tinkering
 
@@ -57,7 +56,7 @@ A **change** is a dictionary:
 
 ## A run
 
-`run()` says how it stands, and its `stage` says what can be done:
+`run()` says how it stands. `found` is what the last map gave, and `fresh` is how many of each component this run has given so far. Its `stage` says what can be done:
 
 | `stage` | Calls |
 |---|---|

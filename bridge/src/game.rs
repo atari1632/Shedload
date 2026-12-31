@@ -212,13 +212,8 @@ impl Game {
             let names = self.content.as_ref().map(|c| Part::ALL.iter().filter_map(|p| b.bench.item(*p)).map(|i| i.called(c)).collect::<Vec<_>>());
             vdict! { "name" => b.name.as_str(), "parts" => names.unwrap_or_default().join(", ").as_str() }
         });
-        let mut van = VarDictionary::new();
-        for id in g.van() {
-            let had = van.get(id.as_str()).map_or(0, |n| n.to::<i64>());
-            van.set(id.as_str(), had + 1);
-        }
         vdict! {
-            "cores" => g.cores, "runs" => g.runs, "won" => g.won, "paint" => g.paint.as_str(), "van" => &van, "van_holds" => g.van_holds() as i64,
+            "cores" => g.cores, "runs" => g.runs, "won" => g.won, "paint" => g.paint.as_str(), "fresh" => &views::counted(&g.fresh),
             "upgrades" => &upgrades.collect::<Array<VarDictionary>>(), "blueprints" => &blueprints.collect::<Array<VarDictionary>>(),
         }
     }
@@ -226,18 +221,6 @@ impl Game {
     #[func]
     fn build(&mut self, upgrade: GString) -> bool {
         self.at_home(|g, _| g.build(Upgrade::find(&upgrade.to_string()).ok_or("There's nothing called that.")?))
-    }
-
-    /// Puts a component from the bins in the van, for the next run.
-    #[func]
-    fn pack(&mut self, piece: GString) -> bool {
-        self.at_home(|g, _| g.pack(&piece.to_string()))
-    }
-
-    /// Takes one out of the van again.
-    #[func]
-    fn unpack(&mut self, piece: GString) -> bool {
-        self.at_home(|g, _| g.unpack(&piece.to_string()))
     }
 
     /// Everything the lathe could copy, as `piece` and `cost` in cores. Nothing, without one.
@@ -261,7 +244,7 @@ impl Game {
         self.at_home(|g, _| g.repaint(&colour.to_string()))
     }
 
-    /// Fills the bins with two of everything, for trying things out.
+    /// Fills the bins with some of everything, for trying things out.
     #[func]
     fn stock_up(&mut self) -> bool {
         self.at_home(|g, c| {

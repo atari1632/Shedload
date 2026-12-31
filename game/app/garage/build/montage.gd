@@ -38,13 +38,11 @@ var _done := false
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	z_index = 60
 	focus_mode = Control.FOCUS_ALL
 	grab_focus()
-	_model.stretch_shrink = 6
-	_model.size = Vector2(size.x, 520)
-	_model.position = Vector2(0, 90)
+	_model.size = Vector2(size.x, 540)
+	_model.position = Vector2(0, 84)
 	_model.hide()
 	add_child(_model)
 	_model.show_bench(bench)
@@ -155,8 +153,8 @@ func _draw_beat(n: int) -> void:
 		var tool := Thumb.icon(TOOLS[n % TOOLS.size()])
 		if tool != null:
 			var turn := sin(at * 40) * 0.25 * (1 - after)
-			draw_set_transform(middle + shake + Vector2(-side * 190, 110), turn, Vector2(5 * -side, 5))
-			draw_texture(tool, Vector2(-16, -16))
+			draw_set_transform(middle + shake + Vector2(-side * 190, 110), turn, Vector2(-side, 1))
+			draw_texture_rect(tool, Rect2(-90, -90, 180, 180), false)
 			draw_set_transform(Vector2.ZERO)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(1, 0.95, 0.8, 0.5 * pow(1 - after, 6)))
 		var title := Kit.title(pieces[n]).to_upper()
@@ -172,8 +170,8 @@ func _sparks(n: int, from: Vector2, t: float) -> void:
 		var turn := -PI / 2 + (_luck(n, 10 + i) - 0.5) * 2.6
 		var fast := 180 + 420 * _luck(n, 50 + i)
 		var place := from + Vector2.from_angle(turn) * fast * t + Vector2(0, 520 * t * t)
-		var wide := roundf(8 * (1 - t)) + 2
-		draw_rect(Rect2((place / 2).round() * 2, Vector2(wide, wide)), Color.WHITE.lerp(Look.HEAT, t))
+		var way := (Vector2.from_angle(turn) * fast + Vector2(0, 1040 * t)).normalized()
+		draw_line(place, place - way * 26 * (1 - t), Color.WHITE.lerp(Look.HEAT, t), 4 * (1 - t) + 1, true)
 
 
 func _draw_finished(t: float) -> void:

@@ -8,7 +8,7 @@ signal end_turn_pressed
 signal undo_pressed
 signal flip_pressed
 signal help_pressed
-signal sound_pressed
+signal settings_pressed
 signal leave_pressed
 
 var mech := MechPanel.new()
@@ -20,6 +20,10 @@ var undo := Button.new()
 ## Where in the run this is.
 var place := ""
 
+const EDGE := 16.0
+
+var _place := PanelContainer.new()
+var _buttons := HBoxContainer.new()
 var _title := Label.new()
 var _goal := Label.new()
 var _turn := Label.new()
@@ -35,14 +39,10 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	_corner(mech, Vector2(16, 800 - 16 - 172), Vector2(376, 172))
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for button in weapons:
-		_corner(button, Vector2(408 + button.side * 272, 800 - 16 - 114), Vector2(262, 114))
 		button.pressed.connect(func() -> void: weapon_picked.emit(button.side))
-
 	for button in gadgets:
-		_corner(button, Vector2(408, 800 - 16 - 114 - 50), Vector2(172, 42))
 		button.pressed.connect(func() -> void: weapon_picked.emit(button.which))
 		button.hide()
 
@@ -51,39 +51,32 @@ func _ready() -> void:
 	end_turn.focus_mode = Control.FOCUS_NONE
 	end_turn.tooltip_text = "Space"
 	end_turn.pressed.connect(end_turn_pressed.emit)
-	_corner(end_turn, Vector2(1280 - 16 - 200, 800 - 16 - 62), Vector2(200, 62))
 	undo.text = "Undo"
 	undo.focus_mode = Control.FOCUS_NONE
 	undo.tooltip_text = "Z. Takes back a move, if nothing has been fired since."
 	undo.pressed.connect(undo_pressed.emit)
-	_corner(undo, Vector2(1280 - 16 - 200 - 108, 800 - 16 - 62), Vector2(98, 62))
 	_forecast.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_forecast.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	_forecast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_shadowed(_forecast, 17)
-	_corner(_forecast, Vector2(1280 - 16 - 340, 800 - 16 - 62 - 56), Vector2(340, 50))
 
-	var top := PanelContainer.new()
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 2)
 	_title.theme_type_variation = "HeadingLabel"
 	_turn.theme_type_variation = "FaintLabel"
 	for label: Label in [_title, _goal, _turn]:
 		column.add_child(label)
-	top.add_child(column)
-	_corner(top, Vector2(16, 16), Vector2(300, 0))
+	_place.add_child(column)
 
-	var buttons := HBoxContainer.new()
-	for each: Array in [["Flip view", "V. Runs the strip the other way across the screen.", flip_pressed], ["Controls", "H", help_pressed], ["Sound", "How loud it is. M turns it off and on.", sound_pressed], ["Leave", "Back to the garage. A run waits where you left it.", leave_pressed]]:
+	for each: Array in [["Turn view", "V. A quarter of the way round. Drag with the middle button to go as far as you like.", flip_pressed], ["Controls", "H", help_pressed], ["Settings", "The sound and the picture.", settings_pressed], ["Leave", "Back to the garage. A run waits where you left it.", leave_pressed]]:
 		var button := Button.new()
 		button.text = each[0]
 		button.tooltip_text = each[1]
 		button.theme_type_variation = "TagButton"
 		button.focus_mode = Control.FOCUS_NONE
 		button.pressed.connect((each[2] as Signal).emit)
-		buttons.add_child(button)
-	_corner(buttons, Vector2(1280 - 16 - 400, 16), Vector2(400, 0))
-	buttons.alignment = BoxContainer.ALIGNMENT_END
+		_buttons.add_child(button)
+	_buttons.alignment = BoxContainer.ALIGNMENT_END
 
 	var words := VBoxContainer.new()
 	words.add_theme_constant_override("separation", 4)
@@ -94,18 +87,49 @@ func _ready() -> void:
 	words.add_child(_about_words)
 	_about.add_child(words)
 	_about.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_corner(_about, Vector2(1280 - 16 - 300, 68), Vector2(300, 0))
 	_about.hide()
 
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_shadowed(_note, 19)
-	_corner(_note, Vector2(408, 800 - 16 - 114 - 34), Vector2(490, 28))
+	for each: Control in [mech, _forecast, end_turn, undo, _place, _buttons, _about, _note] + weapons + gadgets:
+		add_child(each)
+	resized.connect(_arrange)
+	_arrange()
 
 
-func _corner(what: Control, at: Vector2, area: Vector2) -> void:
+## Everything keeps to its own corner of the window. The weapons are in the middle.
+func _arrange() -> void:
+	var right := size.x - EDGE
+	var low := size.y - EDGE
+	_put(mech, Vector2(EDGE, low - 172), Vector2(376, 172))
+	_put(end_turn, Vector2(right - 200, low - 62), Vector2(200, 62))
+	_put(undo, Vector2(right - 308, low - 62), Vector2(98, 62))
+	_put(_forecast, Vector2(right - 340, low - 118), Vector2(340, 50))
+	_put(_place, Vector2(EDGE, EDGE), Vector2(300, 0))
+	_put(_buttons, Vector2(right - 400, EDGE), Vector2(400, 0))
+	_put(_about, Vector2(right - 300, 68), Vector2(300, 0))
+	_put_weapons()
+
+
+## A gun on the roof makes room for itself between the other two.
+func _put_weapons() -> void:
+	var from := 408.0
+	var room := size.x - EDGE - 308 - 10 - from
+	var shown := weapons.filter(func(b: WeaponButton) -> bool: return b.visible)
+	var wide := minf((room - 10 * (shown.size() - 1)) / maxf(shown.size(), 1), 330.0)
+	for i in shown.size():
+		_put(shown[i], Vector2(from + i * (wide + 10), size.y - EDGE - 114), Vector2(wide, 114))
+	var fitted := 0
+	for button in gadgets:
+		if button.visible:
+			_put(button, Vector2(from + fitted * 181, size.y - EDGE - 164), Vector2(172, 42))
+			fitted += 1
+	_put(_note, Vector2(from, size.y - EDGE - 114 - (84 if fitted > 0 else 34)), Vector2(shown.size() * (wide + 10) - 10, 28))
+
+
+static func _put(what: Control, at: Vector2, area: Vector2) -> void:
 	what.position = at
 	what.size = area
-	add_child(what)
 
 
 static func _shadowed(label: Label, letters: int) -> void:
@@ -130,20 +154,13 @@ func show_view(view: Dictionary, losses: Dictionary) -> void:
 	elif view.goal == "find":
 		_goal.text = "Open every cache, %d left, then reach the far edge." % view.caches.size() if not view.caches.is_empty() else "All open. Reach the far edge."
 	var roof: bool = not view.arms[2].is_empty() and view.arms[2].fitted != ""
-	var wide := 171.0 if roof else 262.0
 	for button in weapons:
 		button.visible = button.side < 2 or roof
-		button.position.x = 408 + button.side * (wide + 10)
-		button.size.x = wide
 		if not view.arms[button.side].is_empty():
 			button.show_arm(view.arms[button.side])
-	var fitted := 0
 	for i in gadgets.size():
 		gadgets[i].show_gadget(view.gadgets[i])
-		if gadgets[i].visible:
-			gadgets[i].position.x = 408 + fitted * 181
-			fitted += 1
-	_note.position.y = 800 - 16 - 114 - (84 if fitted > 0 else 34)
+	_put_weapons()
 	undo.disabled = not view.can_undo
 	show_losses(view, losses)
 

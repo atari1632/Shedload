@@ -30,6 +30,8 @@ const LEADS := {
 	"system": Vector2(0.45, 0.72), "nose": Vector2(0.8, 0.78), "back": Vector2(0.2, 0.3), "belly": Vector2(0.55, 0.92),
 }
 const VIEW := Rect2(142, 52, 276, 236)
+## How far the barrel and the feed come away from the gun, in tiles.
+const PULLED := {"barrel": Vector3(0.13, 0, 0), "feed": Vector3(0, -0.11, 0)}
 
 var part := "left"
 var item := {}
@@ -40,9 +42,10 @@ var jobs := HBoxContainer.new()
 var name_box := LineEdit.new()
 
 var _title := Button.new()
-var _art := Node2D.new()
-var _pieces: Array[Painted.Piece] = []
-var _whole: Texture2D
+var _stand := Stand.new()
+## What's on the stand: a weapon's parts, or a whole chassis or body.
+var _gun: Machine
+var _whole: Model
 ## 1 pulled apart, and 0 joined up.
 var _apart := 1.0:
 	set(value):
@@ -53,16 +56,17 @@ var _dragging := false
 
 
 func _init() -> void:
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	clip_contents = true
 
 
 func _ready() -> void:
-	_art.draw.connect(_draw_art)
-	add_child(_art)
+	_stand.position = VIEW.position
+	_stand.size = VIEW.size
+	add_child(_stand)
 	_title.theme_type_variation = "QuietButton"
 	_title.flat = true
 	_title.icon = Thumb.icon("ui_tag")
+	_title.add_theme_constant_override("icon_max_width", 28)
 	_title.tooltip_text = "Click to paint a name of your own on it."
 	_title.position = Vector2(6, 4)
 	_title.add_theme_font_override("font", Look.STENCIL)
@@ -121,10 +125,7 @@ func show_item(which: String, new: Dictionary, weapon: Dictionary, new_fits: Dic
 		if same and before.get(place.place, "") != place.piece:
 			socket.knock()
 			fresh = true
-	_pieces.assign(Painted.gun(weapon) if not weapon.is_empty() else [])
-	_whole = null
-	if item.get("kind", "") in ["body", "chassis"]:
-		_whole = Painted.portrait(Painted.frame(item.kind, Kit.one(item.id).look))
+	_set_up(weapon)
 	if fresh:
 		clunk()
 	else:
@@ -158,57 +159,76 @@ func clunk() -> void:
 	_knocking.tween_property(self, "_apart", 1.0, Motion.time(0.5)).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
 
 
+## Puts the part itself on the stand.
+func _set_up(weapon: Dictionary) -> void:
+	_stand.clear()
+	_gun = null
+	_whole = null
+	var burnt := 1.0 if item.get("wrecked", false) else 0.0
+	if not weapon.is_empty():
+		_gun = Machine.new()
+		_stand.put(_gun)
+		_gun.arm("right", weapon, _gun, Coats.on)
+		_gun.shade("burnt", burnt)
+	elif item.get("kind", "") in ["body", "chassis"]:
+		_whole = Model.make("%s_%s" % [item.kind, Kit.one(item.id).look], Coats.on)
+		if _whole != null:
+			_stand.put(_whole)
+			_whole.shade("burnt", burnt)
+			_stand.frame(_whole.box)
+
+
+## The gun, and its barrel and feed if it has them: "gun", "barrel" and "feed" to a model.
+func _parts() -> Dictionary:
+	var found := {}
+	for each: Model in (_gun.slots.get("right", []) if _gun != null else []):
+		found[each.named.get_slice("_", 0).replace("arm", "gun")] = each
+	return found
+
+
 func _arrange() -> void:
-	if not _pieces.is_empty():
-		var all := Rect2()
-		for piece in _pieces:
-			piece.nudge = Vector2.ZERO
-			if piece.extra == "barrel":
-				piece.nudge = Vector2(10, 5) * _apart
-			elif piece.extra == "feed":
-				piece.nudge = Vector2(-3, 11) * _apart
-			var shown := piece.shown()
+	if _gun != null:
+		var all := AABB()
+		var found := _parts()
+		for name: String in found:
+			var model: Model = found[name]
+			var pull: Vector3 = PULLED.get(name, Vector3.ZERO)
 			# Measured apart, so that nothing else moves while they join.
-			shown.position += Vector2(10, 5) if piece.extra == "barrel" else (Vector2(-3, 11) if piece.extra == "feed" else Vector2.ZERO)
-			all = shown if all.size == Vector2.ZERO else all.merge(shown)
-		var times := clampf(floorf(minf(VIEW.size.x / all.size.x, VIEW.size.y / all.size.y)), 2, 5)
-		_art.scale = Vector2(times, times)
-		_art.position = (VIEW.get_center() - all.get_center() * times).round()
-	elif _whole != null:
-		var times := clampf(floorf(minf(VIEW.size.x / _whole.get_width(), VIEW.size.y / _whole.get_height())), 2, 5)
-		_art.scale = Vector2(times, times)
-		_art.position = (VIEW.get_center() - _whole.get_size() * times / 2).round()
-	_art.queue_redraw()
+			model.position = pull if name != "gun" else model.position
+			var around: AABB = _gun._from_here(model) * model.box
+			all = around if all.size == Vector3.ZERO else all.merge(around)
+			if name != "gun":
+				model.position = pull * _apart
+		if all.size != Vector3.ZERO:
+			_stand.frame(all)
 	queue_redraw()
 
 
-func _draw_art() -> void:
-	if not _pieces.is_empty():
-		Painted.draw(_art, _pieces, {_pieces[0].slot: UnitView.WRECKED} if item.get("wrecked", false) else {})
-	elif _whole != null:
-		_art.draw_texture(_whole, Vector2.ZERO, UnitView.WRECKED if item.get("wrecked", false) else Color.WHITE)
+## Where part of a model is on the drawing. `at` runs from 0 to 1 along its box.
+func _on(model: Model, at: Vector3) -> Vector2:
+	var from := _gun._from_here(model) if _gun != null else Transform3D.IDENTITY
+	return _stand.position + _stand.spot(from * (model.box.position + model.box.size * at))
 
 
 ## Where a place's line leads: the piece it's for.
 func _end_of(place: String) -> Vector2:
-	if _pieces.is_empty():
-		return _art.position + _whole.get_size() * _art.scale * LEADS[place] if _whole != null and LEADS.has(place) else VIEW.get_center()
-	var gun: Painted.Piece
-	var found := {}
-	for piece in _pieces:
-		found[piece.extra] = piece
-		if piece.extra == "":
-			gun = piece
-	var area := gun.shown()
-	var at := area.get_center()
+	if _whole != null and LEADS.has(place):
+		var area := _stand.area_of(_whole.box)
+		return _stand.position + area.position + area.size * LEADS[place]
+	var found := _parts()
+	if not found.has("gun"):
+		return VIEW.get_center()
+	var gun: Model = found.gun
 	match place:
-		"mount": at = area.position + area.size * Vector2(0.3, 0.12)
-		"extra": at = area.position + area.size * Vector2(0.62, 0.3)
-		"load": at = area.position + area.size * Vector2(0.3, 0.62)
-		"calibre": at = gun.joint("muzzle") if gun.joints.has("muzzle") else at
-		"feed": at = found.feed.shown().get_center() + found.feed.nudge if found.has("feed") else area.position + area.size * Vector2(0.4, 0.85)
-		"barrel", "lens", "nozzle", "head": at = found.barrel.shown().get_center() + found.barrel.nudge if found.has("barrel") else area.position + area.size * Vector2(0.85, 0.75)
-	return _art.position + at * _art.scale
+		"mount": return _on(gun, Vector3(0.3, 0.9, 0.4))
+		"extra": return _on(gun, Vector3(0.65, 0.75, 0.7))
+		"load": return _on(gun, Vector3(0.3, 0.4, 1.0))
+		"calibre":
+			var muzzle: Node3D = found.barrel.joint("muzzle") if found.has("barrel") else gun.joint("muzzle")
+			return _stand.position + _stand.spot(_gun._from_here(muzzle).origin) if muzzle != null else _on(gun, Vector3(1, 0.4, 0.6))
+		"feed": return _on(found.feed, Vector3(0.5, 0.4, 0.8)) if found.has("feed") else _on(gun, Vector3(0.4, 0.1, 0.8))
+		"barrel", "lens", "nozzle", "head": return _on(found.barrel, Vector3(0.45, 0.6, 0.6)) if found.has("barrel") else _on(gun, Vector3(0.95, 0.4, 0.6))
+	return _on(gun, Vector3(0.5, 0.5, 0.5))
 
 
 func _draw() -> void:
@@ -239,11 +259,12 @@ func _draw() -> void:
 		var colour := Look.HAZARD if sockets[place].wanted or sockets[place].open else Color(LINE, 0.75)
 		draw_polyline(PackedVector2Array([from, knee, to]), colour, 1.5, true)
 		draw_circle(to, 3.5, colour)
-	if not _pieces.is_empty() and _apart > 0.1:
-		var gun: Painted.Piece = _pieces.filter(func(p: Painted.Piece) -> bool: return p.extra == "")[0]
-		for piece in _pieces:
-			if piece.extra != "":
-				draw_dashed_line(_art.position + piece.at * _art.scale, _art.position + (piece.at + piece.nudge) * _art.scale, Color(Look.BONE, 0.7), 2, 5)
+	if _gun != null and _apart > 0.1:
+		var found := _parts()
+		for name: String in PULLED:
+			if found.has(name):
+				var joint := _gun._from_here(found[name].get_parent()).origin
+				draw_dashed_line(_stand.position + _stand.spot(joint), _stand.position + _stand.spot(joint + PULLED[name] * _apart), Color(Look.BONE, 0.7), 2, 5)
 	var size_words: String = Kit.SIZES.get(item.size, "") if item.kind == "weapon" else ""
 	if size_words != "":
 		Look.stencil(self, Vector2(VIEW.position.x + 6, VIEW.position.y + 14), size_words.to_upper(), 14, Look.HAZARD)

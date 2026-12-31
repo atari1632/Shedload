@@ -14,8 +14,13 @@ signal place_picked(place: String)
 ## The component the pointer is on, or "".
 signal pointed(id: String)
 
-const WIDE := 284.0
+## Mixed into the picture of a part that no longer works.
+const WRECKED := Color(0.42, 0.38, 0.38)
+const WIDE := 252.0
 const HIGH := 414.0
+## How much of the left is for the mech, and how high each part's card is under it.
+const MECH := 168.0
+const EACH := 64.0
 ## What lands with more of a thump than the rest.
 const BIG: Array[String] = ["type", "chassis", "body", "engine", "plating"]
 
@@ -38,8 +43,8 @@ func _init() -> void:
 
 
 func _ready() -> void:
-	_model.position = Vector2(0, -14)
-	_model.size = Vector2(WIDE, 212)
+	_model.position = Vector2(0, -10)
+	_model.size = Vector2(WIDE, MECH + 14)
 	add_child(_model)
 	for each: String in ["left", "right", "roof", "body", "chassis"]:
 		var tab := Card.make(Vector2(WIDE, 0), {"toggle_mode": true})
@@ -60,9 +65,14 @@ func _ready() -> void:
 			look({"do": "fit", "part": part, "piece": what.piece} if what.has("piece") else {})
 			pointed.emit(what.get("piece", "")))
 	add_child(drawing)
-	facts.position = Vector2(WIDE + 12 + 560 + 12, 0)
-	facts.size = Vector2(380, 548)
+	facts.position = Vector2(WIDE + 12, HIGH + 10)
 	add_child(facts)
+	resized.connect(_arrange)
+	_arrange()
+
+
+func _arrange() -> void:
+	facts.size = Vector2(560, maxf(size.y - HIGH - 10, 10))
 
 
 func pick(which: String) -> void:
@@ -86,21 +96,21 @@ func refresh(run := {}) -> void:
 	fits = game.fits(home, part)
 	_model.show_bench(bench)
 	var shown := parts()
-	var high := (HIGH - 200) / shown.size()
 	for each: String in _tabs:
 		var tab: Card = _tabs[each]
 		tab.visible = shown.has(each)
 		if not tab.visible:
 			continue
-		tab.position = Vector2(0, 200 + shown.find(each) * high)
-		tab.size = Vector2(WIDE, high - 4)
+		tab.position = Vector2(0, MECH + shown.find(each) * EACH)
+		tab.size = Vector2(WIDE, EACH - 4)
 		var item: Dictionary = bench.parts[each]
 		tab.set_pressed_no_signal(each == part)
 		tab.title = item.get("name", "Nothing")
 		tab.foot = "%s: %s" % [{"left": "Left", "right": "Right", "roof": "Roof", "body": "Body", "chassis": "Base"}[each], _state(item) if each != "roof" or not item.is_empty() else "room for a light gun"]
 		tab.foot_colour = Look.HARM if item.get("wrecked", false) else Look.FAINT
 		tab.picture = null if item.is_empty() else Kit.icon(item.id)
-		tab.tint = UnitView.WRECKED if item.get("wrecked", false) else Color.WHITE
+		tab.tint = WRECKED if item.get("wrecked", false) else Color.WHITE
+		tab.minis = item.get("places", []).slice(1).map(func(p: Dictionary) -> String: return p.piece)
 		tab.refresh()
 	var item: Dictionary = bench.parts[part]
 	drawing.show_item(part, item, bench.rig.get(part, {}) if item.get("kind", "") == "weapon" else {}, fits)
@@ -166,7 +176,13 @@ func look(change: Dictionary) -> void:
 	facts.show_facts(bench.get("facts", {}), game.try_out(home, change) if not change.is_empty() else {})
 
 
+## Fits a component to the picked part. If it's for another part, it only shows that one.
 func fit(id: String) -> void:
+	var kind: String = Kit.one(id).get("kind", "")
+	if kind != "" and kind != ("weapon" if part in ["left", "right", "roof"] else part):
+		SoundBox.cue("tab")
+		pick("left" if kind == "weapon" else kind)
+		return
 	var why: String = fits.get(id, "That goes on another part.")
 	if why == "":
 		alter({"do": "fit", "part": part, "piece": id})

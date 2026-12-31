@@ -256,7 +256,7 @@ pub enum Event {
     Turned { unit: u32, cell: Cell },
     /// Something fell off an enemy, and lies there until somebody passes.
     Dropped { cell: Cell, piece: String },
-    /// The mech picked it up. It's safe in the van from here on.
+    /// The mech picked it up. It's safe from here on, whatever happens to the mech.
     Took { cell: Cell, piece: String },
     /// An enemy did.
     Stole { unit: u32, cell: Cell, piece: String },
@@ -318,6 +318,8 @@ pub struct Battle {
     hungry: bool,
     rng: Rng,
     pub ended: Option<Outcome>,
+    /// Whether the mech walks straight over mines, as it did in runs saved before it went round.
+    pub(crate) heedless: bool,
     /// Off for automatic players, which don't need to be told.
     pub(crate) recording: bool,
     events: Vec<Event>,
@@ -411,6 +413,7 @@ impl Battle {
             hungry: false,
             rng,
             ended: None,
+            heedless: false,
             recording: true,
             events: Vec::new(),
         };

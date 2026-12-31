@@ -27,7 +27,6 @@ var _knock := 0.0
 
 func _init() -> void:
 	size = Vector2(128, HIGH)
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	focus_mode = Control.FOCUS_ALL
 
 

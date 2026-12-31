@@ -17,7 +17,7 @@ fn building_costs_cores() {
     }
     assert_eq!((g.level(Upgrade::Stores), g.cores), (3, 500 - 3 - 5 - 8));
     let run = g.set_out(&CONTENT, "overgrown_war", 1).unwrap();
-    assert_eq!((run.scrap, run.bench.bins.len()), (30, 0), "the bins stay at home");
+    assert_eq!((run.scrap, &run.bench.bins), (30, &g.bench.bins), "everything comes along");
 }
 
 #[test]
@@ -28,27 +28,7 @@ fn a_new_garage_has_a_few_things_to_play_with() {
     let places: std::collections::HashSet<Place> = g.bench.bins.iter().map(|id| CONTENT.component(id).unwrap().place).collect();
     assert!(places.len() >= 20, "{places:?}");
     g.stock_up(&CONTENT);
-    assert!(CONTENT.components.iter().filter(|c| !c.plain).all(|c| g.bench.spare(&CONTENT, &c.id) == Some(2)));
-}
-
-#[test]
-fn the_van_takes_only_so_much_and_only_what_there_is() {
-    let mut g = Garage::new(&CONTENT);
-    g.stock_up(&CONTENT);
-    assert!(g.pack("ball").is_err(), "there's no end of it anyway");
-    g.pack("drum").unwrap();
-    g.pack("drum").unwrap();
-    assert!(g.pack("drum").is_err());
-    fit(&mut g, Part::Left, "drum");
-    assert_eq!(g.van(), ["drum"], "one of them is on the mech now");
-    let run = g.set_out(&CONTENT, "overgrown_war", 1).unwrap();
-    assert_eq!(run.bench.bins, ["drum"]);
-    g.unpack("drum").unwrap();
-    assert!(g.unpack("drum").is_err());
-    let all: Vec<String> = g.bench.bins.iter().step_by(2).take(15).cloned().collect();
-    assert_eq!(all.iter().filter(|id| g.pack(id).is_ok()).count(), 10);
-    g.levels[Upgrade::Van as usize] = 1;
-    assert_eq!(all[10..].iter().filter(|id| g.pack(id).is_ok()).count(), 4);
+    assert!(CONTENT.components.iter().filter(|c| !c.plain).all(|c| g.bench.spare(&CONTENT, &c.id) == Some(EACH)));
 }
 
 #[test]
@@ -110,10 +90,9 @@ fn only_what_was_on_a_lost_mech_is_gone() {
     for (ending, drum, swivel) in [(Ending::Lost, 0, 1), (Ending::Home, 1, 1), (Ending::Won, 1, 1)] {
         let mut g = Garage::new(&CONTENT);
         fit(&mut g, Part::Left, "drum");
-        g.pack("swivel_mount").unwrap();
         let before = g.bench.everything(&CONTENT);
         let mut run = g.set_out(&CONTENT, "overgrown_war", 4).unwrap();
-        // One found and fitted on the way, and one left in the van.
+        // Two found on the way.
         for id in ["twin_belt", "thermite"] {
             run.bench.give(&CONTENT, id);
         }
@@ -125,6 +104,7 @@ fn only_what_was_on_a_lost_mech_is_gone() {
         let count = |id: &str| all.iter().filter(|a| *a == id).count();
         assert_eq!((count("drum"), count("swivel_mount"), count("twin_belt"), count("thermite")), (drum, swivel, 1, 1), "{ending:?}");
         assert_eq!(home.pieces, ["thermite", "twin_belt"]);
+        assert_eq!(g.fresh, home.pieces);
         assert_eq!(home.lost, if drum == 0 { vec!["drum".to_string()] } else { Vec::new() });
         assert_eq!(all.len() + home.lost.len(), before.len() + 2, "{ending:?}");
         // The mech is still the same shape, with something plain where the drum was.
@@ -153,16 +133,15 @@ fn a_garage_is_saved_whole() {
         };
         let _ = g.tinker(&CONTENT, &what);
         let id = CONTENT.components[rng.below(CONTENT.components.len())].id.clone();
-        let _ = match rng.below(4) {
-            0 => g.pack(&id),
-            1 => g.copy(&CONTENT, &id),
-            _ => Ok(()),
-        };
-        g.spares = g.van();
+        match rng.below(4) {
+            0 => g.fresh = vec![id],
+            1 => drop(g.copy(&CONTENT, &id)),
+            _ => {}
+        }
         let _ = match rng.below(12) {
             3 => g.repaint(["", "midnight", "army_green"][rng.below(3)]),
             0 => g.keep(["One", "Two two", "Three"][rng.below(3)]),
-            1 if round > 100 => g.build(Upgrade::ALL[rng.below(3)]),
+            1 if round > 100 => g.build(Upgrade::ALL[rng.below(Upgrade::ALL.len())]),
             2 if !g.blueprints.is_empty() => g.follow(&CONTENT, rng.below(g.blueprints.len())),
             _ => Ok(()),
         };
@@ -196,9 +175,9 @@ fn a_garage_survives_a_change_of_scripts() {
 /// Written before anything was put together from components.
 #[test]
 fn an_old_garage_keeps_its_cores_and_upgrades() {
-    let body = "cores 4\nruns 9\nwon 2\nlevel tool_bench 1\nlevel mod_rack 2\nlevel stores 2\nknown autoloader\n";
+    let body = "cores 4\nruns 9\nwon 2\nlevel tool_bench 1\nlevel mod_rack 2\nlevel stores 2\nlevel van 1\nknown autoloader\n";
     let g = read_garage(&CONTENT, &crate::save::seal("garage", 1, body)).unwrap();
-    assert_eq!((g.cores, g.runs, g.won, g.level(Upgrade::Stores)), (4 + 8 + 5 + 10, 9, 2, 2));
+    assert_eq!((g.cores, g.runs, g.won, g.level(Upgrade::Stores)), (4 + 8 + 5 + 10 + 3, 9, 2, 2));
 }
 
 /// Written while there were two of everything.
@@ -215,4 +194,13 @@ fn a_garage_with_everything_keeps_its_mech_and_starts_collecting() {
     assert_eq!((g.cores, &g.blueprints), (6, &old.blueprints));
     assert_eq!(g.bench.item(Part::Left), old.bench.item(Part::Left));
     assert_eq!(g.bench.bins, Garage::new(&CONTENT).bench.bins);
+}
+
+/// Written while there was a van to pack. It gives back what the van cost.
+#[test]
+fn a_garage_with_a_van_gets_its_cores_back() {
+    let g = Garage::new(&CONTENT);
+    let body = garage_text(&g).split_once('\n').unwrap().1.rsplit_once("check ").unwrap().0.replace("level lathe 0\n", "level van 2\nlevel lathe 0\n") + "spare drum 1\n";
+    let back = read_garage(&CONTENT, &crate::save::seal("garage", 3, &body)).unwrap();
+    assert_eq!((back.cores, &back.bench), (8, &g.bench));
 }

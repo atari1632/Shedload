@@ -71,4 +71,4 @@ cargo run --release --example builds -- 4000          # what each component adds
 
 Changing a script makes any unfinished run unloadable. The garage is put right when it's loaded, without anything that's gone or renamed.
 
-Anything without a picture is drawn as a plain box. To paint it, see [adding-art.md](adding-art.md).
+A part or an enemy without a model is shown as a plain box, so you can play it straight away. To make it one, see [making-models.md](making-models.md).

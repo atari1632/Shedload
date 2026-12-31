@@ -16,7 +16,6 @@ var _floats: Array[Dictionary] = []
 
 func _init() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 
 
 func _process(delta: float) -> void:
@@ -56,7 +55,7 @@ func _draw() -> void:
 		return
 	for each in watching:
 		if field.units.has(each.unit):
-			var from := field.to_screen((field.units[each.unit] as UnitView).top()) + Vector2(0, 16)
+			var from := field.to_screen((field.units[each.unit] as UnitView).middle())
 			draw_dashed_line(from, _over(each.cell, 40), Color(Look.OUTLINE, 0.7), 6, 14)
 			draw_dashed_line(from, _over(each.cell, 40), Look.HARM, 3, 14)
 	_point_to_cache()
@@ -103,7 +102,7 @@ func _point_to_cache() -> void:
 
 ## A point above a tile, in this control's pixels.
 func _over(cell: Vector2i, up: float) -> Vector2:
-	return field.to_screen(Iso.middle(cell, maxf(field.height(cell), 0.0))) - Vector2(0, up)
+	return field.to_screen(Compass.middle(cell, maxf(field.height(cell), 0.0))) - Vector2(0, up)
 
 
 ## What's left of an enemy's body. Your own mech has a panel instead.
@@ -111,6 +110,8 @@ func _badge(shown: UnitView) -> void:
 	if shown.id == 0 or shown.ghost:
 		return
 	var at := field.to_screen(shown.top())
+	if not Rect2(Vector2.ZERO, size).grow(80).has_point(at):
+		return
 	var words := str(shown.unit.armour.body)
 	var wide := 34.0 if shown.unit.full.body > 99 else 28.0
 	var area := Rect2(at - Vector2(wide / 2, 20), Vector2(wide, 21))
@@ -130,5 +131,5 @@ func _badge(shown: UnitView) -> void:
 		var much: int = shown.unit.acid.body if what == "acid" else int(shown.unit[what])
 		var icon := Thumb.icon(Words.AILMENTS[what])
 		if much > 0 and icon != null:
-			draw_texture(icon, Vector2(x, area.position.y - 6))
+			draw_texture_rect(icon, Rect2(x, area.position.y - 4, 28, 28), false)
 			x += 26

@@ -81,7 +81,7 @@ pub(crate) fn run(r: &Run) -> VarDictionary {
         "chapter" => r.chapter().name.as_str(), "map" => r.map as i64, "maps" => &maps.collect::<Array<VarDictionary>>(),
         "finished" => r.finished as i64, "scrap" => r.scrap, "cores" => r.cores(), "stage" => stage, "ending" => r.over().map_or("", ending_name),
         "offers" => &offers, "picks" => picks, "stock" => &stock, "seed" => r.start().seed as i64,
-        "van" => r.bench.bins.len() as i64, "van_holds" => r.start().van as i64, "found" => &names(&r.found),
+        "found" => &names(&r.found), "fresh" => &counted(&r.brought()),
     }
 }
 
@@ -91,6 +91,16 @@ fn ending_name(e: Ending) -> &'static str {
         Ending::Home => "home",
         Ending::Lost => "lost",
     }
+}
+
+/// How many there are of each.
+pub(crate) fn counted(ids: &[String]) -> VarDictionary {
+    let mut all = VarDictionary::new();
+    for id in ids {
+        let had = all.get(id.as_str()).map_or(0, |n| n.to::<i64>());
+        all.set(id.as_str(), had + 1);
+    }
+    all
 }
 
 pub(crate) fn names(ids: &[String]) -> Array<GString> {

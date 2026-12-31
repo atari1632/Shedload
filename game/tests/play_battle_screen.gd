@@ -43,7 +43,6 @@ func _initialize() -> void:
 			_rng.seed = first + i
 			# A few at a watchable pace, so that the moving itself is checked as well.
 			Motion.speed = 60.0 if i % 3 == 0 else 0.0
-			Iso.down = i % 2 == 0
 			app.picked = _any_mech(app.game)
 			app.picked.mission = catalogue.missions[_rng.randi() % catalogue.missions.size()].id
 			# Some just run for it, because a player who acts at random never wins.
@@ -54,6 +53,9 @@ func _initialize() -> void:
 			app.fight(true)
 			var screen: BattleScreen = app.screen
 			await _play(screen, runs)
+			var cut := screen.field._land.cut
+			if cut.found.size() != 1 or cut.sunk.size() < 6:
+				wrong.append("Battle %d: %s is buried, and there are %s." % [first + i, cut.found, cut.sunk])
 			for each in screen.mistakes:
 				wrong.append("Battle %d %s, turn %d: %s" % [first + i, app.picked, screen.view.turn, each])
 	print("%d battles: %s. %d moves, %d taken back, %d shots." % [battles, _ends, _moves, _undone, _shots])
@@ -112,19 +114,20 @@ func _use_mouse_and_keys(app: App) -> Array[String]:
 	_pointer.type(KEY_ESCAPE)
 	_pointer.click(MOUSE_BUTTON_WHEEL_DOWN, true)
 	_pointer.click(MOUSE_BUTTON_WHEEL_DOWN, false)
-	check.call(screen.field.stretch_shrink == 1, "the wheel didn't zoom out.")
+	check.call(screen.field.far_goal > Field.USUAL, "the wheel didn't zoom out.")
+	await process_frame
 	await process_frame
 	_pointer.move(_over(screen, to))
 	check.call(screen._hover == to, "zoomed out, pointing at %s found %s." % [to, screen._hover])
 	_pointer.click(MOUSE_BUTTON_WHEEL_UP, true)
 	_pointer.click(MOUSE_BUTTON_WHEEL_UP, false)
 	_pointer.type(KEY_V)
-	check.call(not Iso.down and screen._mech() == start, "V didn't flip the view.")
+	check.call(absf(screen.field.round_goal - Compass.QUARTER) > 1.0 and screen._mech() == start, "V didn't turn the view.")
 	await process_frame
 	await process_frame
 	_pointer.move(_over(screen, to))
-	check.call(screen._hover == to, "flipped, pointing at %s found %s." % [to, screen._hover])
-	_pointer.type(KEY_V)
+	check.call(screen._hover == to, "turned, pointing at %s found %s." % [to, screen._hover])
+	wrong.append_array(_point_at_all(screen))
 	_pointer.type(KEY_SPACE)
 	await process_frame
 	check.call(screen.view.turn == 2, "Space didn't end the turn.")
@@ -153,6 +156,37 @@ func _use_mouse_and_keys(app: App) -> Array[String]:
 	return wrong
 
 
+## Whichever way the view is turned, a point over a tile has to find that tile, on ledges and all.
+func _point_at_all(screen: BattleScreen) -> Array[String]:
+	var wrong: Array[String] = []
+	var field := screen.field
+	for quarter in 4:
+		field.round_by = Compass.QUARTER + quarter * PI / 2
+		for y in field.size_in_tiles.y:
+			for x in field.size_in_tiles.x:
+				var cell := Vector2i(x, y)
+				field.look(cell, true)
+				if field.tile_at(_over(screen, cell)) != cell and not _hidden(field, cell):
+					wrong.append("Seen from quarter %d, pointing at %s found %s." % [quarter, cell, field.tile_at(_over(screen, cell))])
+	# What's behind the viewer has to come out below the view, or an arrow to it would point the wrong way.
+	field.round_by = Compass.QUARTER
+	field.look(Vector2i.ZERO, true)
+	var eye := field.camera.global_transform
+	for along: float in [-6.0, 0.0, 6.0]:
+		var there := eye * Vector3(along, -4.0, 8.0)
+		var at := field.to_screen(there)
+		if at.y < field.size.y or signf(at.x - field.size.x / 2) != signf(along) and along != 0.0:
+			wrong.append("Something behind the viewer, %.0f to the right, came out at %s." % [along, at])
+	field.look(screen._mech().cell, true)
+	return wrong
+
+
+## Whether a ledge between a tile and the viewer hides the middle of it.
+func _hidden(field: Field, cell: Vector2i) -> bool:
+	var towards := field._towards_viewer()
+	return not field.high(cell) and field.high(Vector2i((Vector2(cell) + Vector2(0.5, 0.5) + towards * 0.75).floor()))
+
+
 ## Built at random out of whatever fits, on the garage's own bench.
 func _any_mech(game: Game) -> Dictionary:
 	var picked := {}
@@ -171,7 +205,7 @@ func _any_mech(game: Game) -> Dictionary:
 
 
 func _over(screen: BattleScreen, cell: Vector2i) -> Vector2:
-	return screen.field.to_screen(Iso.middle(cell, screen.field.height(cell)))
+	return screen.field.to_screen(screen.field.over(cell))
 
 
 func _play(screen: BattleScreen, runs: bool) -> void:

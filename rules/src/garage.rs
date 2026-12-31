@@ -9,27 +9,24 @@ use crate::run::{Ending, Run, Start, without};
 pub const MOST_BLUEPRINTS: usize = 8;
 /// Scrap that a run starts with for each level of stores.
 const STORES: i32 = 10;
-/// Spares that go along on a run, and how many more for each level of the van.
-const VAN: usize = 10;
-const ROOM: usize = 4;
 /// Every this much of a component's price is a core to copy it, on top of the first.
 const COPYING: i32 = 8;
-/// How many of everything there are, for trying it all out.
-const EACH: usize = 2;
+/// How many of everything there are for trying it all out: one for each side, and one for the roof.
+pub const EACH: usize = 3;
+const PLENTY: i32 = 99;
 
 /// Something built once, that helps in every run afterwards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Upgrade {
     Stores,
-    Van,
     Lathe,
 }
 
 impl Upgrade {
-    pub const ALL: [Upgrade; 3] = [Upgrade::Stores, Upgrade::Van, Upgrade::Lathe];
+    pub const ALL: [Upgrade; 2] = [Upgrade::Stores, Upgrade::Lathe];
 
     pub fn id(self) -> &'static str {
-        ["stores", "van", "lathe"][self as usize]
+        ["stores", "lathe"][self as usize]
     }
 
     pub fn find(id: &str) -> Option<Upgrade> {
@@ -37,19 +34,18 @@ impl Upgrade {
     }
 
     pub fn name(self) -> &'static str {
-        ["Stores", "Bigger van", "Lathe"][self as usize]
+        ["Scrap heap", "Lathe"][self as usize]
     }
 
     /// What each level adds.
     pub fn text(self) -> &'static str {
-        ["Start each run with 10 more scrap.", "Take 4 more spares on each run.", "Copy any component you own, for a few cores."][self as usize]
+        ["Start each run with 10 more scrap.", "Copy any component you own, for a few cores."][self as usize]
     }
 
     /// What each level costs, in cores.
     pub fn costs(self) -> &'static [i32] {
         match self {
             Upgrade::Stores => &[3, 5, 8],
-            Upgrade::Van => &[3, 5, 8],
             Upgrade::Lathe => &[6],
         }
     }
@@ -80,8 +76,8 @@ pub struct Garage {
     /// The mech being built, and every component that isn't on it.
     pub bench: Bench,
     pub blueprints: Vec<Blueprint>,
-    /// What's meant to go along on the next run, by id.
-    pub(crate) spares: Vec<String>,
+    /// What the last run brought home that wasn't there before, by id.
+    pub fresh: Vec<String>,
     /// What colour the mech is painted. The screens know what each one looks like.
     pub paint: String,
 }
@@ -93,13 +89,14 @@ fn no<T>(words: impl Into<String>) -> Result<T, String> {
 impl Garage {
     pub fn new(content: &Content) -> Garage {
         let bench = Bench::new(content, &["strider"], &["hauler"], [&["scattergun"], &["laser"], &[]]).expect("the parts a game starts with");
-        let mut garage = Garage { cores: 0, runs: 0, won: 0, levels: [0; Upgrade::ALL.len()], bench, blueprints: Vec::new(), spares: Vec::new(), paint: String::new() };
+        let mut garage = Garage { cores: 0, runs: 0, won: 0, levels: [0; Upgrade::ALL.len()], bench, blueprints: Vec::new(), fresh: Vec::new(), paint: String::new() };
         content.starters.iter().for_each(|id| garage.bench.give(content, id));
         garage
     }
 
-    /// Makes sure there's enough of everything to try it all.
+    /// Makes sure there's enough of everything to try it all, and the cores for every upgrade.
     pub fn stock_up(&mut self, content: &Content) {
+        self.cores = self.cores.max(PLENTY);
         let have = self.bench.everything(content);
         for c in content.components.iter().filter(|c| !c.plain) {
             for _ in have.iter().filter(|h| **h == c.id).count()..EACH {
@@ -138,44 +135,6 @@ impl Garage {
 
     pub fn tinker(&mut self, content: &Content, what: &Tinker) -> Result<(), String> {
         self.bench.tinker(content, what)
-    }
-
-    // ---- The van ----
-
-    /// How many spares go along on a run.
-    pub fn van_holds(&self) -> usize {
-        VAN + ROOM * self.level(Upgrade::Van) as usize
-    }
-
-    /// The spares that will go along, as far as they're still in the bins.
-    pub fn van(&self) -> Vec<String> {
-        let mut bins = self.bench.bins.clone();
-        let mut van = self.spares.clone();
-        van.retain(|id| bins.iter().position(|b| b == id).map(|at| bins.remove(at)).is_some());
-        van
-    }
-
-    /// Puts a component from the bins in the van.
-    pub fn pack(&mut self, id: &str) -> Result<(), String> {
-        self.spares = self.van();
-        if self.spares.len() >= self.van_holds() {
-            return no(format!("The van only holds {}.", self.van_holds()));
-        }
-        let count = |all: &[String]| all.iter().filter(|b| *b == id).count();
-        if count(&self.bench.bins) <= count(&self.spares) {
-            return no("There isn't one in the bins.");
-        }
-        self.spares.push(id.into());
-        self.spares.sort();
-        Ok(())
-    }
-
-    /// Takes one out again.
-    pub fn unpack(&mut self, id: &str) -> Result<(), String> {
-        self.spares = self.van();
-        let at = self.spares.iter().position(|s| s == id).ok_or("There isn't one in the van.")?;
-        self.spares.remove(at);
-        Ok(())
     }
 
     // ---- The lathe ----
@@ -239,16 +198,16 @@ impl Garage {
 
     // ---- Runs ----
 
+    /// Everything that isn't fitted comes along, for rebuilding the mech on the way.
     pub fn set_out(&self, content: &Arc<Content>, chapter: &str, seed: u64) -> Result<Run, String> {
         let mut bench = self.bench.bare();
-        bench.bins = self.van();
+        bench.bins = self.bench.bins.clone();
         Run::new(content, Start {
             ticket: self.runs + 1,
             chapter: chapter.into(),
             seed,
             bench,
             scrap: STORES * self.level(Upgrade::Stores),
-            van: self.van_holds(),
         })
     }
 
@@ -265,6 +224,7 @@ impl Garage {
         self.won += u32::from(ending == Ending::Won);
         let home = Homecoming { cores: run.cores(), pieces: run.brought(), lost: run.lost() };
         self.cores += home.cores;
+        self.fresh = home.pieces.clone();
         // Whatever set out isn't here any more, but for what has just come back.
         let mut all = without(self.bench.everything(content), &run.start().bench.everything(content));
         all.extend(run.saved());

@@ -342,11 +342,6 @@ pub fn play_run(run: &mut Run, player: Player, mut see: impl FnMut(&Run)) -> Run
             Stage::Workshop { .. } => {
                 let before = run.scrap;
                 visit(run, &mut see);
-                while run.too_many() > 0 {
-                    let least = (0..run.bench.bins.len()).min_by_key(|i| run.worth(&run.bench.bins[*i])).expect("there are too many");
-                    run.choose(Choice::Sell(least)).expect("it's in the bins");
-                    see(run);
-                }
                 report.scrap.push((before, run.scrap));
                 run.choose(Choice::Leave).expect("nothing stops it leaving");
                 see(run);

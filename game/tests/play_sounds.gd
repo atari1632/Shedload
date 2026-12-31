@@ -281,17 +281,20 @@ func _volume() -> void:
 	_check(app.sound.muted and AudioServer.is_bus_mute(0), "M didn't turn the sound off.")
 	_pointer.type(KEY_M)
 	_check(not app.sound.muted and not AudioServer.is_bus_mute(0), "M didn't turn it back on.")
-	await _press("Sound")
+	await _press("Settings")
 	var row := app.find_children("*", "VolumeRow", true, false)
-	_check(row.size() == 1, "Sound didn't open the volume.")
+	_check(row.size() == 1, "Settings didn't open the volume.")
 	if row.size() != 1:
 		return
 	(row[0] as VolumeRow).slider.value = 0.35
 	_check(is_equal_approx(app.sound.volume, 0.35) and absf(AudioServer.get_bus_volume_linear(0) - 0.35) < 0.01, "the slider set the volume to %.2f." % app.sound.volume)
 	(row[0] as VolumeRow).mute.button_pressed = true
 	_check(app.sound.muted, "the box didn't mute it.")
+	await _press("Low")
+	_check(app.picture.step == Picture.FIXED.low, "Low didn't change the picture.")
 	await _press("Done")
 	await _open()
+	_check(app.picture.choice == "low" and app.picture.step == Picture.FIXED.low, "the picture came back as %s." % app.picture.choice)
 	_check(is_equal_approx(app.sound.volume, 0.35) and app.sound.muted, "it came back at %.2f, %s." % [app.sound.volume, "muted" if app.sound.muted else "not muted"])
 	# Whatever the file holds, the game must open.
 	var path := app.saves._settings_path()

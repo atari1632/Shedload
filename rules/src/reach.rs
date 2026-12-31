@@ -38,6 +38,11 @@ impl Reach {
         for h in battle.hazards.iter().filter(|h| unit.foe.is_some() && h.what == Lying::Mine && (!h.ours || battle.ours(unit))) {
             taken[map.index(h.cell)] = true;
         }
+        // The mech goes round a mine, and never over one. It can still be sent onto one.
+        let mut mined = vec![false; map.size()];
+        for h in battle.hazards.iter().filter(|h| unit.foe.is_none() && !battle.heedless && h.what == Lying::Mine && h.cell != unit.cell) {
+            mined[map.index(h.cell)] = true;
+        }
         let start = place(unit.cell, unit.facing);
         reach.costs[start] = 0;
         reach.from[start] = start as u16;
@@ -68,6 +73,9 @@ impl Reach {
                     Drive::Legs | Drive::Air => [facing.left(), facing.right(), facing.back()].iter().for_each(|d| go(place(cell, *d), 0)),
                     Drive::Wheels | Drive::Hover => [facing.left(), facing.right(), facing.back()].iter().for_each(|d| go(place(cell, *d), 1)),
                     Drive::Tracks => [facing.left(), facing.right()].iter().for_each(|d| go(place(cell, *d), 1)),
+                }
+                if mined[map.index(cell)] {
+                    continue;
                 }
                 for way in Dir::ALL {
                     let to = cell.step(way);

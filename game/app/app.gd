@@ -6,11 +6,13 @@ extends Control
 ## left=autocannon,twin_barrel,belt right=laser seed=3` goes straight to a practice battle.
 ## Each part is a list of components, with something plain wherever none is named.
 ##
-## `stocked` opens another garage instead, with two of every component, for trying things out.
+## `unlocked` opens the other garage, with some of every component, for trying things out. In a
+## debug build there's a switch for it in the garage as well.
 
 var game := Game.new()
 var saves := Saves.new()
 var sound := SoundBox.new()
+var picture := Picture.new()
 var screen: Screen
 ## A practice battle asked for on the command line, or by a test.
 var picked := {"mission": "cross", "chassis": "strider", "body": "hauler", "left": "scattergun", "right": "laser", "seed": 0}
@@ -33,17 +35,23 @@ func _ready() -> void:
 	Kit.fill(game.catalogue())
 	var straight := false
 	for word in OS.get_cmdline_user_args():
-		if word == "stocked":
-			saves.folder = "user://stocked"
+		if word == "unlocked":
+			saves.everything = true
 		var half := word.split("=")
 		if half.size() == 2 and picked.has(half[0]):
 			picked[half[0]] = int(half[1]) if half[0] == "seed" else half[1]
 			straight = true
+	if OS.is_debug_build() and saves.setting("debug", "everything", false):
+		saves.everything = true
 	saves.open(game)
 	var kept := saves.sound_settings()
 	sound.volume = kept.volume
 	sound.muted = kept.muted
 	sound.changed.connect(func() -> void: saves.keep_sound(sound.volume, sound.muted))
+	picture.step = saves.setting("picture", "step", 1)
+	picture.choice = saves.setting("picture", "choice", "auto")
+	add_child(picture)
+	picture.suited.connect(keep_picture)
 	_said.theme_type_variation = "HeadingLabel"
 	_said.add_theme_color_override("font_outline_color", Look.OUTLINE)
 	_said.add_theme_constant_override("outline_size", 10)
@@ -54,12 +62,12 @@ func _ready() -> void:
 	_said.z_index = 100
 	_said.modulate.a = 0.0
 	add_child(_said)
-	if saves.folder == "user://stocked":
-		game.stock_up()
 	if straight:
 		fight()
 	else:
 		go(GarageScreen.new())
+	if DisplayServer.get_name() != "headless":
+		Model.warm()
 	for words: String in saves.notices:
 		AskBox.put(screen, "About your save", words, [["Carry on", func() -> void: pass]])
 
@@ -82,6 +90,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func go(next: Screen, details := {}) -> void:
 	if not next is BattleScreen:
 		game.stop_practice()
+	if next is GarageScreen and saves.everything:
+		game.stock_up()
 	if screen != null:
 		screen.queue_free()
 		remove_child(screen)
@@ -101,6 +111,29 @@ func follow() -> void:
 		"workshop": go(WorkshopScreen.new())
 		"over": go(ResultScreen.new())
 		_: go(GarageScreen.new())
+
+
+## Automatic starts from where it got to the last time.
+func keep_picture() -> void:
+	saves.keep("picture", {"choice": picture.choice, "step": picture.step})
+
+
+## Lets go of what's kept once loaded, so that nothing is left over when the game closes.
+func _exit_tree() -> void:
+	for kept: Variant in [Art, Paints, Model, Puffs, UnitView]:
+		kept.forget()
+
+
+## Opens the garage with everything in it, or goes back to the real one. Each is just as it was left.
+func unlock(on: bool) -> void:
+	save()
+	saves.everything = on
+	saves.keep("debug", {"everything": on})
+	saves.notices.clear()
+	game = Game.new()
+	game.load("res://content")
+	saves.open(game)
+	go(GarageScreen.new())
 
 
 func save() -> void:

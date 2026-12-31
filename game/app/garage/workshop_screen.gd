@@ -11,16 +11,12 @@ func _ready() -> void:
 	tinker.home = false
 	_title.text = "Workshop"
 	_coin.show_picture(Thumb.icon("scrap"))
-	route.position = Vector2(440, 10)
-	route.size = Vector2(440, 50)
+	route.position = Vector2(450, 6)
+	route.size = Vector2(390, 50)
 	add_child(route)
-	bins.second_words = func(id: String) -> String:
-		return "Right-click to sell for %d." % Kit.one(id).worth if tinker.bench.bins.has(id) else ""
-	bins.second.connect(func(id: String) -> void:
-		if tinker.bench.bins.has(id):
-			attempt(game.sell(id), "till")
-		else:
-			note("There's no end of those, so nobody will buy one."))
+	bins.fresh_words = "Found on this run"
+	bins.sells = true
+	bins.second.connect(_sell)
 	super()
 
 
@@ -28,9 +24,21 @@ func _pages() -> Array:
 	return [["sale", "For sale, %d" % _run.stock.size()]]
 
 
-## Out here, the bins are whatever's in the van.
-func _bins_words() -> String:
-	return "In the van, %d of %d" % [_run.van, _run.van_holds]
+func _fresh() -> Dictionary:
+	return _run.fresh
+
+
+## Something rare is only sold for certain.
+func _sell(id: String) -> void:
+	if not tinker.bench.bins.has(id):
+		note("There's no end of those, so nobody will buy one.")
+	elif Kit.one(id).rare:
+		AskBox.put(self, "Sell %s?" % Kit.title(id), "It's a rare find, and you'd get %d scrap for it." % Kit.one(id).worth, [
+			["Sell it", func() -> void: attempt(game.sell(id), "till")],
+			["Keep it", func() -> void: pass]])
+	else:
+		attempt(game.sell(id), "till")
+		note("%s sold for %d." % [Kit.title(id), Kit.one(id).worth], Look.MEND)
 
 
 func refresh() -> void:
@@ -40,16 +48,17 @@ func refresh() -> void:
 	tinker.refresh(_run)
 	super()
 	TinkerBench.empty(_top)
-	_tool(_top, "Sound", "How loud it is. M turns it off and on.", ask_sound)
+	_tool(_top, "Settings", "The sound and the picture.", ask_settings)
 	_tool(_top, "Drive home", "Ends the run here, with everything you have.", ask_home)
 	_tool(_top, "Back to the garage", "The run waits here for you.", func() -> void: app.go(GarageScreen.new()))
 	TinkerBench.empty(_corner)
 	var next: Dictionary = _run.maps[_run.finished]
 	var about := Label.new()
 	about.theme_type_variation = "SmallLabel"
-	about.text = "%s: %s" % [next.name, next.text]
+	about.text = "Next, %s: %s" % [next.name, next.text]
+	about.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_corner.add_child(about)
-	_tool(_corner, "On to the next map", "Closes the workshop. What's left on the shelves stays here.", _ask_leave, "PrimaryButton")
+	_tool(_corner, "On to the next map", "Closes the workshop. What you haven't bought stays here.", _ask_leave, "PrimaryButton")
 	_tool(_corner, "Test fire", "Shoot what you've built at some targets. They don't shoot back.", test_fire)
 
 
@@ -58,7 +67,7 @@ func _fill() -> void:
 		var ware: Dictionary = _run.stock[i]
 		var part := Kit.one(ware.piece)
 		var enough: bool = ware.price <= _run.scrap
-		var card := Card.make(Vector2(264, 112), {
+		var card := Card.make(Vector2(286, 112), {
 			"title": part.name, "corner": part.place_name, "words": Kit.about(ware.piece),
 			"foot": "Buy for %d scrap" % ware.price, "foot_colour": Look.MEND if enough else Look.HARM,
 			"picture": Kit.icon(ware.piece), "times": 2})
@@ -74,9 +83,6 @@ func _fill() -> void:
 
 
 func _ask_leave() -> void:
-	if _run.van > _run.van_holds:
-		note("The van only holds %d. Fit or sell %d more." % [_run.van_holds, _run.van - _run.van_holds])
-		return
 	var broken: Array[String] = []
 	for part: String in tinker.parts():
 		var item: Dictionary = tinker.bench.parts[part]

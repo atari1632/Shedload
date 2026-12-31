@@ -26,6 +26,12 @@ impl Session {
         &self.battle
     }
 
+    /// Whether the mech goes round mines, as it always does but in a run that was saved before
+    /// it could.
+    pub(crate) fn heed(&mut self, careful: bool) {
+        self.battle.heedless = !careful;
+    }
+
     /// Every choice that still counts, in order.
     pub fn actions(&self) -> &[Action] {
         &self.actions

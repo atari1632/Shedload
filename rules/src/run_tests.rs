@@ -4,7 +4,7 @@ use crate::{Garage, Place, planner, read_run, run_text};
 
 fn start(seed: u64) -> Start {
     let bench = Bench::new(&CONTENT, &["strider"], &["hauler"], [&["scattergun"], &["laser"], &[]]).unwrap();
-    Start { ticket: 1, chapter: "overgrown_war".into(), seed, bench, scrap: 0, van: 10 }
+    Start { ticket: 1, chapter: "overgrown_war".into(), seed, bench, scrap: 0 }
 }
 
 /// A run whose first map has just been finished, with this much armour lost.
@@ -111,7 +111,7 @@ fn salvage_always_has_something_that_fits() {
     }
 }
 
-/// Whatever happens to the mech, what's been picked up is in the van.
+/// Whatever happens to the mech, what's been picked up gets home.
 #[test]
 fn what_was_picked_up_gets_home() {
     for (outcome, leaves, ending) in [
@@ -132,17 +132,53 @@ fn what_was_picked_up_gets_home() {
     }
 }
 
+/// With everything unlocked, there's nothing left that isn't owned already.
 #[test]
-fn a_full_van_goes_nowhere() {
-    let mut run = working(2, NOTHING, 0);
-    for id in CONTENT.components.iter().filter(|c| !c.plain).map(|c| c.id.clone()).take(12) {
-        run.bench.give(&CONTENT, &id);
+fn somebody_with_everything_still_finds_something() {
+    let mut run = salvaging(2, NOTHING, 0);
+    for c in CONTENT.components.iter().filter(|c| !c.plain) {
+        run.bench.give(&CONTENT, &c.id);
     }
-    assert!(run.too_many() == 2 && run.choose(Choice::Leave).is_err());
-    run.choose(Choice::Sell(0)).unwrap();
-    assert!(run.choose(Choice::Leave).unwrap_err().contains("1 more"));
-    run.choose(Choice::Sell(0)).unwrap();
-    run.choose(Choice::Leave).unwrap();
+    let found = run.find(&mut run.luck(Luck::Stock), STOCK);
+    assert_eq!(found.iter().collect::<std::collections::HashSet<_>>().len(), STOCK, "{found:?}");
+    assert!(found.iter().all(|id| !CONTENT.component(id).unwrap().rare));
+}
+
+/// A run from before a mech went round mines still plays out as it did, and takes more care
+/// from there on.
+#[test]
+fn an_old_run_still_walks_over_its_mines() {
+    let mine = |run: &mut Run| {
+        let Stage::Battle(session) = &mut run.stage else { panic!() };
+        let mut b = session.battle().clone();
+        let cell = b.units[0].cell.step(crate::Dir::East);
+        b.hazards = vec![crate::hazards::Hazard { cell, what: crate::hazards::Lying::Mine, turns: 1, ours: false, attack: Default::default() }];
+        *session = Box::new(Session::on(b));
+        run.heed();
+        cell
+    };
+    let mut run = Run::new(&CONTENT, start(1)).unwrap();
+    run.heedless = 1;
+    let cell = mine(&mut run);
+    let beyond = Choice::Battle(Action::Move { to: cell.step(crate::Dir::East), facing: crate::Dir::East });
+    run.choose(beyond.clone()).unwrap();
+    assert_eq!(run.battle().unwrap().units[0].cell, cell, "it's stopped by the mine");
+    assert!(run.undo() && run.heedless == 0);
+    let _ = run.choose(beyond);
+    assert!(run.battle().unwrap().units[0].cell != cell, "it goes round, or stays where it is");
+}
+
+/// The same run, as it was written before.
+#[test]
+fn a_run_with_a_van_can_be_read() {
+    let mut run = Run::new(&CONTENT, start(3)).unwrap();
+    run.choose(Choice::Battle(Action::EndTurn)).unwrap();
+    let body = run_text(&run).split_once('\n').unwrap().1.rsplit_once("check ").unwrap().0.replace("heedless 0\n", "van 18\n");
+    let mut back = read_run(&CONTENT, &crate::save::seal("run", 5, &body)).unwrap();
+    assert_eq!((back.heedless, back.choices()), (1, run.choices()));
+    back.choose(Choice::Battle(Action::EndTurn)).unwrap();
+    let again = read_run(&CONTENT, &run_text(&back)).unwrap();
+    assert_eq!((again.heedless, again.battle()), (1, back.battle()));
 }
 
 #[test]

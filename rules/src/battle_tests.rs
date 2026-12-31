@@ -670,7 +670,7 @@ fn a_mine_hops_at_whoever_moves_beside_it() {
     assert_eq!((b.unit(1).unwrap().armour[0], b.hazards.len()), (10, 0));
     // You have to step right on one, but then it doesn't care whose foot it is.
     b.lay(Hazard { cell: at(2, 0), what: Lying::Mine, turns: 1, ours: true, attack: Attack { damage: 40, ..Attack::default() } });
-    b.act(Action::Move { to: at(3, 0), facing: Dir::East }).unwrap();
+    b.act(Action::Move { to: at(2, 0), facing: Dir::East }).unwrap();
     assert_eq!((b.mech().unwrap().cell, b.mech().unwrap().armour[1]), (at(2, 0), 40));
 }
 
@@ -1347,4 +1347,22 @@ fn a_mine_and_smoke_go_where_theyre_put() {
     let mut b = with(Trick::Smoke, 3, 4, &OPEN, at(4, 2), &[]);
     press(&mut b, Aim::Spot(at(7, 2)));
     assert!(b.map.tile(at(7, 1)).smoke && b.map.tile(at(8, 2)).smoke);
+}
+
+/// The mech goes round a mine, however far that is. It only treads on one it's sent to.
+#[test]
+fn the_mech_goes_round_a_mine() {
+    let mut b = battle(&OPEN, GUNS, at(1, 1), &[]);
+    b.lay(Hazard { cell: at(2, 1), what: Lying::Mine, turns: 1, ours: false, attack: Attack { damage: 20, ..Attack::default() } });
+    let reach = b.reach().unwrap();
+    assert_eq!(reach.cost(at(3, 1), Dir::East), Some(4), "round it");
+    assert!(!reach.path(at(3, 1), Dir::East).contains(&at(2, 1)));
+    assert_eq!(reach.cost(at(2, 1), Dir::East), Some(1), "onto it");
+    b.act(Action::Move { to: at(3, 1), facing: Dir::East }).unwrap();
+    assert!(b.units[0].cell == at(3, 1) && b.lying(at(2, 1), Lying::Mine));
+    // In a passage one tile wide there's no way past.
+    let mut b = battle(&["#######", ".......", "#######"], GUNS, at(1, 1), &[]);
+    b.lay(Hazard { cell: at(3, 1), what: Lying::Mine, turns: 1, ours: false, attack: Attack::default() });
+    let reach = b.reach().unwrap();
+    assert!(reach.cost(at(3, 1), Dir::East).is_some() && reach.cost(at(4, 1), Dir::East).is_none());
 }

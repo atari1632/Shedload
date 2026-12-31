@@ -160,26 +160,25 @@ Chapter 1, Overgrown War, is four maps: Cross, Find, Clear, then Clear with the 
 After each of the first three maps:
 
 1. **Salvage.** You take one thing from what's lying about: a component, or some scrap.
-2. **Workshop.** You spend scrap on repairs, or on one of five components for sale, and sell what you don't want for half its price. You can rebuild the mech from anything in the van, as often as you like, for nothing.
+2. **Workshop.** You spend scrap on repairs, or on one of five components for sale, and sell what you don't want for half its price. You can rebuild the mech from anything in your bins, as often as you like, for nothing.
 
 Repairs and components both cost scrap, and there's never enough for everything. That's the choice a workshop is there to give you.
 
-**What you stand to lose** is what's fitted. If the mech is destroyed, everything on it that isn't plain is gone, and what's in the van gets home. So each time you find something good, there's a question: fit it and win with it, or keep it safe?
+**What you stand to lose** is what's fitted. If the mech is destroyed, everything on it that isn't plain is gone, and everything in your bins gets home. So each time you find something good, there's a question: fit it and win with it, or keep it safe?
 
 **You can drive home from any workshop** with everything you have, and the cores for the maps you finished. Giving up in the middle of a battle leaves the mech there.
 
 ## Home
 
-Every finished map earns **cores**, whether or not the run is won, so no run is wasted. They build three things in the garage:
+Every finished map earns **cores**, whether or not the run is won, so no run is wasted. They build two things in the garage:
 
 | Upgrade | Levels | Each level |
 |---|---|---|
-| Stores | 3 | 10 more scrap at the start of a run |
-| Bigger van | 3 | Room for 4 more spares, on top of 10 |
+| Scrap heap | 3 | 10 more scrap at the start of a run |
 | Lathe | 1 | Copies any component you own, for a few cores |
 
 - Everything you bring home goes in the bins, for good or until you lose it.
-- Before a run, you choose which spares go in the van.
+- Everything in the bins comes along on every run.
 - Blueprints keep a whole mech, with all its components.
 - A test drive takes the mech onto any map, with nothing to win or lose.
 - The mech can be painted in eight colours.

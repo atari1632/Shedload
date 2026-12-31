@@ -11,18 +11,8 @@ var _run := {}
 
 func _ready() -> void:
 	tinker.home = true
-	bins.second_words = func(id: String) -> String:
-		var spare: int = tinker.bench.bins.get(id, 0) - _home.van.get(id, 0)
-		return "" if spare <= 0 else ("Right-click to put one in the van." if _packed() < _home.van_holds else "The van's full.")
-	bins.second.connect(func(id: String) -> void:
-		if not tinker.bench.bins.has(id):
-			note("There's no end of those, so there are always some in the van.")
-		elif game.pack(id):
-			SoundBox.cue("drop")
-			done()
-			note("%s goes in the van." % Kit.title(id), Look.MEND)
-		else:
-			note(game.last_problem()))
+	bins.fresh_words = "New from the last run"
+	bins.second.connect(func(_id: String) -> void: note("Only a workshop buys things."))
 	_title.text = "Garage"
 	_coin.show_picture(Thumb.icon("core"))
 	name_box.placeholder_text = "Name for a blueprint"
@@ -38,15 +28,14 @@ func _exit_tree() -> void:
 
 
 func _pages() -> Array:
-	var pages := [["van", "The van, %d of %d" % [_packed(), _home.van_holds]], ["upgrades", "Upgrades"], ["blueprints", "Blueprints"], ["paint", "Paint"]]
+	var pages := [["upgrades", "Upgrades"], ["blueprints", "Blueprints"], ["paint", "Paint"]]
 	if _has_lathe():
-		pages.insert(2, ["lathe", "Lathe"])
+		pages.insert(1, ["lathe", "Lathe"])
 	return pages
 
 
-## How many components are in the van.
-func _packed() -> int:
-	return _home.van.values().reduce(func(a: int, b: int) -> int: return a + b, 0)
+func _fresh() -> Dictionary:
+	return _home.fresh
 
 
 func _has_lathe() -> bool:
@@ -67,19 +56,37 @@ func refresh() -> void:
 	record.theme_type_variation = "FaintLabel"
 	record.text = "%s, %d won" % [Words.count(_home.runs, "run"), _home.won] if _home.runs > 0 else "No runs yet"
 	_top.add_child(record)
-	_tool(_top, "Sound", "How loud it is. M turns it off and on.", ask_sound)
+	if OS.is_debug_build() or app.saves.everything:
+		_top.add_child(_switch())
+	_tool(_top, "Settings", "The sound and the picture.", ask_settings)
 	TinkerBench.empty(_corner)
 	var row := HBoxContainer.new()
 	if _run.is_empty():
 		_tool(_corner, "Build it" if _is_new() else "Set out", _chapter().text, ready_to_go, "PrimaryButton")
 	else:
-		_tool(_corner, "Carry on with the run", "Map %d of %d. The mech out there isn't this one." % [mini(_run.finished + 1, _run.maps.size()), _run.maps.size()], app.follow, "PrimaryButton")
+		_tool(_corner, "Back to the run", "The run is at map %d of %d. The mech out there isn't this one." % [mini(_run.finished + 1, _run.maps.size()), _run.maps.size()], app.follow, "PrimaryButton")
 	_tool(row, "Test fire", "Shoot what you've built at some targets. They don't shoot back.", test_fire)
 	_tool(row, "Test drive", "Try this mech on one map. Nothing is won or lost.", _choose_drive)
+	_corner.add_child(row)
 	if not _run.is_empty():
 		var fighting: bool = _run.stage == "battle"
-		_tool(row, "Give up the run" if fighting else "Drive home", "The mech is lost, but the van gets home." if fighting else "Ends the run here, with everything you have.", ask_home)
-	_corner.add_child(row)
+		_tool(_corner, "Give up the run" if fighting else "Drive home", "The mech is lost, but what you've found gets home." if fighting else "Ends the run here, with everything you have.", ask_home)
+
+
+## Only in a debug build: the way to the garage with everything in it, and back.
+func _switch() -> Button:
+	var on := app.saves.everything
+	var switch := Button.new()
+	switch.text = "Everything unlocked" if on else "Unlock everything"
+	switch.tooltip_text = "Goes back to your own garage, just as you left it." if on else "For trying things out. Opens another garage, with some of everything and plenty of cores. Your own garage and run are left alone."
+	switch.theme_type_variation = "TagButton"
+	switch.toggle_mode = true
+	switch.set_pressed_no_signal(on)
+	switch.focus_mode = Control.FOCUS_NONE
+	if on:
+		switch.add_theme_color_override("font_pressed_color", Look.HAZARD)
+	switch.toggled.connect(app.unlock)
+	return switch
 
 
 func _chapter() -> Dictionary:
@@ -88,20 +95,10 @@ func _chapter() -> Dictionary:
 
 func _fill() -> void:
 	match tab:
-		"van": _fill_van()
 		"lathe": _fill_lathe()
 		"upgrades": _fill_upgrades()
 		"blueprints": _fill_blueprints()
 		"paint": _fill_paint()
-
-
-func _fill_van() -> void:
-	for id in Kit.order:
-		if _home.van.has(id):
-			var card := _component(id, {"corner": "x%d" % _home.van[id] if _home.van[id] > 1 else "", "foot": "Take it out", "foot_colour": Look.FAINT})
-			card.pressed.connect(func() -> void: attempt(game.unpack(id), "take_off"))
-			_put(card)
-	_hint(("Nothing in it yet. " if _home.van.is_empty() else "") + "What's in the van comes on the run, for rebuilding the mech in a workshop. It gets home even if the mech doesn't. Right-click something in your bins to put it in.")
 
 
 func _fill_lathe() -> void:
@@ -122,7 +119,7 @@ func _fill_lathe() -> void:
 
 func _component(id: String, facts: Dictionary) -> Card:
 	facts.merge({"title": Kit.title(id), "words": Kit.about(id), "picture": Kit.icon(id), "times": 2})
-	var card := Card.make(Vector2(264, 112), facts)
+	var card := Card.make(Vector2(286, 112), facts)
 	card.tooltip_text = Kit.one(id).text
 	return card
 
@@ -130,11 +127,11 @@ func _component(id: String, facts: Dictionary) -> Card:
 func _fill_upgrades() -> void:
 	for each: Dictionary in _home.upgrades:
 		var full: bool = each.cost < 0
-		var card := Card.make(Vector2(264, 112), {
+		var card := Card.make(Vector2(286, 112), {
 			"title": each.name, "corner": "%d of %d" % [each.level, each.most], "words": each.text,
 			"foot": "As good as it gets" if full else "Next: %s" % Words.count(each.cost, "core"),
 			"foot_colour": Look.FAINT if full else (Look.MEND if each.cost <= _home.cores else Look.HARM),
-			"picture": Thumb.icon({"van": "van_upgrade", "stores": "bins"}.get(each.id, each.id)),
+			"picture": Thumb.icon("scrap" if each.id == "stores" else each.id), "times": 2,
 		})
 		card.disabled = full or each.cost > _home.cores
 		card.pressed.connect(func() -> void:
@@ -147,13 +144,13 @@ func _fill_upgrades() -> void:
 
 func _fill_blueprints() -> void:
 	var row := HBoxContainer.new()
-	row.custom_minimum_size.x = 800
+	row.custom_minimum_size.x = _panel.size.x - 36
 	row.add_child(name_box)
 	_tool(row, "Keep this mech", "Saves every component on it. The same name again replaces the old one.", _keep)
 	_cards.add_child(row)
 	for i: int in _home.blueprints.size():
 		var plan: Dictionary = _home.blueprints[i]
-		var card := Card.make(Vector2(264, 94), {"title": plan.name, "words": plan.parts, "picture": Thumb.icon("blueprint")})
+		var card := Card.make(Vector2(286, 94), {"title": plan.name, "words": plan.parts, "picture": Thumb.icon("blueprint"), "times": 2})
 		card.pressed.connect(func() -> void:
 			AskBox.put(self, "Rebuild as %s?" % plan.name, "The mech is put together from this blueprint, with something plain wherever you no longer have the component. How it is now is lost, unless you've kept it too.", [
 				["Rebuild", func() -> void: attempt(game.follow(i), "fit_heavy")],
@@ -165,9 +162,9 @@ func _fill_blueprints() -> void:
 
 
 func _fill_paint() -> void:
-	var body := Painted.frame("body", Kit.one(tinker.bench.parts.body.id).look)
+	var body: String = Kit.one(tinker.bench.parts.body.id).look
 	for id: String in Coats.ALL:
-		var card := Card.make(Vector2(196, 94), {"title": Coats.ALL[id].name, "words": "On it now" if id == _home.paint else "", "picture": Painted.portrait(body, id), "times": 2})
+		var card := Card.make(Vector2(196, 94), {"title": Coats.ALL[id].name, "words": "On it now" if id == _home.paint else "", "model": "body_" + body, "coat": id})
 		card.disabled = id == _home.paint
 		card.pressed.connect(func() -> void:
 			attempt(game.repaint(id), "paint")

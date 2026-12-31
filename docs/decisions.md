@@ -1,12 +1,12 @@
 # Decisions
 
-Choices made while building, with the reason and how hard each is to undo. The ones most worth a look are marked **Check this**. Some of the early ones were replaced when everything became buildable, and say so.
+Choices made while building, with the reason and how hard each is to undo. The ones most worth a look are marked **Check this**. Some of the early ones were replaced when everything became buildable, or when the game went 3D, and say so. Numbers 1 to 61 were made for the pixel art version, and everything in them about rules, content and sound still holds.
 
 ## Before the first playtest
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 1 | **Check this.** The strip runs from top left to bottom right | You see the mech's front and both weapons. The other way, you mostly see its back. Press V to compare | Easy until there's art: `Iso.down` in `game/app/battle/iso.gd` |
+| 1 | *Replaced by 66.* The strip runs from top left to bottom right | | |
 | 2 | **Check this.** Facing decides which part a hit lands on, and which weapon can answer | It makes where you put your armour matter, and gives every move a second question | Hard |
 | 3 | A wrecked part isn't lost. It stops working until it's repaired. Losing the whole mech is another matter: see 40 | Permanent losses were too stiff in DeckGame's playtest | Easy |
 | 4 | **Check this.** Enemies aim at tiles, not at the mech | Stepping away works, and enemies can be made to hit each other | Hard |
@@ -16,7 +16,7 @@ Choices made while building, with the reason and how hard each is to undo. The o
 | 8 | You can move, fire, then move again with what's left | Tried both ways with automatic players, before 6, and win rates hardly changed. This way allows more plans | Easy |
 | 9 | The map generator never blocks the route, whatever the chassis | Being stuck because of what you chose at the garage would feel unfair | Moderate |
 | 10 | Mechs can't be shoved into water. Enemies can, and are destroyed | Losing a run to one shove would be too harsh | Easy |
-| 11 | Everything was first drawn in code from boxes, at half size and shown doubled | It cost no PixelLab credits, and pictures could then replace the boxes one by one | |
+| 11 | *Replaced by 62.* Everything was first drawn in code from boxes | | |
 | 12 | The colours are olive plate, amber for what you can act on, blue for where you can go and red for danger. Danger is striped as well | It suits chapter 1, and stripes can be told apart without seeing red | Easy |
 | 13 | *Replaced by 52.* There's no sound yet | | |
 | 14 | **Check this.** Gun hounds were added. Their gun follows the mech, unlike every other threat | On a map played by hand, everything else could be sidestepped every turn | Easy: leave them out of the missions |
@@ -40,17 +40,17 @@ Choices made while building, with the reason and how hard each is to undo. The o
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 25 | **Check this.** The look: worn amber paint for your mech, rust red for everything hostile, dark outlines on machines, and softer, mossier ground | Machines have to stand out from the ground at a glance, and yours from theirs | Hard once more is painted |
-| 26 | Each part is painted by itself, from two views, and mirrored for the other two | One picture works on every mech. It passed: every painted mix fits, in all four directions, and `./check.sh` now tests it | Hard |
-| 27 | A mech is painted only if all its parts are. If not, all of it is blocks | A mech that's half painted looks broken | Easy |
-| 28 | Enemy mechs use your parts, repainted by `art/pack.py` | The Warden has the same parts as you, and would have looked like your twin. It costs no credits | Easy |
-| 29 | Only chassis and enemies that move have walking frames. The body follows the chassis, and arms kick back in code | Every part would otherwise need its own frames for every chassis | Easy to add to |
+| 25 | **Check this.** The look: worn amber paint for your mech, rust red for everything hostile, and mossy, overgrown ground | Machines have to stand out from the ground at a glance, and yours from theirs. The 3D version keeps these colours | Easy, in `models/palette.json` |
+| 26 | *Replaced by 63.* Each part is painted by itself, from two views | | |
+| 27 | A part or an enemy without a model is a plain box | New content can be played before anybody has made it a model | Easy, `stand_in` in `model.gd` |
+| 28 | Enemy mechs use your parts, in rust instead of paint | The Warden has the same parts as you, and would have looked like your twin | Easy, in `paints.gd` |
+| 29 | *Replaced by 64.* Only chassis and enemies that move have walking frames | | |
 | 30 | Walking a tile takes 0.17 seconds, up from 0.12 | The steps couldn't be seen at the old speed | Easy, in `_play_moves` |
-| 31 | Scrub is paler than trees | You can walk through one and not the other | Easy, in `art/pack.py` |
-| 32 | Parts are shown on cards and buttons by their own field pictures. Components have icons | What you pick is what you see on the mech, and it cost nothing to paint | Easy |
+| 31 | Scrub is low and round, and trees have a trunk you can see | You can walk through one and not the other | Easy, in `models/shapes_props.py` |
+| 32 | A part that shows on the mech has a picture of its own model on cards and buttons. Other components have a model of their own for it | What you pick is what you see on the mech | Easy, in `art/make_icons.gd` |
 | 33 | Wrecked parts smoke, as well as going dark | You can tell at a glance which arm is gone, on your mech and on the Warden | Easy |
-| 34 | The pointer that shows which way a machine faces lies further out for wide ones, and over the next tile's ground | Tracks hid it going away from you, and the ground hid it coming towards you | Easy, in `unit_view.gd` |
-| 35 | Only the dark belts of the tracks move | The painter let the yellow guards shimmer as well | Easy, in `art/pack.py` |
+| 34 | The pointer that shows which way a machine faces lies further out for long ones | It has to be seen past the tracks | Easy, in `unit_view.gd` |
+| 35 | *Replaced by 64.* Only the dark belts of the tracks move | | |
 
 ## Building everything yourself
 
@@ -62,16 +62,16 @@ You asked for this after playing: at least 200 components, a proper building scr
 | 37 | Damage, armour, heat and weight went up tenfold | An autocannon that did 3 left no room for 20 kinds of barrel to differ | Hard |
 | 38 | There's a third limit, power. Going over it makes heat every turn, and doesn't stop anything working | Lasers and coils needed a cost that guns don't have, and a hard limit would only be in the way | Easy |
 | 39 | Plain components never run out, and a new garage has 46 others | Losing a mech can't leave you stuck, and the first one can already be odd | Easy, in `garage/start.luau` |
-| 40 | **Check this.** Lose the mech and you lose what's fitted. The van always gets home, and you can drive home from any workshop | You chose the first. The rest is so that keeping something safe is a choice, and not only luck | Moderate |
+| 40 | **Check this.** Lose the mech and you lose what's fitted. Everything in the bins always gets home, and you can drive home from any workshop | You chose the first. The rest is so that keeping something safe is a choice, and not only luck | Moderate |
 | 41 | No component is simply better than another, and a test makes sure | Otherwise a bigger number would replace tinkering | Easy, but don't |
 | 42 | Enemies carry a component about one time in three, and you can see what before you decide to fight | It gives you a reason to go out of your way | Easy, in `battle.rs` |
 | 43 | A beaten mech drops the best component of each part that still worked | How you beat it matters, and not only whether | Easy |
 | 44 | Missions ask for "any gun" and not for names, and rivals are built at random | No two runs should match | Easy |
 | 45 | Seven daft components are never for sale, and turn up about once a run | You asked for comedy, not too much of it, as rare drops | Easy |
 | 46 | Lions with nobody left to bite come after the mech | You asked for it. It's also the only thing that makes a lion a risk | Easy |
-| 47 | Barrels, nozzles, lenses and heads are drawn by a script at the exact angle of the ground, and not painted | Painted ones looked bent, because the painter guessed at the angle | Moderate |
-| 48 | A weapon's back is made by tilting its side view, for the same reason | | Easy, for each weapon |
-| 49 | Eight coats of paint for the mech are made by changing its yellow in code | They cost nothing to paint, and more can be added in one line | Easy, in `coats.gd` |
+| 47 | *Replaced by 62.* Barrels, nozzles, lenses and heads are drawn by a script | | |
+| 48 | *Replaced by 62.* A weapon's back is made by tilting its side view | | |
+| 49 | Eight coats of paint for the mech are made by changing its yellow in code | More can be added in one line | Easy, in `coats.gd` |
 | 50 | **Check this.** Your mines hop at the first enemy to move within a tile, and a mine layer can toss one under somebody | When they waited to be trodden on, a Mine Layer won 29% of automatic battles and doubling its damage barely helped, because most enemies stop short of you. Now it wins 71%, against 79% for all mechs | Easy |
 | 51 | The Clear and Warden maps have one gun fewer, and no extra armour on anybody | With all the new enemies, an ordinary player won only 32% of runs | Easy |
 
@@ -96,3 +96,35 @@ You asked for PixelLab's sounds, and later for at least three versions of each, 
 | 59 | The six button sounds are sums in code, and not recordings | They're too small to be worth a recording | Easy |
 | 60 | The volume is kept apart from the garage and the run, and M turns the sound off anywhere | A new garage, or a broken save, shouldn't change how loud the game is | Easy |
 | 61 | Too hot is a boiler's whistle, and losing ends with a wheel that rolls away and falls over | You asked for comedy, not too much of it. The rest is played straight | Easy |
+
+## In 3D
+
+You asked for a copy of the game with a proper 3D environment and proper models of everything, inspired by the pixel art, made with SolidCraft or Blender.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 62 | Every model is a script that Blender builds. SolidCraft wasn't used | It's made for exact parts to print or machine, and a game needs worn edges, few triangles and moving pieces. See [ADR 0003](adr/0003-models-are-scripts.md) | Hard |
+| 63 | A mech is put together from separate models of its parts, wherever their joints are | Any chassis goes with any body and any weapons, as in the rules. `./check.sh` tries every pair | Hard |
+| 64 | Wheels, tracks and legs move by how far a machine has really gone | Nothing slides over the ground, whatever its speed | Easy |
+| 65 | Only the drawing was replaced. The rules, content, sounds and saves work as they did | Both versions play the same, so whatever you change in one can be copied to the other | |
+| 66 | **Check this.** The view starts from the same corner as before, and now turns all the way round. V turns it a quarter, and dragging with the middle button turns and tilts it | Something could always be hiding behind a ledge | Easy, `Compass.QUARTER` |
+| 67 | **Check this.** Trees and ruins turn see-through while they're in front of a machine, or of the tile you're pointing at | In 3D they hide more than they did | Easy, `FADED` in `growth.gd` |
+| 68 | What's marked on tiles is part of the ground, so it runs up ramps and over water | Flat tiles laid on top would have floated over the slopes | Moderate |
+| 69 | *Replaced by 74.* The country goes on past the map, with hills, woods and wrecks, into the mist | | |
+| 70 | Paint chips, dirt and shade are added by one shader, from what Blender worked out for each corner of a model | Three hundred models with painted textures would have been a hundred times the size | Moderate |
+| 71 | It keeps its own saves, in `MechGame_3D` | You can play both without one spoiling the other | Easy, but don't |
+
+## After playing the 3D version
+
+You played it and had five comments: the inventory, the edge of the map, the way a move will go, something to unlock everything, and the speed.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 72 | The van is gone. Whatever isn't fitted is in the bins, and the bins come on every run. Cores spent on a bigger van are given back | It was a second place to look, with a limit, between what you had and what you'd found | Moderate |
+| 73 | The bins show everything at once. What was found on this run comes first, in amber, and cells shrink until all of it fits | You couldn't tell stock from finds, or see it all | Easy, in `bins.gd` |
+| 74 | The map is a slab cut out of the ground, with its layers showing in the sides, and pipes and rocks sticking out | You asked for it. The edge is now plain to see | Moderate, in `cut.gd` |
+| 75 | An arrow shows the way before a move, and the mech goes round every mine it knows of. It still steps on one if you pick that very tile | You were walked over a mine you'd seen | Easy, in `reach.rs` |
+| 76 | "Unlock everything" opens a separate garage, and is only there in a debug build | Trying things out can't spoil the real garage or an unfinished run | Easy, in `saves.gd` |
+| 77 | Godot's Mobile renderer, without ambient occlusion | On this laptop, on battery, a frame took half as long and looked the same | Easy, in `project.godot` |
+| 78 | **Check this.** The picture is Automatic, and gives up grass, smooth edges and sharpness, in that order, to stay near 60 frames a second | A laptop on battery is several times slower than one that's plugged in | Easy, `STEPS` in `picture.gd` |
+| 79 | Each map has one funny thing buried in it, out of 28, and it's nearly always along the front. It never sits near a waterfall | With one every few tiles there were too many, and none of them was a surprise | Easy, `_bury` in `cut.gd` |

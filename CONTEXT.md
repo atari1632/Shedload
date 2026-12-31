@@ -18,7 +18,7 @@ _Avoid_: Module, limb, assembly
 
 **Place**:
 Where on a part a component goes. Each takes one component, of one sort.
-_Avoid_: Slot, socket (except for where it's painted)
+_Avoid_: Slot, socket (except for where it's drawn, and for a joint on a model)
 
 **Frame**:
 The main component of a chassis or a body, which decides what other places it has.
@@ -77,7 +77,7 @@ The screen where a mech is built, as an exploded drawing. It's in the garage and
 _Avoid_: Editor, loadout screen
 
 **Bins**:
-Every component that's owned and not fitted.
+Every component that's owned and not fitted. They come along on every run, and always get home.
 _Avoid_: Inventory, stash, storage
 
 **Test range**:
@@ -222,10 +222,6 @@ _Avoid_: Gold, money, resources
 The stop between two maps of a run, where the mech is repaired and rebuilt.
 _Avoid_: Shop, garage, camp
 
-**Van**:
-What holds the spare components on a run. It always gets home.
-_Avoid_: Bag, backpack, stash
-
 **Driving home**:
 Ending a run early from a workshop, with everything.
 _Avoid_: Extract, retreat, quit
@@ -266,12 +262,12 @@ _Avoid_: Skin, theme, livery
 - An **Enemy** attacks first and moves second, so a new **Threat** is always seen before it lands
 - A side with no working **Weapon** can always **Ram**, so no battle is ever past winning
 - Going past the **Heat** limit damages the **Part** that made the heat
-- Your mine hops at the first **Enemy** to move within a tile of it. Theirs only go off under whatever steps on them
+- Your mine hops at the first **Enemy** to move within a tile of it. Theirs only go off under whatever steps on them. The **Mech** never walks over a mine on its way somewhere, but you can send it onto one
 - An ordinary **Enemy** carries one **Component** at most. A mech **Drops** the best one of each **Part** that still worked when it was beaten
 - A **Drop** is picked up by passing within a tile. Clearing the **Map** picks up all of them
 - **Salvage** comes after each **Map** but the last, and then the **Workshop**
 - Damage stays on a **Part** until it's repaired in a **Workshop**
-- What's in the **Van** always gets home. What's fitted to the **Mech** only does if the **Mech** does
+- What's in the **Bins** always gets home. What's fitted to the **Mech** only does if the **Mech** does
 - **Scrap** lasts for one **Run**. **Cores**, **Components** and what's built in the **Garage** are kept from run to run
 
 ## Example dialogue
@@ -280,7 +276,7 @@ _Avoid_: Skin, theme, livery
 > **Designer:** "No, it strikes the **Body**. A **Wrecked** part is a hole in your cover, not a shield."
 >
 > **Dev:** "And if the run is lost with that **Weapon** still fitted?"
-> **Designer:** "Then every **Component** on it is gone, except the **Plain** ones, which never run out. The spares in the **Van** are fine."
+> **Designer:** "Then every **Component** on it is gone, except the **Plain** ones, which never run out. Everything in the **Bins** is fine."
 
 ## Flagged ambiguities
 

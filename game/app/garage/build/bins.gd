@@ -1,68 +1,85 @@
 class_name Bins
 extends Control
-## Every component that's lying about, with ways to find the one you want, and what the one
-## being pointed at does. Drop a component from the drawing here to take it off.
+## Everything you own that isn't fitted to the mech, all in sight at once, place by place. What's
+## new comes first, whatever part it's for. Underneath is what the one being pointed at does.
+## Drop a component from the drawing here to take it off.
+##
+## The cells are as large as they can be with all of them still in sight.
 
 signal looked(id: String)
 signal chosen(id: String)
 signal second(id: String)
 signal taken(place: String)
 
-const ABOUT := 250.0
+const ABOUT := 134.0
+const LARGEST := 76
+const SMALLEST := 40
+const CAPTION := 17.0
+## Between two places on the same line.
+const GAP := 12.0
 
-## What's shown beside the cells when nothing is pointed at.
-var hint := "Drag something to the drawing, or click it. Click a place on the drawing to see what goes there."
-## What a right click does, for the line under a component. "" if nothing.
-var second_words := Callable()
+## What's shown underneath when nothing is pointed at.
+var hint := "Click something to fit it, or drag it to the drawing. Click a place on the drawing to see only what goes there. What's greyed out won't go on this part as it is."
+## What the first group is called.
+var fresh_words := "New"
+## Whether things can be sold here, by a right click or by dropping them on the till.
+var sells := false:
+	set(value):
+		sells = value
+		_till.visible = value
 var cells: Array[PieceCell] = []
 var place := ""            ## Only what goes in this place, or "" for all of them.
-var fitting := true        ## Only what would fit.
-var size_wanted := ""
-var damage := ""
+var everything := false    ## What's for other parts of the mech as well.
 
 var _bins := {}
+var _fresh := {}
 var _fits := {}
 var _kind := "weapon"
 var _pointed := ""
-var _places := HFlowContainer.new()
-var _more := HBoxContainer.new()
+var _which := HBoxContainer.new()
 var _scroll := ScrollContainer.new()
-var _grid := HFlowContainer.new()
+var _shelf := Control.new()
 var _drawn := Control.new()
+var _till := Till.new()
+## The captions: {at, words, colour, wide}.
+var _captions: Array[Dictionary] = []
+## Each group: {title, fresh, cells}.
+var _groups: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	for flow: HFlowContainer in [_places, _grid]:
-		for way: String in ["h_separation", "v_separation"]:
-			flow.add_theme_constant_override(way, 5 if flow == _places else 4)
-	_more.add_theme_constant_override("separation", 5)
-	_places.position = Vector2(0, 0)
-	_more.position = Vector2(0, 37)
+	_which.add_theme_constant_override("separation", 5)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_grid)
+	_shelf.mouse_filter = Control.MOUSE_FILTER_PASS
+	_shelf.draw.connect(_draw_captions)
+	_scroll.add_child(_shelf)
 	_drawn.draw.connect(_draw_about)
 	_drawn.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_drawn.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	for each: Control in [_places, _more, _scroll, _drawn]:
+	_till.sold.connect(second.emit)
+	_till.visible = sells
+	for each: Control in [_which, _scroll, _drawn, _till]:
 		add_child(each)
 	resized.connect(_arrange)
 	_arrange()
 
 
 func _arrange() -> void:
-	var wide := size.x - ABOUT - 12
-	_places.size = Vector2(wide, 30)
-	_more.size = Vector2(wide, 30)
-	_scroll.position = Vector2(0, 78)
-	_scroll.size = Vector2(wide, size.y - 78)
-	_drawn.position = Vector2(size.x - ABOUT, 0)
-	_drawn.size = Vector2(ABOUT, size.y)
+	_which.position = Vector2.ZERO
+	_which.size = Vector2(size.x, 28)
+	_scroll.position = Vector2(0, 34)
+	_scroll.size = Vector2(size.x, maxf(size.y - ABOUT - 42, 10))
+	_drawn.position = Vector2(0, size.y - ABOUT)
+	_drawn.size = Vector2(size.x - (Till.WIDE + 8 if sells else 0.0), ABOUT)
+	_till.position = Vector2(size.x - Till.WIDE, size.y - ABOUT)
+	_till.size = Vector2(Till.WIDE, ABOUT)
+	_lay_out()
 
 
-## `bins` is id to how many, and `fits` is id to why it won't go on the part, or "".
-func show_bins(bins: Dictionary, fits: Dictionary, kind: String) -> void:
+## `bins` is id to how many, `fresh` how many of those are new, and `fits` is id to why it won't
+## go on the part, or "".
+func show_bins(bins: Dictionary, fresh: Dictionary, fits: Dictionary, kind: String) -> void:
 	_bins = bins
+	_fresh = fresh
 	_fits = fits
 	if kind != _kind:
 		_kind = kind
@@ -81,60 +98,126 @@ func point_at(id: String) -> void:
 
 
 func _fill() -> void:
-	var places: Array[Array] = []
-	var here: Array[String] = []
-	for id in Kit.order:
-		var part := Kit.one(id)
-		if part.kind != _kind or not _bins.has(id) and not part.plain:
-			continue
-		if fitting and _fits.get(id, "no") != "":
-			continue
-		if not places.any(func(p: Array) -> bool: return p[0] == part.place):
-			places.append([part.place, part.place_name])
-		if place != "" and part.place != place or size_wanted != "" and not part.sizes.has(size_wanted) or damage != "" and part.damage != damage:
-			continue
-		here.append(id)
-	TinkerBench.empty(_places)
-	_chip(_places, "All", place == "", func() -> void: only(""))
-	for each in places:
-		_chip(_places, each[1], place == each[0], only.bind(each[0]))
-	TinkerBench.empty(_more)
-	# Only a weapon has sizes and kinds of damage. The rest have more places instead.
-	_chip(_more if _kind == "weapon" else _places as Container, "Fits this", fitting, func() -> void:
-		fitting = not fitting
-		_fill(), "Only what would go on the part you've picked, as it is now.")
-	if _kind == "weapon":
-		for id: String in Kit.SIZES:
-			_chip(_more, Kit.SIZES[id], size_wanted == id, func() -> void:
-				size_wanted = "" if size_wanted == id else id
-				_fill())
-		for id: String in Kit.DAMAGE:
-			var chip := _chip(_more, "", damage == id, func() -> void:
-				damage = "" if damage == id else id
-				_fill(), "Types and loads that do %s damage." % Kit.DAMAGE[id].to_lower())
-			chip.icon = Thumb.icon("kind_" + id)
-	var at := _scroll.scroll_vertical
-	TinkerBench.empty(_grid)
+	TinkerBench.empty(_which)
+	var kinds := {"weapon": "weapons", "body": "the body", "chassis": "the chassis"}
+	if place != "":
+		var named := ""
+		for id in Kit.order:
+			if Kit.one(id).place == place:
+				named = Kit.one(id).place_name
+		_chip("Only: %s  x" % named, true, only.bind(""), "Show the rest again.")
+	_chip("For %s" % kinds[_kind], place == "" and not everything, func() -> void:
+		everything = false
+		only(""))
+	_chip("Everything", place == "" and everything, func() -> void:
+		everything = true
+		only(""), "What's for the other parts of the mech as well.")
+
+	TinkerBench.empty(_shelf)
 	cells.clear()
-	for id in here:
-		var cell := PieceCell.make(id, _bins.get(id, -1), _fits.get(id, ""))
-		cell.looked.connect(func(what: String) -> void:
-			point_at(what)
-			looked.emit(what))
-		cell.chosen.connect(chosen.emit)
-		cell.second.connect(second.emit)
-		cells.append(cell)
-		_grid.add_child(cell)
-	if here.is_empty():
-		var words := Label.new()
-		words.theme_type_variation = "FaintLabel"
-		words.text = "Nothing like that in the bins."
-		_grid.add_child(words)
-	_scroll.set_deferred("scroll_vertical", at)
+	_groups.clear()
+	var new_here := {}
+	for id in Kit.order:
+		var n := mini(_fresh.get(id, 0), _bins.get(id, 0))
+		if n > 0 and (place == "" or Kit.one(id).place == place):
+			new_here[id] = n
+	if not new_here.is_empty():
+		var group := {"title": fresh_words, "fresh": true, "cells": [] as Array[PieceCell]}
+		for id: String in new_here:
+			_add(group, id, new_here[id])
+		_groups.append(group)
+	var by_place := {}
+	# Whatever's for the picked part comes first.
+	var kinds_shown := [_kind] + (["weapon", "body", "chassis"].filter(func(k: String) -> bool: return k != _kind) if everything and place == "" else [])
+	for kind: String in kinds_shown:
+		for id in Kit.order:
+			var part := Kit.one(id)
+			var left: int = _bins.get(id, 0) - new_here.get(id, 0)
+			if part.kind != kind or left <= 0 and not part.plain or place != "" and part.place != place:
+				continue
+			if not by_place.has(part.place):
+				by_place[part.place] = {"title": part.place_name, "fresh": false, "good": [], "rest": []}
+			(by_place[part.place].good if _fits.get(id, "no") == "" else by_place[part.place].rest).append(id)
+	for each: Dictionary in by_place.values():
+		var group := {"title": each.title, "fresh": false, "cells": [] as Array[PieceCell]}
+		for id: String in each.good + each.rest:
+			_add(group, id, _bins.get(id, 0) - new_here.get(id, 0) if _bins.has(id) else -1)
+		_groups.append(group)
+	_lay_out()
 	_drawn.queue_redraw()
 
 
-func _chip(to: Container, words: String, on: bool, does: Callable, tip := "") -> Button:
+func _add(group: Dictionary, id: String, count: int) -> void:
+	var cell := PieceCell.make(id, count, _fits.get(id, "That goes on another part."), group.fresh)
+	var kind: String = Kit.one(id).kind
+	if kind != _kind:
+		cell.elsewhere = kind.capitalize()
+	cell.looked.connect(func(what: String) -> void:
+		point_at(what)
+		looked.emit(what))
+	cell.chosen.connect(chosen.emit)
+	cell.second.connect(second.emit)
+	cells.append(cell)
+	(group.cells as Array).append(cell)
+	_shelf.add_child(cell)
+
+
+## Finds the largest cells that leave nothing out of sight, and puts them there.
+func _lay_out() -> void:
+	if _groups.is_empty() or size.x < SMALLEST * 2:
+		_shelf.custom_minimum_size = Vector2.ZERO
+		return
+	var wide := _scroll.size.x
+	var side := LARGEST
+	while side > SMALLEST and _put(side, wide, false) > _scroll.size.y:
+		side -= 2
+	var high := _put(side, wide, false)
+	if high > _scroll.size.y:
+		wide -= 12      # For the scroll bar.
+		high = _put(side, wide, false)
+	_put(side, wide, true)
+	_shelf.custom_minimum_size = Vector2(wide, high)
+	_shelf.queue_redraw()
+
+
+## Lays every group out with cells of this size, and gives how high they come out. A short group
+## shares a line with the one before it.
+func _put(side: int, wide: float, really: bool) -> float:
+	var at := Vector2.ZERO
+	var row := 0.0      ## How high the line is, with its captions.
+	if really:
+		_captions.clear()
+	for group in _groups:
+		var shown: Array = group.cells
+		var need: float = minf(shown.size() * side, wide)
+		if at.x > 0.0 and at.x + maxf(need, Look.width(group.title, 13, Look.BLOCK)) > wide:
+			at = Vector2(0, at.y + row)
+		var from := at.x
+		var y := at.y
+		var x := from
+		for i in shown.size():
+			if x + side > wide + 0.5:
+				x = 0.0
+				from = 0.0
+				y += side
+			if really:
+				var cell: PieceCell = shown[i]
+				cell.position = Vector2(x, y + CAPTION)
+				cell.size = Vector2(side - 3, side - 3)
+			x += side
+		if really:
+			_captions.append({"at": Vector2(at.x, at.y), "words": group.title, "fresh": group.fresh})
+		row = CAPTION + (y - at.y) + side + 3
+		if y > at.y or group.fresh:
+			# A long one leaves no room beside it.
+			at = Vector2(0, at.y + row)
+			row = 0.0
+		else:
+			at.x = maxf(x, at.x + Look.width(group.title, 13, Look.BLOCK)) + GAP
+	return at.y + row
+
+
+func _chip(words: String, on: bool, does: Callable, tip := "") -> void:
 	var chip := Button.new()
 	chip.text = words
 	chip.toggle_mode = true
@@ -146,9 +229,13 @@ func _chip(to: Container, words: String, on: bool, does: Callable, tip := "") ->
 	if on:
 		chip.add_theme_color_override("font_pressed_color", Look.HAZARD)
 	chip.pressed.connect(does)
-	chip.custom_minimum_size.y = 30
-	to.add_child(chip)
-	return chip
+	chip.custom_minimum_size.y = 28
+	_which.add_child(chip)
+
+
+func _draw_captions() -> void:
+	for each in _captions:
+		Look.text(_shelf, each.at + Vector2(1, 12), each.words.to_upper(), 13, Look.HAZARD if each.fresh else Look.FAINT, 0, Look.BLOCK)
 
 
 ## What the component being pointed at does.
@@ -161,39 +248,34 @@ func _draw_about() -> void:
 	var part := Kit.one(_pointed)
 	var icon := Kit.icon(_pointed)
 	if icon != null:
-		_drawn.draw_texture_rect(icon, Rect2(10, 8, 64, 64), false)
+		_drawn.draw_texture_rect(icon, Rect2(8, 6, 60, 60), false)
 	var name: String = part.name.to_upper()
-	Look.stencil(_drawn, Vector2(82, 30), name, Look.fit(name, area.size.x - 94, 18, 11, Look.BLOCK), Look.HAZARD)
-	Look.text(_drawn, Vector2(82, 49), part.place_name + (", and a rare find" if part.rare else ""), 13, Look.HAZARD if part.rare else Look.FAINT)
-	if part.kind == "weapon":
-		Look.text(_drawn, Vector2(82, 66), Kit.sizes(_pointed), 13, Look.FAINT)
-	var y := 80.0
-	var words := Look.flow(part.text, area.size.x - 28, 14)
-	Look.draw_flow(_drawn, Vector2(14, y), words, Look.BONE)
-	y += words.height + 6
-	var lines := Kit.lines(_pointed)
+	var half := area.size.x * 0.5
+	Look.stencil(_drawn, Vector2(76, 26), name, Look.fit(name, half - 84, 18, 11, Look.BLOCK), Look.HAZARD)
+	var kind: String = part.place_name + (", a rare find" if part.rare else "") + (". " + Kit.sizes(_pointed) if part.kind == "weapon" else "")
+	Look.text(_drawn, Vector2(76, 44), kind, Look.fit(kind, half - 84, 13, 10), Look.HAZARD if part.rare else Look.FAINT)
+	var owned: int = _bins.get(_pointed, 0)
+	Look.text(_drawn, Vector2(76, 61), "No end of these" if part.plain else ("You have %d spare" % owned if owned > 0 else "None spare"), 13, Look.FAINT)
 	var why: String = _fits.get(_pointed, "")
-	var foot: String = why
-	if foot == "" and second_words.is_valid():
-		foot = second_words.call(_pointed)
-	var low := Look.flow(foot, area.size.x - 28, 13)
-	var room: float = area.size.y - y - (low.height + 14 if foot != "" else 8.0)
-	# A long list goes in two columns.
-	var columns := 1 if room >= lines.size() * 16.0 else 2
-	var down := ceili(lines.size() / float(columns))
-	var wide: float = (area.size.x - 28 - 10 * (columns - 1)) / columns
-	var step: float = minf(18.0, room / maxf(down, 1))
+	if part.kind != _kind:
+		Look.draw_flow(_drawn, Vector2(12, 72), Look.flow_in("%s Click it to go to your %s." % [part.text, part.kind], Vector2(half - 20, area.size.y - 78), 14), Look.BONE)
+	elif why != "":
+		Look.draw_flow(_drawn, Vector2(12, 72), Look.flow_in(why, Vector2(half - 20, area.size.y - 78), 13), Look.HARM)
+	else:
+		Look.draw_flow(_drawn, Vector2(12, 72), Look.flow_in(part.text, Vector2(half - 20, area.size.y - 78), 14), Look.BONE)
+	var lines := Kit.lines(_pointed)
 	if lines.is_empty():
-		Look.text(_drawn, Vector2(14, y + 13), "Plain and simple.", 14, Look.FAINT)
-	var big := 14
-	for line in lines:
-		big = mini(big, Look.fit(line.words, wide, mini(14, int(step) - 1), 9, Look.BOLD))
+		Look.text(_drawn, Vector2(half + 8, 26), "Plain and simple.", 14, Look.FAINT)
+		return
+	# A long list goes in two columns.
+	var columns := 1 if lines.size() <= 8 else 2
+	var down := ceili(lines.size() / float(columns))
+	var wide: float = (half - 20 - 10 * (columns - 1)) / columns
+	var step: float = minf(19.0, (area.size.y - 16) / maxf(down, 1))
 	for i in lines.size():
 		var line: Dictionary = lines[i]
-		var at := Vector2(14 + (wide + 10) * (i / down), y + 13 + step * (i % down))
-		Look.text(_drawn, at, line.words, big, Look.MEND if line.good > 0 else (Look.HARM if line.good < 0 else Look.LAMP), 0, Look.BOLD)
-	if foot != "":
-		Look.draw_flow(_drawn, Vector2(14, area.size.y - low.height - 10), low, Look.HARM if why != "" else Look.FAINT)
+		var spot := Vector2(half + 8 + (wide + 10) * (i / down), 21 + step * (i % down))
+		Look.text(_drawn, spot, line.words, Look.fit(line.words, wide, mini(14, int(step) - 1), 9, Look.BOLD), Look.MEND if line.good > 0 else (Look.HARM if line.good < 0 else Look.LAMP), 0, Look.BOLD)
 
 
 func _can_drop_data(_at: Vector2, data: Variant) -> bool:

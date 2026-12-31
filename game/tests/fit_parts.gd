@@ -1,170 +1,224 @@
 extends SceneTree
-## Puts every painted part with every other, in all four directions and with each arm
-## turned to its own side, and checks that they meet:
+## Looks at every model, and puts every part with every other that it goes on:
 ##
-##     <godot> --headless --path game --script res://tests/fit_parts.gd
+##     <godot> --headless --path game --script res://tests/fit_parts.gd [-- all]
 ##
-## Every type of weapon is tried with every barrel or nozzle and every feed that has a
-## picture, and every component has to have an icon.
-##
-## Two parts meet if both have paint within a pixel of the place they're joined at, and if
-## they still overlap once either is moved a pixel. That way no gap can ever show.
+## Every chassis, body, weapon, enemy and component needs a model with the right joints, in
+## colours that are in the palette, and no bigger than its tile. Every component and sign
+## needs a picture. And wherever two parts join, both have to have something solid there,
+## so that no gap can show.
 
-const NEAR := 1
+## How near a joint something solid has to be, in tiles.
+const NEAR := 0.075
 ## Enemies that are mechs, put together from the same parts as yours.
 const MECHS := ["rival", "warden"]
+## The kinds of place whose components show on a weapon.
+const ENDS := ["barrel", "lens", "nozzle", "head"]
+const SIGNS := ["bins", "blueprint", "core", "ground_acid", "fx_foam", "fx_mark", "fx_shock", "kind_ballistic", "kind_chemical", "kind_energy", "kind_explosive", "lathe", "scrap", "ui_tag", "ui_weld"]
+const PROPS := ["prop_cache", "prop_mine", "prop_tuft_a", "prop_tuft_b", "prop_tuft_c", "mount_roof", "foe_mound"]
+## The most each may measure, along and across, and up.
+const LARGEST := {"chassis": Vector2(1.05, 0.8), "body": Vector2(0.95, 0.85), "arm": Vector2(1.0, 0.8), "foe": Vector2(1.12, 1.6), "piece": Vector2(1.3, 1.3)}
 
-var _pictures := {}
-var _measured := {}
+## What doesn't stand on the ground: one flies, and the other has sunk into it.
+const FLOATS := ["foe_repair_drone", "prop_far_mech"]
+
 var _wrong: Array[String] = []
-var _tried := 0
+var _seen := {}           ## Model to {solid: its triangles, joints}.
+var _joined := 0
 
 
 func _initialize() -> void:
-	var painted := {"chassis": [], "body": [], "arm": [], "foe": [], "barrel": [], "feed": []}
-	var joints: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Painted.JOINTS))
-	for name: String in joints:
-		var kind := name.get_slice("_", 0)
-		painted[kind].append(name.trim_prefix(kind + "_"))
-		if joints[name].size() != 2:
-			_wrong.append("%s needs a front and a back" % name)
-	for file in DirAccess.get_files_at("res://content/enemies"):
-		if not file.get_basename() in painted.foe + MECHS:
-			_wrong.append("the enemy %s isn't painted" % file)
-	for foe: String in painted.foe:
-		for facing in 4:
-			if Painted.of({"kind": foe, "rig": {}}, facing).is_empty():
-				_wrong.append("%s can't be drawn facing %d" % [foe, facing])
-	# Where two parts meet has nothing to do with the rest of the mech. So every chassis with
-	# every body, and every body with every weapon on either side, is every joint there is.
-	for down: bool in [true, false]:
-		Iso.down = down
-		for body: String in painted.body:
-			for facing in 4:
-				for drive: String in painted.chassis:
-					_fit(drive, body, painted.arm[0], painted.arm[-1], facing)
-				for i: int in painted.arm.size():
-					_fit(painted.chassis[0], body, painted.arm[i], painted.arm[-1 - i], facing)
-					_fit_roof(body, painted.arm[i], facing)
-	Iso.down = true
-	_fit_pieces()
-	print("Fitted %d mechs, with %d different joints, from %d chassis, %d bodies and %d weapons" % [_tried, _measured.size(), painted.chassis.size(), painted.body.size(), painted.arm.size()])
-	for each in _wrong.slice(0, 20 if not OS.get_cmdline_user_args().has("all") else _wrong.size()):
-		print("WRONG  ", each)
-	quit(0 if _wrong.is_empty() and _tried > 0 else 1)
-
-
-func _fit(drive: String, body: String, left: String, right: String, facing: int) -> void:
-	_tried += 1
-	var name := "%s, %s, %s and %s facing %d" % [drive, body, left, right, facing]
-	var rig := {"chassis": {"look": drive}, "body": {"id": body}, "left": {"id": left}, "right": {"id": right}}
-	# Each arm by itself as well, turned to fire to its own side.
-	for ways: Dictionary in [{}, {"left": posmod(facing - 1, 4)}, {"right": posmod(facing + 1, 4)}]:
-		var pieces := Painted.of({"kind": "mech", "rig": rig}, facing, ways)
-		var by := {}
-		for piece in pieces:
-			by[piece.slot] = piece
-		if pieces.size() != 4 or by.size() != 4:
-			_wrong.append("%s: %d of 4 parts" % [name, pieces.size()])
-			return
-		_meet(name, by.chassis, by.body, by.chassis.joint("top"))
-		_meet(name, by.body, by.left, by.left.at)
-		_meet(name, by.body, by.right, by.right.at)
-		# The arm that's drawn last has to be the nearer one.
-		if by[pieces[3].slot].at.y <= by[pieces[1].slot].at.y:
-			_wrong.append("%s: the far arm is drawn over the near one" % name)
-
-
-## A gun on the roof, on the bodies that have somewhere for it.
-func _fit_roof(body: String, arm: String, facing: int) -> void:
-	var gun := {"id": arm}
-	var pieces := Painted.of({"kind": "mech", "rig": {"chassis": {"look": "legs"}, "body": {"id": body}, "left": {}, "right": {}, "roof": gun}}, facing)
-	if pieces.size() == 3 and pieces[1].joints.has("roof"):
-		_tried += 1
-		_meet("%s on a %s's roof facing %d" % [arm, body, facing], pieces[1], pieces[2], pieces[2].at)
-
-
-func _fit_pieces() -> void:
 	var game := Game.new()
-	game.load("res://content")
-	game.stock_up()
-	for part: Dictionary in game.catalogue().components:
-		if Thumb.icon(part.id) == null:
-			_wrong.append("%s has no icon" % part.name)
-		if part.place in ["chassis", "body"] and Painted.portrait(Painted.frame(part.place, part.look)) == null:
-			_wrong.append("%s isn't painted" % part.name)
-		if part.place != "type":
-			continue
-		# Whatever goes on it, by itself or with an adapter.
-		var goes := {"": true}
-		game.tinker(true, {"do": "fit", "part": "left", "piece": part.id})
-		for adapter: String in ["", "sleeve_adapter", "collar_adapter"]:
-			if adapter != "":
-				game.tinker(true, {"do": "fit", "part": "left", "piece": adapter})
-			var fits := game.fits(true, "left")
-			for id: String in fits:
-				if fits[id] == "" and (Painted.barrel_of(part.id, id) != "" or not Painted._facts("feed_" + id, "front").is_empty()):
-					goes[id] = true
-		for facing in 4:
-			for extra: String in goes:
-				var gun := {"id": part.id, "pieces": [part.id, extra]}
-				var name := "%s with %s facing %d" % [part.id, extra, facing]
-				var pieces := Painted.of({"kind": "mech", "rig": {"chassis": {"look": "legs"}, "body": {"id": "hauler"}, "left": gun, "right": {}}}, facing)
-				var by := {}
-				for piece in pieces:
-					by[piece.slot + piece.extra] = piece
-				if not by.has("left"):
-					_wrong.append("%s isn't painted" % name)
-					continue
-				_tried += 1
-				for joined: String in ["leftbarrel", "leftfeed"]:
-					if by.has(joined):
-						_meet(name, by.left, by[joined], by[joined].at, 8)
-
-
-## The same two pictures joined in the same way always meet alike, so they're measured once.
-func _meet(name: String, a: Painted.Piece, b: Painted.Piece, at: Vector2, least := 24) -> void:
-	var how := [a.sheet.resource_path, a.flip, at - a.at, b.sheet.resource_path, b.flip, at - b.at]
-	if _measured.has(how):
+	if not game.load("res://content"):
+		printerr(game.last_problem())
+		quit(1)
 		return
-	_measured[how] = true
-	for piece: Painted.Piece in [a, b]:
-		if not _paint_near(piece, at):
-			_wrong.append("%s: nothing is painted where the %s joins on" % [name, piece.slot])
-	for by: Vector2 in [Vector2.ZERO, Vector2.LEFT * NEAR, Vector2.RIGHT * NEAR, Vector2.UP * NEAR, Vector2.DOWN * NEAR]:
-		var shared := _shared(a, b, at.round(), by, least)
-		if shared < least:
-			_wrong.append("%s: the %s and the %s share only %d pixels" % [name, a.slot, b.slot, shared])
+	Kit.fill(game.catalogue())
+	game.stock_up()
+	var roofs: Array[String] = []
+	var bodies: Array[String] = []
+	var bases: Array[String] = []
+	for id in Kit.order:
+		var part := Kit.one(id)
+		_picture(id)
+		match part.place:
+			"chassis":
+				if not bases.has("chassis_" + part.look):
+					bases.append("chassis_" + part.look)
+					_needs("chassis_" + part.look, ["top"])
+			"body":
+				bodies.append("body_" + part.look)
+				_needs("body_" + part.look, ["shoulder_left", "shoulder_right"])
+			"type": _needs("arm_" + id, ["bolt"])
+			_:
+				if Machine.model_of(id) == "":
+					_wrong.append("%s has no model" % id)
+				else:
+					_look(Machine.model_of(id))
+	for file in DirAccess.get_files_at("res://content/enemies") + DirAccess.get_files_at("res://content/allies"):
+		if not file.get_basename() in MECHS:
+			_needs("foe_" + file.get_basename(), [])
+	for id: String in PROPS:
+		_look(id)
+	for id: String in SIGNS:
+		_picture(id)
+	# Each part with each it can meet.
+	for base in bases:
+		_join(base, "top", bodies)
+	for body in bodies:
+		var arms: Array[String] = []
+		arms.assign(Kit.order.filter(func(id: String) -> bool: return Kit.one(id).place == "type").map(func(id: String) -> String: return "arm_" + id))
+		_join(body, "shoulder_right", arms)
+		_join(body, "shoulder_left", arms)
+		if _look(body).get("joints", {}).has("roof"):
+			roofs.append(body)
+			_join(body, "roof", ["mount_roof"])
+	if roofs.is_empty():
+		_wrong.append("no body takes a gun on its roof")
+	_try_weapons(game)
+	for name: String in Cut.BURIED + Cut.ROCKS + Cut.PIPES:
+		if not Model.has("prop_" + name):
+			_wrong.append("there's no %s to bury" % name)
+	print("Looked at %d models, and joined %d pairs of them." % [_seen.size(), _joined])
+	for each in _wrong.slice(0, 25 if not OS.get_cmdline_user_args().has("all") else _wrong.size()):
+		print("WRONG  ", each)
+	quit(0 if _wrong.is_empty() and _joined > 0 else 1)
 
 
-## How many pixels near a joint both have paint on, once one is moved. Stops at `enough`.
-func _shared(a: Painted.Piece, b: Painted.Piece, at: Vector2, by: Vector2, enough: int) -> int:
-	var shared := 0
-	for x in range(-8, 9):
-		for y in range(-8, 9):
-			var point := at + Vector2(x, y)
-			if _solid(a, point) and _solid(b, point - by):
-				shared += 1
-				if shared == enough:
-					return shared
-	return shared
+## Every type of weapon with every end and feed that the rules let go on it.
+func _try_weapons(game: Game) -> void:
+	for type in Kit.order:
+		if Kit.one(type).place != "type":
+			continue
+		if not game.tinker(true, {"do": "fit", "part": "left", "piece": type}):
+			_wrong.append("%s won't go on the bench" % type)
+			continue
+		var gun := _look("arm_" + type)
+		if gun.is_empty():
+			continue
+		var fits := game.fits(true, "left")
+		var ends := 0
+		for id: String in fits:
+			if fits[id] != "":
+				continue
+			var place: String = Kit.one(id).place
+			var name := Machine.model_of(id, type)
+			if place in ENDS:
+				ends += 1
+				if not name.begins_with("barrel_"):
+					_wrong.append("%s has nothing to put on the end of %s" % [id, type])
+				elif gun.joints.has("socket"):
+					_join("arm_" + type, "socket", [name])
+					_needs(name, ["muzzle"])
+			elif place == "feed" and gun.joints.has("feed"):
+				_join("arm_" + type, "feed", [name])
+		if ends > 0 and not gun.joints.has("socket"):
+			_wrong.append("arm_%s takes %d different ends, but has no socket" % [type, ends])
+		if not gun.joints.has("socket") and not gun.joints.has("muzzle"):
+			_wrong.append("arm_%s has nowhere for a shot to leave from" % type)
 
 
-func _paint_near(piece: Painted.Piece, at: Vector2) -> bool:
-	for x in range(-NEAR, NEAR + 1):
-		for y in range(-NEAR, NEAR + 1):
-			if _solid(piece, at.round() + Vector2(x, y)):
-				return true
-	return false
+func _needs(name: String, joints: Array) -> void:
+	var model := _look(name)
+	for joint: String in joints:
+		if not model.is_empty() and not model.joints.has(joint):
+			_wrong.append("%s has no joint called %s" % [name, joint])
 
 
-## Whether a piece has paint at a point on screen, as it stands still.
-func _solid(piece: Painted.Piece, point: Vector2) -> bool:
-	var own := point - piece.at.round()
-	if piece.flip:
-		own.x = -own.x - 1
-	var spot := Vector2i(own - piece.area.position)
-	var path := piece.sheet.resource_path
-	if not _pictures.has(path):
-		_pictures[path] = Image.load_from_file(ProjectSettings.globalize_path(path))
-	return Rect2i(Vector2i.ZERO, Vector2i(piece.area.size)).has_point(spot) and (_pictures[path] as Image).get_pixelv(spot).a > 0.5
+## Both have to have something solid where they join.
+func _join(on: String, joint: String, parts: Array) -> void:
+	var under := _look(on)
+	if under.is_empty() or not under.joints.has(joint):
+		return
+	var at: Vector3 = under.joints[joint]
+	if not under.near.has(joint):
+		under.near[joint] = _gap(under.solid, at)
+		if under.near[joint] > NEAR:
+			_wrong.append("%s has nothing within %.2f of its %s" % [on, under.near[joint], joint])
+	for part: String in parts:
+		var over := _look(part)
+		if over.is_empty():
+			continue
+		_joined += 1
+		if not over.near.has(""):
+			over.near[""] = _gap(over.solid, Vector3.ZERO)
+			if over.near[""] > NEAR:
+				_wrong.append("%s has nothing within %.2f of where it joins on" % [part, over.near[""]])
+
+
+## The model, checked once: {solid, joints, near}, or {} if there isn't one.
+func _look(name: String) -> Dictionary:
+	if _seen.has(name):
+		return _seen[name]
+	_seen[name] = {}
+	var model := Model.make(name)
+	if model == null:
+		_wrong.append("there's no model called %s" % name)
+		return {}
+	var solid := PackedVector3Array()
+	for each in model.meshes:
+		var at := Machine._up_to(each, model)
+		for point in each.mesh.get_faces():
+			solid.append(at * point)
+		for i in each.mesh.get_surface_count():
+			var bare := _bare(name, each.name)
+			if bare != null and Paints.facts(bare.surface_get_material(i).resource_name).is_empty():
+				_wrong.append("%s uses a colour called %s, which isn't in the palette" % [name, bare.surface_get_material(i).resource_name])
+	var joints := {}
+	for joint: String in model._joints:
+		joints[joint] = Machine._up_to(model.joint(joint), model).origin
+	for mover in model._movers:
+		for what: String in mover.how:
+			if not what in ["rolls", "spins", "swings", "bobs", "sways", "belt"]:
+				_wrong.append("%s moves in a way nobody knows: %s" % [name, what])
+	var kind := name.get_slice("_", 0)
+	if LARGEST.has(kind):
+		var most: Vector2 = LARGEST[kind]
+		var size := model.box.size
+		if maxf(size.x, size.z) > most.x or size.y > most.y:
+			_wrong.append("%s is too big: %.2f long, %.2f wide and %.2f tall" % [name, size.x, size.z, size.y])
+	if kind in ["chassis", "foe", "prop"] and absf(model.box.position.y) > 0.06 and name not in FLOATS:
+		_wrong.append("%s stands at %.2f, not on the ground" % [name, model.box.position.y])
+	_seen[name] = {"solid": solid, "joints": joints, "near": {}}
+	model.free()
+	return _seen[name]
+
+
+## The mesh as it was made, with the names of its colours.
+func _bare(model: String, part: String) -> Mesh:
+	var scene: Node = (Model._files[model] as PackedScene).instantiate()
+	var found := scene.find_child(part, true, false) as MeshInstance3D
+	var mesh := found.mesh if found != null else null
+	scene.free()
+	return mesh
+
+
+## How far it is from a point to the nearest triangle.
+static func _gap(solid: PackedVector3Array, at: Vector3) -> float:
+	var least := INF
+	for i in range(0, solid.size(), 3):
+		var a := solid[i]
+		if a.distance_squared_to(at) > 0.6:
+			continue
+		var b := solid[i + 1]
+		var c := solid[i + 2]
+		var n := (b - a).cross(c - a)
+		var long := n.length()
+		if long < 0.0000001:
+			continue
+		n /= long
+		var off := n.dot(at - a)
+		if absf(off) >= least:
+			continue
+		var on := at - n * off
+		if (b - a).cross(on - a).dot(n) >= 0 and (c - b).cross(on - b).dot(n) >= 0 and (a - c).cross(on - c).dot(n) >= 0:
+			least = absf(off)
+		else:
+			for side: Array in [[a, b], [b, c], [c, a]]:
+				least = minf(least, Geometry3D.get_closest_point_to_segment(at, side[0], side[1]).distance_to(at))
+	return least
+
+
+func _picture(name: String) -> void:
+	if Thumb.icon(name) == null:
+		_wrong.append("%s has no picture" % name)

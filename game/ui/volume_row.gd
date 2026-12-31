@@ -1,10 +1,6 @@
 class_name VolumeRow
 extends HBoxContainer
-## How loud the game is, and a box to turn it off. It goes in an AskBox:
-##
-##     AskBox.put(self, "Sound", VolumeRow.WORDS, [["Done", func() -> void: pass]], VolumeRow.new(app.sound))
-
-const WORDS := "M turns it off and on, wherever you are."
+## How loud the game is, and a box to turn it off. It's one of the `SettingsRows`.
 
 var slider := HSlider.new()
 var mute := CheckBox.new()

@@ -1,8 +1,8 @@
 class_name BenchScreen
 extends Screen
-## What the garage and a workshop share: a title and what there is to spend, the mech in
-## pieces, a strip underneath with tabs, and a corner for what to do next. The first tab is
-## the bins.
+## What the garage and a workshop share. On the left is the mech with its parts, and what to do
+## next. In the middle is the part that's picked, in pieces, with the numbers underneath. On the
+## right is everything you own that isn't fitted, or whatever else its tabs are for.
 
 const BINS := "bins"
 
@@ -14,12 +14,17 @@ var tinker := TinkerBench.new()
 var bins := Bins.new()
 var tab := BINS
 
+## How far from the edges everything is, and how high the line at the top is.
+const EDGE := 16.0
+const TOP := 58.0
+
 var _title := Label.new()
 var _purse := Label.new()
 ## What's in the purse, cores or scrap.
 var _coin := Thumb.new()
 var _top := HBoxContainer.new()
 var _tabs := HBoxContainer.new()
+var _panel := PanelContainer.new()
 var _cards := HFlowContainer.new()
 var _room := ScrollContainer.new()
 var _note := Label.new()
@@ -28,33 +33,24 @@ var _corner := VBoxContainer.new()
 
 func _ready() -> void:
 	_title.theme_type_variation = "TitleLabel"
-	_title.position = Vector2(20, 6)
+	_title.position = Vector2(20, 2)
 	_purse.theme_type_variation = "HeadingLabel"
 	_purse.add_theme_color_override("font_color", Look.HAZARD)
-	_purse.position = Vector2(290, 20)
-	_coin.position = Vector2(252, 16)
+	_purse.position = Vector2(290, 14)
+	_coin.position = Vector2(252, 10)
 	_top.alignment = BoxContainer.ALIGNMENT_END
-	_top.position = Vector2(864, 16)
-	_top.size = Vector2(400, 36)
 	tinker.game = game
-	tinker.position = Vector2(16, 66)
-	tinker.size = Vector2(1248, 548)
 	tinker.changed.connect(done)
 	tinker.refused.connect(note)
 	tinker.pointed.connect(bins.point_at)
 	tinker.place_picked.connect(func(place: String) -> void:
 		tab = BINS
-		bins.fitting = true
 		bins.place = "" if bins.place == place else place
 		SoundBox.cue("tab")
 		refresh())
 
-	_tabs.position = Vector2(16, 486)
-	_tabs.size = Vector2(856, 34)
-	var strip := PanelContainer.new()
-	strip.position = Vector2(16, 520)
-	strip.size = Vector2(856, 268)
-	strip.add_theme_stylebox_override("panel", Look.plate({"fill": Color(Look.HULL, 0.96), "lower": Color(Look.HULL_LOW, 0.98), "border": Color("4d553f"), "wear": 14, "margin": 12}))
+	_tabs.add_theme_constant_override("separation", 6)
+	_panel.add_theme_stylebox_override("panel", Look.plate({"fill": Color(Look.HULL, 0.96), "lower": Color(Look.HULL_LOW, 0.98), "border": Color("4d553f"), "wear": 14, "margin": 10}))
 	_room.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_cards.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for way: String in ["h_separation", "v_separation"]:
@@ -63,28 +59,48 @@ func _ready() -> void:
 	bins.looked.connect(tinker.look_at_piece)
 	bins.chosen.connect(tinker.fit)
 	bins.taken.connect(tinker.take_off)
-	strip.add_child(_room)
-	strip.add_child(bins)
+	_panel.add_child(_room)
+	_panel.add_child(bins)
 
 	_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_note.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
-	_note.position = Vector2(888, 618)
-	_note.size = Vector2(376, 44)
-	_corner.position = Vector2(884, 668)
-	_corner.size = Vector2(380, 120)
+	_note.add_theme_font_size_override("font_size", Look.SMALL)
 	_corner.alignment = BoxContainer.ALIGNMENT_END
-	for each: Control in [_title, _coin, _purse, _top, tinker, _tabs, strip, _note, _corner]:
+	_corner.add_theme_constant_override("separation", 6)
+	for each: Control in [_title, _coin, _purse, _top, tinker, _tabs, _panel, _note, _corner]:
 		add_child(each)
+	resized.connect(_arrange)
+	_arrange()
 	refresh()
 
 
-## Each of the strip's tabs after the bins, as [id, words].
+## Everything on the left has a fixed width, and the bins get the rest of the window.
+func _arrange() -> void:
+	var low := size.y - EDGE
+	_top.position = Vector2(size.x - EDGE - 440, 10)
+	_top.size = Vector2(440, 36)
+	tinker.position = Vector2(EDGE, TOP)
+	tinker.size = Vector2(TinkerBench.WIDE + 12 + 560, low - TOP)
+	var from := tinker.position.x + tinker.size.x + 12
+	_tabs.position = Vector2(from, TOP)
+	_tabs.size = Vector2(size.x - EDGE - from, 34)
+	_panel.position = Vector2(from, TOP + 38)
+	_panel.size = Vector2(size.x - EDGE - from, low - TOP - 38)
+	var under := TOP + TinkerBench.MECH + TinkerBench.EACH * 5
+	_corner.position = Vector2(EDGE, low - 156)
+	_corner.size = Vector2(TinkerBench.WIDE, 156)
+	_note.position = Vector2(EDGE, under)
+	_note.size = Vector2(TinkerBench.WIDE, low - 160 - under)
+
+
+## What's new in the bins, and how many of each.
+func _fresh() -> Dictionary:
+	return {}
+
+
+## Each of the tabs after the bins, as [id, words].
 func _pages() -> Array:
 	return []
-
-
-func _bins_words() -> String:
-	return "Your bins"
 
 
 ## Fills `_cards` for the tab that's open, unless it's the bins.
@@ -94,7 +110,7 @@ func _fill() -> void:
 
 func refresh() -> void:
 	TinkerBench.empty(_tabs)
-	for page: Array in [[BINS, _bins_words()]] + _pages():
+	for page: Array in [[BINS, "Your bins"]] + _pages():
 		var button := Button.new()
 		button.text = page[1]
 		button.toggle_mode = true
@@ -106,7 +122,7 @@ func refresh() -> void:
 	bins.visible = tab == BINS
 	_room.visible = tab != BINS
 	var item: Dictionary = tinker.bench.parts[tinker.part]
-	bins.show_bins(tinker.bench.bins, tinker.fits, item.get("kind", "weapon"))
+	bins.show_bins(tinker.bench.bins, _fresh(), tinker.fits, item.get("kind", "weapon"))
 	for place: String in tinker.drawing.sockets:
 		tinker.drawing.sockets[place].open = tab == BINS and bins.place == place
 	tinker.drawing.queue_redraw()
@@ -209,6 +225,6 @@ func _hint(words: String) -> void:
 	var label := Label.new()
 	label.theme_type_variation = "FaintLabel"
 	label.text = words
-	label.custom_minimum_size.x = 800
+	label.custom_minimum_size.x = _panel.size.x - 36
 	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_cards.add_child(label)

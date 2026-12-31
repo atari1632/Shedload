@@ -1,0 +1,46 @@
+shader_type spatial;
+render_mode blend_mix, depth_draw_never, cull_back;
+// Rivers and floods. It's clearer where it's shallow, and foams along its edges.
+#include "res://app/battle/land/marks.gdshaderinc"
+
+uniform sampler2D ripples : repeat_enable, filter_linear_mipmap_anisotropic;
+uniform sampler2D under_it : hint_depth_texture, filter_nearest, repeat_disable;
+uniform vec3 shallow : source_color = vec3(0.30, 0.52, 0.48);
+uniform vec3 deep : source_color = vec3(0.05, 0.17, 0.20);
+uniform vec3 foam : source_color = vec3(0.86, 0.92, 0.86);
+
+varying vec3 place;
+
+void vertex() {
+	place = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec2 p = place.xz;
+	float z = texture(under_it, SCREEN_UV).r;
+	vec4 there = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, z, 1.0);
+	there.xyz /= there.w;
+	vec3 bottom = (INV_VIEW_MATRIX * vec4(there.xyz, 1.0)).xyz;
+	float down = clamp(place.y - bottom.y, 0.0, 1.0);
+
+	vec4 a = texture(ripples, p * 0.34 + vec2(TIME * 0.021, TIME * 0.043));
+	vec4 b = texture(ripples, p * 0.71 + vec2(-TIME * 0.035, TIME * 0.026));
+	vec2 lean = (a.rg - 0.5) * 1.0 + (b.ba - 0.5) * 0.8;
+	vec3 n = normalize(vec3(-lean.x * 0.42, 1.0, -lean.y * 0.42));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
+
+	float much = 1.0 - exp(-down * 11.0);
+	vec3 made = mix(shallow, deep, smoothstep(0.03, 0.3, down));
+	float waves = sin(down * 95.0 - TIME * 1.6 + a.r * 7.0) * 0.5 + 0.5;
+	float edge = smoothstep(0.055, 0.0, down) * (0.35 + 0.65 * smoothstep(0.35, 0.75, waves + b.g * 0.4));
+	float crest = smoothstep(0.74, 0.86, a.g * 0.55 + b.r * 0.55) * 0.18;
+	made = mix(made, foam, clamp(edge * 0.8 + crest, 0.0, 1.0));
+
+	vec4 over = marks(p + lean * 0.02, TIME);
+	ALBEDO = mix(made, over.rgb * 0.8, over.a * 0.8);
+	EMISSION = over.rgb * over.a * over.a * 0.5;
+	ROUGHNESS = mix(0.07, 0.6, clamp(edge + over.a * 0.6, 0.0, 1.0));
+	SPECULAR = 0.6;
+	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 4.0);
+	ALPHA = clamp(max(much * 0.86 + 0.12 + rim * 0.3, over.a * 0.9), 0.0, 1.0) * smoothstep(0.0, 0.006, down);
+}
