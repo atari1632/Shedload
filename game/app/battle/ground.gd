@@ -3,8 +3,9 @@ extends RefCounted
 ## The painted ground, from the pictures in `res://art/ground` and `res://art/props`.
 ## `Field` asks for it a tile at a time, and draws it in shapes itself if there are none.
 ##
-## Every kind of ground has a strip of tiles, `<kind>.png`. `<kind>_edge.png` is its ragged
-## edge, which is laid over a lower kind next to it, and `<kind>_lip.png` hangs over a drop.
+## Each biome has a folder of its own, `ground/<biome>`. In it, every kind of ground has a
+## strip of tiles, `<kind>.png`. `<kind>_edge.png` is its ragged edge, which is laid over a
+## lower kind next to it, and `<kind>_lip.png` hangs over a drop.
 
 const SIZE := Vector2(64, 40)
 ## The middle of a tile, in its picture.
@@ -14,16 +15,22 @@ const EDGE := -32.0
 const KINDS := ["grass", "road", "mud", "water"]
 ## Which kind lies over which.
 const RANK := {"water": 0, "road": 1, "mud": 2, "grass": 3, "lush": 3}
-## Where each picture stands on its tile, from the bottom of its middle.
-const FEET := {"tree": Vector2(40, 72), "scrub": Vector2(32, 44), "rock": Vector2(32, 47), "cache": Vector2(32, 44)}
+## Where each picture stands on its tile, from the bottom of its middle. art/pack.py puts
+## every biome's pictures at the same place but the first's.
+const FEET := {"tree": Vector2(40, 66), "scrub": Vector2(40, 60), "rock": Vector2(40, 60), "cache": Vector2(32, 44)}
+const FIRST_FEET := {"tree": Vector2(40, 72), "scrub": Vector2(32, 44), "rock": Vector2(32, 47), "cache": Vector2(32, 44)}
 
 
 static func painted() -> bool:
-	return Art.has("ground/grass")
+	return Art.has("ground/%s/grass" % Biome.PLAIN)
 
 
 static func kind(field: Field, cell: Vector2i) -> String:
 	return "lush" if field.ground(cell) == 0 and field.high(cell) else KINDS[field.ground(cell)]
+
+
+static func _sheet(field: Field, name: String) -> String:
+	return "ground/%s/%s" % [field.biome, name]
 
 
 static func draw(row: CanvasItem, field: Field, cell: Vector2i) -> void:
@@ -36,24 +43,24 @@ static func draw(row: CanvasItem, field: Field, cell: Vector2i) -> void:
 		var next := cell + side
 		var low := EDGE if not field.has(next) else (0.0 if field.ramp(next) else field.height(next))
 		if low < up:
-			_drop(row, cell, middle, left, up - low)
+			_drop(row, field, cell, middle, left, up - low)
 			hanging.append(left)
-	_frame(row, "ground/" + here, SIZE, middle - MIDDLE, Field._luck(cell, 70))
+	_frame(row, _sheet(field, here), SIZE, middle - MIDDLE, Field._luck(cell, 70))
 	_edges(row, field, cell, here)
 	for left in hanging:
 		if here != "water":
 			var which := (0 if left else 1) + (2 if Field._luck(cell, 72) < 0.5 else 0)
-			_piece(row, "ground/%s_lip" % here, FACE, middle - Vector2(32 if left else 0, 0), which)
+			_piece(row, _sheet(field, here + "_lip"), FACE, middle - Vector2(32 if left else 0, 0), which)
 	_foot_shade(row, field, cell, middle)
 	if field.ramp(cell):
 		_ramp(row, field, cell, here)
 
 
 ## The side of a drop, 16 pixels at a time.
-static func _drop(row: CanvasItem, cell: Vector2i, middle: Vector2, left: bool, tall: float) -> void:
+static func _drop(row: CanvasItem, field: Field, cell: Vector2i, middle: Vector2, left: bool, tall: float) -> void:
 	var done := 0.0
 	while done < tall:
-		var sheet := "ground/wall" if done == 0.0 else "ground/deep_wall"
+		var sheet := _sheet(field, "wall" if done == 0.0 else "deep_wall")
 		var h := minf(16.0, tall - done)
 		var at := middle + Vector2(-32 if left else 0, done)
 		var slope := Vector2(32, 16) if left else Vector2(32, -16)
@@ -83,7 +90,7 @@ static func _edges(row: CanvasItem, field: Field, cell: Vector2i, here: String) 
 		if RANK[over] <= RANK[here] or (here == "water" and side.y < 0):
 			continue
 		var corner := (0 if side.x > 0 else 1) if side.y > 0 else (2 if side.x < 0 else 3)
-		_piece(row, "ground/%s_edge" % over, SIZE, Iso.middle(cell, up) - MIDDLE, corner + (4 if Field._luck(cell, 90 + way) < 0.5 else 0))
+		_piece(row, _sheet(field, over + "_edge"), SIZE, Iso.middle(cell, up) - MIDDLE, corner + (4 if Field._luck(cell, 90 + way) < 0.5 else 0))
 
 
 ## A little shade at the bottom of a ledge.
@@ -106,7 +113,7 @@ static func _ramp(row: CanvasItem, field: Field, cell: Vector2i, here: String) -
 		if field.high(cell + Iso.ahead(way)):
 			to = way
 	var flat := Iso.middle(cell) - MIDDLE
-	var tile := int(Field._luck(cell, 70) * _count("ground/" + here, SIZE))
+	var tile := int(Field._luck(cell, 70) * _count(_sheet(field, here), SIZE))
 	for i in 4:
 		var block := Models.Block.new(Vector3(-0.5 + i * 0.25, -0.5, i * 4), Vector3(0.5, 0.5, i * 4 + 4), Color.WHITE).turned(to)
 		var lo := Vector2(block.lo.x, block.lo.y)
@@ -126,21 +133,23 @@ static func _ramp(row: CanvasItem, field: Field, cell: Vector2i, here: String) -
 				q = swap
 			var left := q.y > p.y
 			var at := Vector2(p.x, p.y if left else q.y)
-			_quad(row, "ground/wall", FACE, 0 if left else 1, [p, q, q + Vector2(0, 4), p + Vector2(0, 4)], at - Vector2(0, 0 if left else 16 - (p.y - q.y)))
+			_quad(row, _sheet(field, "wall"), FACE, 0 if left else 1, [p, q, q + Vector2(0, 4), p + Vector2(0, 4)], at - Vector2(0, 0 if left else 16 - (p.y - q.y)))
 		var corners: Array[Vector2] = []
 		for corner: Vector2 in [lo, Vector2(hi.x, lo.y), hi, Vector2(lo.x, hi.y)]:
 			corners.append(Iso.at(middle + corner, top))
-		_quad(row, "ground/" + here, SIZE, tile, corners, flat - Vector2(0, top), Color(0.9, 0.9, 0.9).lerp(Color(1.08, 1.08, 1.08), i / 3.0))
+		_quad(row, _sheet(field, here), SIZE, tile, corners, flat - Vector2(0, top), Color(0.9, 0.9, 0.9).lerp(Color(1.08, 1.08, 1.08), i / 3.0))
 
 
 ## Something that stands on a tile. `luck` picks which.
-static func prop(row: CanvasItem, name: String, cell: Vector2i, up: float, fade := 1.0) -> void:
-	var sheet := Art.picture("props/" + name)
+static func prop(row: CanvasItem, field: Field, name: String, cell: Vector2i, up: float, fade := 1.0) -> void:
+	var path := "props/cache" if name == "cache" else "props/%s/%s" % [field.biome, name]
+	var foot: Vector2 = (FIRST_FEET if field.biome == Biome.PLAIN else FEET)[name]
+	var sheet := Art.picture(path)
 	var size := Vector2(sheet.get_height(), sheet.get_height())
-	var which := int(Field._luck(cell, 73) * _count("props/" + name, size))
+	var which := int(Field._luck(cell, 73) * _count(path, size))
 	var flip := -1 if Field._luck(cell, 74) < 0.5 and name != "cache" else 1
 	row.draw_set_transform(Iso.middle(cell, up), 0, Vector2(flip, 1))
-	row.draw_texture_rect_region(sheet, Rect2(-FEET[name], size), Rect2(Vector2(which * size.x, 0), size), Color(1, 1, 1, fade))
+	row.draw_texture_rect_region(sheet, Rect2(-foot, size), Rect2(Vector2(which * size.x, 0), size), Color(1, 1, 1, fade))
 	row.draw_set_transform(Vector2.ZERO)
 
 

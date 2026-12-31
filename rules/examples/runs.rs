@@ -1,7 +1,8 @@
 //! Plays many whole runs automatically, and says how far they get.
 //!
-//!     cargo run --release --example runs -- <how many> [expert|careful|clumsy] [all] [rich]
+//!     cargo run --release --example runs -- <how many> [expert|careful|clumsy] [all] [rich] [area=<id>]
 //!
+//! They're in the first area, unless another is named.
 //! Each starts with a random mech made of plain components, or of any at all with `all`.
 //! `rich` starts with everything built in the garage.
 
@@ -24,12 +25,13 @@ fn main() {
     let scrap = if has("rich") { 30 } else { 0 };
     let all = has("all");
     let loaded = Content::load(Path::new("game/content")).expect("good scripts");
+    let area = args.iter().find_map(|a| a.strip_prefix("area=")).map_or_else(|| loaded.areas[0].id.clone(), String::from);
     let results = Mutex::new(Vec::new());
     let threads = std::thread::available_parallelism().map_or(4, |n| (n.get() - 2).max(1)) as u64;
     let began = std::time::Instant::now();
     std::thread::scope(|scope| {
         for t in 0..threads {
-            let (loaded, results) = (&loaded, &results);
+            let (loaded, results, area) = (&loaded, &results, &area);
             scope.spawn(move || {
                 let content = Arc::new(loaded.clone());
                 for seed in (t..count).step_by(threads as usize) {
@@ -44,7 +46,7 @@ fn main() {
                         bench = any_mech(&content, &mut dice);
                     }
                     let ids = [Part::Chassis, Part::Body, Part::Left, Part::Right].map(|p| bench.item(p).expect("all but the roof").main(&content).id.clone());
-                    let start = Start { ticket: 1, chapter: content.chapters[0].id.clone(), seed, bench, scrap, van: 10 };
+                    let start = Start { ticket: 1, area: area.clone(), seed, bench, scrap, van: 10 };
                     let mut run = Run::new(&content, start).expect("a good start");
                     let report = planner::play_run(&mut run, player, |_| {});
                     results.lock().expect("no panics").push((ids, report));

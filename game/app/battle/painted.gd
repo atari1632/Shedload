@@ -193,6 +193,21 @@ static func portrait(name: String, coat := Coats.on) -> Texture2D:
 	return cut
 
 
+## An enemy by itself, by its id. A mech like yours is shown by its body, in their paint.
+static func foe(id: String) -> Texture2D:
+	if not _facts("foe_" + id, "front").is_empty():
+		return portrait("foe_" + id, "")
+	var name := "body_hauler"
+	var facts := _facts(name, "front")
+	var sheet := Art.picture("machines/%s_front_enemy" % name)
+	if facts.is_empty() or sheet == null or not id in ["warden", "rival"]:
+		return null
+	var cut := AtlasTexture.new()
+	cut.atlas = sheet
+	cut.region = Rect2(facts.box[0], facts.box[1], facts.box[2], facts.box[3])
+	return cut
+
+
 static func _facts(name: String, view: String) -> Dictionary:
 	if _joints.is_empty():
 		_joints = JSON.parse_string(FileAccess.get_file_as_string(JOINTS)) if FileAccess.file_exists(JOINTS) else {"none": {}}

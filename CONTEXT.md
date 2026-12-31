@@ -135,12 +135,28 @@ _Avoid_: Trap, effect, zone
 ### The road
 
 **Run**:
-One attempt at a chapter, from the garage to the last map, the drive home or the loss of the mech.
+One attempt at an area, from the garage to the last map, the drive home or the loss of the mech.
 _Avoid_: Campaign, expedition, playthrough
 
-**Chapter**:
-A stretch of country with its own look, enemies and missions, which one run takes place in.
-_Avoid_: World, biome, act
+**Area**:
+A stretch of country with its own biome, enemies, missions and boss, which one run takes place in. There are ten.
+_Avoid_: Chapter, level, stage, zone, world
+
+**World map**:
+The screen with every area and the roads between them, where the van is driven from one to the next.
+_Avoid_: Map (that's a strip of tiles), overworld
+
+**Cleared**:
+An area where a run has been won. It stays cleared, and can be gone back to.
+_Avoid_: Completed, beaten, unlocked
+
+**Open**:
+An area the van can drive to, because one next to it has been cleared.
+_Avoid_: Unlocked, available
+
+**Biome**:
+What an area is painted with: its ground, what stands on it and what's in the air. It changes no rules.
+_Avoid_: Theme, tileset, terrain
 
 **Map**:
 One strip of tiles, crossed from its start to its far edge.
@@ -159,7 +175,7 @@ The one of four directions the mech or an enemy looks in, which decides where it
 _Avoid_: Orientation, heading
 
 **Ground**:
-What a tile is made of: grass, road, mud or water.
+What a tile is made of: grass, road, mud or water, whatever the biome paints them as. Lava is water.
 _Avoid_: Terrain, surface
 
 **Ledge**:
@@ -196,9 +212,13 @@ _Avoid_: Idle, inactive, dormant
 An enemy with no weapon, that does something for the others.
 _Avoid_: Support, healer
 
+**Boss**:
+The one large enemy that an area's last map is about. All but the Warden have two attacks, and use them by turns.
+_Avoid_: Elite, guardian
+
 **Rival**:
 Another tinkerer's mech, built from the same components as yours, and never the same twice.
-_Avoid_: Boss, elite
+_Avoid_: Elite
 
 **Ally**:
 Something a weapon lets out that fights on the mech's side, mostly.
@@ -223,7 +243,7 @@ The stop between two maps of a run, where the mech is repaired and rebuilt.
 _Avoid_: Shop, garage, camp
 
 **Van**:
-What holds the spare components on a run. It always gets home.
+What carries the mech to an area, and holds the spare components on a run. It always gets home.
 _Avoid_: Bag, backpack, stash
 
 **Driving home**:
@@ -250,9 +270,14 @@ _Avoid_: Loadout, preset, build
 One of the eight colours the mech can be painted.
 _Avoid_: Skin, theme, livery
 
+**Save**:
+One of the three games that can be kept: a garage, how far it has got, and any unfinished run.
+_Avoid_: Slot (except in code), profile, file
+
 ## Relationships
 
-- A **Run** is one **Chapter**, which is a series of **Maps** with a **Workshop** between each two
+- A **Run** is in one **Area**, which is a series of **Maps** with a **Workshop** between each two
+- An **Area** has exactly one **Biome**, and is **Open** once any one of the areas it's reached from is **Cleared**
 - A **Map** has exactly one **Mission**
 - A **Mech** has exactly one **Chassis**, one **Body**, and up to two **Weapons**, or three if its **Body** has a roof mount. A roof **Weapon** is always light
 - A **Part** has one main **Component**, a **Frame** or a **Type**, which decides its other **Places**

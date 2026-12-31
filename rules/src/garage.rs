@@ -1,9 +1,11 @@
 //! Home. What's in the bins, what's been built, and the mech for the next run.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::build::{Bench, Tinker, tidy};
 use crate::content::Content;
+use crate::parts::Area;
 use crate::run::{Ending, Run, Start, without};
 
 pub const MOST_BLUEPRINTS: usize = 8;
@@ -68,6 +70,8 @@ pub struct Homecoming {
     /// New components, and those that went down with the mech, by id.
     pub pieces: Vec<String>,
     pub lost: Vec<String>,
+    /// Areas that can be driven to now and couldn't before, by id.
+    pub opened: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,6 +86,10 @@ pub struct Garage {
     pub blueprints: Vec<Blueprint>,
     /// What's meant to go along on the next run, by id.
     pub(crate) spares: Vec<String>,
+    /// Areas that have been cleared, by id, and how many times.
+    pub(crate) cleared: BTreeMap<String, u32>,
+    /// The area the van is parked in, by id. Nothing means the first.
+    pub(crate) here: String,
     /// What colour the mech is painted. The screens know what each one looks like.
     pub paint: String,
 }
@@ -93,7 +101,7 @@ fn no<T>(words: impl Into<String>) -> Result<T, String> {
 impl Garage {
     pub fn new(content: &Content) -> Garage {
         let bench = Bench::new(content, &["strider"], &["hauler"], [&["scattergun"], &["laser"], &[]]).expect("the parts a game starts with");
-        let mut garage = Garage { cores: 0, runs: 0, won: 0, levels: [0; Upgrade::ALL.len()], bench, blueprints: Vec::new(), spares: Vec::new(), paint: String::new() };
+        let mut garage = Garage { cores: 0, runs: 0, won: 0, levels: [0; Upgrade::ALL.len()], bench, blueprints: Vec::new(), spares: Vec::new(), cleared: BTreeMap::new(), here: String::new(), paint: String::new() };
         content.starters.iter().for_each(|id| garage.bench.give(content, id));
         garage
     }
@@ -237,14 +245,58 @@ impl Garage {
         Ok(())
     }
 
+    // ---- The world map ----
+
+    /// How many times an area has been cleared.
+    pub fn cleared(&self, area: &str) -> u32 {
+        self.cleared.get(area).copied().unwrap_or(0)
+    }
+
+    /// Whether the van can drive to an area: one of the roads to it has been cleared, and
+    /// enough of the country has.
+    pub fn open(&self, content: &Content, area: &Area) -> bool {
+        let done = |a: &Area| self.cleared(&a.id) > 0;
+        done(area) || (area.from.is_empty() || area.from.iter().any(|f| done(&content.areas[*f]))) && self.left_to_clear(content, area) == 0
+    }
+
+    /// How many more areas have to be cleared, anywhere, before this one can open.
+    pub fn left_to_clear(&self, content: &Content, area: &Area) -> usize {
+        area.needs.saturating_sub(content.areas.iter().filter(|a| self.cleared(&a.id) > 0).count())
+    }
+
+    /// Where the van is parked.
+    pub fn here<'a>(&self, content: &'a Content) -> Option<&'a Area> {
+        content.find_area(&self.here).or(content.areas.first())
+    }
+
+    /// Drives the van to another area.
+    pub fn travel(&mut self, content: &Content, area: &str) -> Result<(), String> {
+        let to = content.find_area(area).ok_or("There's no such area.")?;
+        if !self.open(content, to) {
+            return no("There's no way there yet.");
+        }
+        self.here = to.id.clone();
+        Ok(())
+    }
+
+    /// Opens every road, for trying it all out.
+    pub fn open_up(&mut self, content: &Content) {
+        for area in &content.areas {
+            self.cleared.entry(area.id.clone()).or_insert(1);
+        }
+    }
+
     // ---- Runs ----
 
-    pub fn set_out(&self, content: &Arc<Content>, chapter: &str, seed: u64) -> Result<Run, String> {
+    pub fn set_out(&self, content: &Arc<Content>, area: &str, seed: u64) -> Result<Run, String> {
+        if content.find_area(area).is_some_and(|a| !self.open(content, a)) {
+            return no("There's no way there yet.");
+        }
         let mut bench = self.bench.bare();
         bench.bins = self.van();
         Run::new(content, Start {
             ticket: self.runs + 1,
-            chapter: chapter.into(),
+            area: area.into(),
             seed,
             bench,
             scrap: STORES * self.level(Upgrade::Stores),
@@ -263,7 +315,12 @@ impl Garage {
         let Some(ending) = run.over().filter(|_| self.expects(run)) else { return Homecoming::default() };
         self.runs += 1;
         self.won += u32::from(ending == Ending::Won);
-        let home = Homecoming { cores: run.cores(), pieces: run.brought(), lost: run.lost() };
+        let shut: Vec<&Area> = content.areas.iter().filter(|a| !self.open(content, a)).collect();
+        if ending == Ending::Won {
+            *self.cleared.entry(run.start().area.clone()).or_default() += 1;
+        }
+        let opened = shut.into_iter().filter(|a| self.open(content, a)).map(|a| a.id.clone()).collect();
+        let home = Homecoming { cores: run.cores(), pieces: run.brought(), lost: run.lost(), opened };
         self.cores += home.cores;
         // Whatever set out isn't here any more, but for what has just come back.
         let mut all = without(self.bench.everything(content), &run.start().bench.everything(content));

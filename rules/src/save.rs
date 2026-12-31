@@ -17,8 +17,10 @@ use crate::parts::{Part, Side};
 use crate::run::{Choice, Run, Start};
 
 /// Change this whenever old saved runs would no longer play out the same way.
-const RUN_VERSION: u32 = 5;
-const GARAGE_VERSION: u32 = 3;
+const RUN_VERSION: u32 = 6;
+const GARAGE_VERSION: u32 = 4;
+/// The last garage from when there was only one area. It's the same but for the world map.
+const ONE_AREA: u32 = 3;
 /// The last garage that had two of everything. Its mech and blueprints still count.
 const STOCKED: u32 = 2;
 /// The last garage that was made of ready-made parts. Its cores and upgrades still count.
@@ -192,14 +194,20 @@ fn fingerprint(content: &Content) -> u64 {
 pub fn run_text(run: &Run) -> String {
     let start = run.start();
     let mut body = format!(
-        "content {:016x}\nticket {}\nchapter {}\nseed {}\nscrap {}\nvan {}\nspares {}\n{}",
-        fingerprint(run.content()), start.ticket, start.chapter, start.seed, start.scrap, start.van, start.bench.bins.join(","), bench_text(&start.bench)
+        "content {:016x}\nticket {}\narea {}\nseed {}\nscrap {}\nvan {}\nspares {}\n{}",
+        fingerprint(run.content()), start.ticket, start.area, start.seed, start.scrap, start.van, start.bench.bins.join(","), bench_text(&start.bench)
     );
     for choice in run.choices() {
         let _ = writeln!(body, "{}", choice_text(choice));
     }
     let _ = writeln!(body, "standing {:016x}", standing(run));
     seal("run", RUN_VERSION, &body)
+}
+
+/// The area a saved run is in, by id, without loading it.
+pub fn run_area(text: &str) -> Option<String> {
+    let lines = unseal(text, "run", RUN_VERSION).ok()?;
+    lines.iter().map(|l| split(l)).find(|l| l.0 == "area").map(|l| l.1.to_string())
 }
 
 /// Loads a run by making every choice in it again.
@@ -213,14 +221,14 @@ pub fn read_run(content: &Arc<Content>, text: &str) -> Result<Run, String> {
         return Err("The game's parts, enemies or maps have changed since this was saved.".into());
     }
     let ticket = number(next("ticket")?)?;
-    let chapter = next("chapter")?.to_string();
+    let area = next("area")?.to_string();
     let seed = number(next("seed")?)?;
     let scrap = number(next("scrap")?)?;
     let van = number(next("van")?)?;
     let spares = next("spares")?;
     let mut bench = read_bench(content, &mut lines)?;
     spares.split(',').for_each(|id| bench.give(content, id));
-    let mut run = Run::new(content, Start { ticket, chapter, seed, bench, scrap, van })?;
+    let mut run = Run::new(content, Start { ticket, area, seed, bench, scrap, van })?;
     for line in lines.by_ref() {
         if let ("standing", was) = split(line) {
             return if was == format!("{:016x}", standing(&run)) { Ok(run) } else { damaged() };
@@ -237,6 +245,12 @@ pub fn garage_text(garage: &Garage) -> String {
     for upgrade in Upgrade::ALL {
         let _ = writeln!(body, "level {} {}", upgrade.id(), garage.level(upgrade));
     }
+    if !garage.here.is_empty() {
+        let _ = writeln!(body, "here {}", garage.here);
+    }
+    for (area, times) in &garage.cleared {
+        let _ = writeln!(body, "cleared {area} {times}");
+    }
     if !garage.paint.is_empty() {
         let _ = writeln!(body, "paint {}", garage.paint);
     }
@@ -252,6 +266,13 @@ pub fn garage_text(garage: &Garage) -> String {
         let _ = write!(body, "blueprint {}\n{}", plan.name, bench_text(&plan.bench));
     }
     seal("garage", GARAGE_VERSION, &body)
+}
+
+/// Every run it had won was won in the first area, because there was only that one.
+fn one_area(content: &Content, garage: &mut Garage) {
+    if let Some(first) = content.areas.first().filter(|_| garage.won > 0) {
+        garage.cleared.insert(first.id.clone(), garage.won);
+    }
 }
 
 /// Loads a garage, and puts right anything the scripts no longer allow.
@@ -275,10 +296,13 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
                 _ => {}
             }
         }
+        one_area(content, &mut garage);
         return Ok(garage);
     }
     let stocked = unseal(text, "garage", STOCKED);
-    let (older, lines) = (stocked.is_ok(), stocked.or_else(|_| unseal(text, "garage", GARAGE_VERSION))?);
+    let older = stocked.is_ok();
+    let before = stocked.or_else(|_| unseal(text, "garage", ONE_AREA));
+    let (no_map, lines) = (before.is_ok(), before.or_else(|_| unseal(text, "garage", GARAGE_VERSION))?);
     let mut lines = lines.into_iter();
     let starters = std::mem::take(&mut garage.bench.bins);
     let mut bins = Vec::new();
@@ -292,6 +316,11 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
                 let (id, level) = split(rest);
                 let upgrade = Upgrade::find(id).ok_or(DAMAGED)?;
                 garage.levels[upgrade as usize] = number::<i32>(level)?.clamp(0, upgrade.costs().len() as i32);
+            }
+            "here" => garage.here = rest.into(),
+            "cleared" => {
+                let (id, times) = split(rest);
+                garage.cleared.insert(id.into(), number(times)?);
             }
             "paint" => garage.repaint(rest).or_else(|_| damaged())?,
             "mech" => garage.bench = read_bench(content, &mut lines)?,
@@ -308,6 +337,11 @@ pub fn read_garage(content: &Content, text: &str) -> Result<Garage, String> {
             }
             _ => return damaged(),
         }
+    }
+    // An area the scripts no longer have can't be gone back to.
+    garage.cleared.retain(|id, _| content.find_area(id).is_some());
+    if no_map {
+        one_area(content, &mut garage);
     }
     if older {
         // It keeps the mech it was building, and starts collecting from there.

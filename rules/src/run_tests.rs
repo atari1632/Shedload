@@ -4,7 +4,7 @@ use crate::{Garage, Place, planner, read_run, run_text};
 
 fn start(seed: u64) -> Start {
     let bench = Bench::new(&CONTENT, &["strider"], &["hauler"], [&["scattergun"], &["laser"], &[]]).unwrap();
-    Start { ticket: 1, chapter: "overgrown_war".into(), seed, bench, scrap: 0, van: 10 }
+    Start { ticket: 1, area: "overgrown_war".into(), seed, bench, scrap: 0, van: 10 }
 }
 
 /// A run whose first map has just been finished, with this much armour lost.

@@ -3,7 +3,8 @@ extends SceneTree
 ##
 ##     WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/shoot.gd -- <folder> [seed=3] [up]
 ##
-## With `run`, it shows the garage and a whole run, with `bench` only the bench, the montage
+## With `menu`, it shows the menu, the saves and the world map, and with `areas` a battle in
+## each area, or only in `area=<id>`. With `run`, or `run in=<id>` for somewhere else, it shows the garage and a whole run, with `bench` only the bench, the montage
 ## and the test range, with `effects` one of each kind of shot, with `rare` whatever is too
 ## daft to be sold in a shop, with `gadgets` bodies, chassis and what gadgets do, and without
 ## any of them, one battle.
@@ -20,9 +21,25 @@ func _initialize() -> void:
 	Iso.down = not words.has("up")
 	root.size = Vector2i(1280, 800)
 	var app: App = load("res://app/app.tscn").instantiate()
-	app.saves.folder = OwnFolder.make("shoot")
+	app.saves.folder = OwnFolder.make("shoot").path_join("saves")
 	root.add_child(app)
 	await process_frame
+	if words.has("menu"):
+		await _shoot_menu(app)
+		OwnFolder.clear(app.saves.folder.get_base_dir())
+		quit()
+		return
+	app.play(1)
+	await process_frame
+	var only := Array(words).filter(func(w: String) -> bool: return w.begins_with("area="))
+	if words.has("areas") or not only.is_empty():
+		app.game.stock_up()
+		for area: Dictionary in app.game.catalogue().areas:
+			if only.is_empty() or only.has("area=" + area.id):
+				await _shoot_area(app, area)
+		OwnFolder.clear(app.saves.folder.get_base_dir())
+		quit()
+		return
 	if words.has("run"):
 		Motion.speed = 0.0
 		seed(5)
@@ -30,7 +47,7 @@ func _initialize() -> void:
 			if word.begins_with("luck="):
 				seed(int(word))
 		await _shoot_run(app)
-		OwnFolder.clear(app.saves.folder)
+		OwnFolder.clear(app.saves.folder.get_base_dir())
 		quit()
 		return
 	app.game.stock_up()
@@ -38,22 +55,22 @@ func _initialize() -> void:
 		(app.screen as GarageScreen).refresh()
 	if words.has("bench"):
 		await _shoot_bench(app)
-		OwnFolder.clear(app.saves.folder)
+		OwnFolder.clear(app.saves.folder.get_base_dir())
 		quit()
 		return
 	if words.has("rare"):
 		await _shoot_rare(app)
-		OwnFolder.clear(app.saves.folder)
+		OwnFolder.clear(app.saves.folder.get_base_dir())
 		quit()
 		return
 	if words.has("gadgets"):
 		await _shoot_gadgets(app)
-		OwnFolder.clear(app.saves.folder)
+		OwnFolder.clear(app.saves.folder.get_base_dir())
 		quit()
 		return
 	if words.has("effects"):
 		await _shoot_effects(app)
-		OwnFolder.clear(app.saves.folder)
+		OwnFolder.clear(app.saves.folder.get_base_dir())
 		quit()
 		return
 	if app.screen is GarageScreen:
@@ -87,7 +104,7 @@ func _initialize() -> void:
 			screen._guard = PressGuard.new()
 	await _shoot("end")
 	print("mistakes: ", screen.mistakes)
-	OwnFolder.clear(app.saves.folder)
+	OwnFolder.clear(app.saves.folder.get_base_dir())
 	quit()
 
 
@@ -301,7 +318,14 @@ func _shoot_run(app: App) -> void:
 	garage.turn_to("paint")
 	garage._cards.get_child(4).pressed.emit()
 	await _shoot("paint")
-	garage.set_out()
+	(app.screen as GarageScreen).set_out()
+	for word in OS.get_cmdline_user_args():
+		if word.begins_with("in="):
+			app.game.stock_up()
+			app.go(MapScreen.new())
+			(app.screen as MapScreen).pick(word.trim_prefix("in="))
+	await _shoot("map")
+	(app.screen as MapScreen).set_out()
 	var seen := {}
 	for step in 400:
 		if app.screen is BattleScreen:
@@ -351,6 +375,50 @@ func _shoot_run(app: App) -> void:
 		else:
 			await _shoot("result")
 			return
+
+
+func _shoot_menu(app: App) -> void:
+	var menu: MenuScreen = app.screen
+	await _shoot("first")
+	menu.begin(1)
+	await _shoot("briefing")
+	app.game.stock_up()
+	app.save()
+	app.go(MapScreen.new())
+	var map: MapScreen = app.screen
+	await _shoot("map")
+	map.pick("bad_water")
+	await create_timer(0.8).timeout
+	await _shoot("driving")
+	await create_timer(3.0).timeout
+	for id: String in ["the_works", "cinder_peak"]:
+		map.pick(id)
+		await create_timer(2.5).timeout
+		await _shoot(id)
+	app.play(2)
+	app.save()
+	app.go(MapScreen.new())
+	await _shoot("map-at-first")
+	(app.screen as MapScreen).pick("the_works")
+	await create_timer(1.5).timeout
+	await _shoot("closed")
+	app.go(MenuScreen.new())
+	await _shoot("menu")
+	(app.screen as MenuScreen).show_saves()
+	await _shoot("saves")
+
+
+## A battle in one area: the start, everybody who lives there, and the boss.
+func _shoot_area(app: App, area: Dictionary) -> void:
+	app.go(BattleScreen.new(), {"mission": area.maps[-1].id, "drive": true, "seed": 3})
+	var screen: BattleScreen = app.screen
+	await create_timer(0.3).timeout
+	await _shoot(area.id)
+	for unit: Dictionary in screen.view.units:
+		if unit.kind == area.boss.id:
+			screen.field.look(unit.cell, true)
+			screen.point_at(unit.cell)
+			await _shoot(area.id + "-boss")
 
 
 func _shoot_gadgets(app: App) -> void:

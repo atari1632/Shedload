@@ -1,5 +1,6 @@
 extends SceneTree
-## Uses the garage and plays whole runs through the real screens, without a window. The
+## Uses the menu, the garage and the map, and plays whole runs in one area after another,
+## all through the real screens and without a window. The
 ## rules' own careful player picks the moves, and the screens make them. The game is
 ## closed and opened again on the way, and must come back exactly as it was.
 ##
@@ -9,12 +10,14 @@ const OwnFolder := preload("res://tests/own_folder.gd")
 const Pointer := preload("res://tests/pointer.gd")
 
 var app: App
-var _folder := OwnFolder.make("run")
+var _own := OwnFolder.make("run")
+var _folder := _own.path_join("saves")
 var _pointer := Pointer.new(root)
 var _wrong: Array[String] = []
 var _where := ""
+var _going_to := "overgrown_war"
 var _driving := false      ## Home, from the next workshop.
-var _count := {"won": 0, "lost": 0, "drove home": 0, "opened again": 0, "maps": 0, "taken": 0, "bought": 0, "sold": 0, "repaired": 0, "fitted": 0}
+var _count := {"won": 0, "lost": 0, "drove home": 0, "opened again": 0, "maps": 0, "taken": 0, "bought": 0, "sold": 0, "repaired": 0, "fitted": 0, "areas": 0}
 
 
 func _initialize() -> void:
@@ -36,10 +39,13 @@ func _initialize() -> void:
 	await _pack_the_van()
 	_where = "Building"
 	await _build_and_fight()
+	var areas: Array = app.game.catalogue().areas
 	for i in runs:
 		seed(first + i)
 		_where = "Run %d" % (first + i)
+		_going_to = areas[(first - 7 + i) % areas.size()].id      # From the first, unless told otherwise.
 		await _play_run()
+	_going_to = areas[0].id
 	_where = "Driving home"
 	seed(first)
 	await _play_run(true)
@@ -49,6 +55,8 @@ func _initialize() -> void:
 	await _give_up()
 	_where = "Upgrades"
 	await _spend()
+	_where = "The other saves"
+	await _use_slots()
 	_where = "Saves"
 	await _break_saves()
 	print(_count)
@@ -56,7 +64,7 @@ func _initialize() -> void:
 		_check(runs < 3 or _count[what] > 0, "nothing was %s." % what)
 	for each in _wrong:
 		printerr(each)
-	OwnFolder.clear(_folder)
+	OwnFolder.clear(_own)
 	quit(1 if not _wrong.is_empty() else 0)
 
 
@@ -65,7 +73,7 @@ func _check(ok: bool, what: String) -> void:
 		_wrong.append("%s: %s" % [_where, what])
 
 
-## Starts the game, or closes it and starts it again.
+## Starts the game, or closes it and starts it again. Either way it's opened from the menu.
 func _open() -> void:
 	if app != null:
 		root.remove_child(app)
@@ -75,6 +83,12 @@ func _open() -> void:
 	app.saves.folder = _folder
 	root.add_child(app)
 	await _settle()
+	_check(app.screen is MenuScreen, "it didn't open at the menu.")
+	if Pointer.button(app, "Carry on") != null:
+		await _press("Carry on")
+	else:
+		await _press("New game")
+		await _press("Open the garage")
 
 
 func _settle() -> void:
@@ -136,7 +150,7 @@ func _use_garage() -> void:
 	await _press("Your bins")
 
 	await _press("Test drive")
-	await _press("Clear")
+	await _press("Clear", screen.find_children("*", "AskBox", true, false)[0])
 	_check(app.screen is BattleScreen and app.screen.view.mission == "Clear", "the test drive didn't start.")
 	await _press("Leave")
 	_check(app.screen is GarageScreen and app.game.run().is_empty(), "the test drive didn't come back.")
@@ -355,6 +369,15 @@ func _set_out() -> void:
 		await _press("Set out", app.screen.find_children("*", "AskBox", true, false)[0])
 	else:
 		await _press("Set out")
+	var map := app.screen as MapScreen
+	_check(map != null, "the map didn't open.")
+	var was: String = app.game.garage().here
+	map.pick(_going_to)
+	await _settle()
+	_check(app.game.garage().here == _going_to and map.land.van == Vector2(map._areas[_going_to].at), "the van didn't get to %s." % _going_to)
+	_count.areas += int(was != _going_to)
+	await _press("Start the run")
+	_check(app.game.run().get("area_id", "") == _going_to, "the run isn't in %s." % _going_to)
 
 
 ## Closes the game in the middle of a run, and carries on from the save.
@@ -363,11 +386,10 @@ func _reopen() -> void:
 	var bench := app.game.bench(false)
 	var view: Dictionary = app.game.view() if run.stage == "battle" else {}
 	await _open()
-	_check(app.screen is GarageScreen, "it didn't open in the garage.")
+	_check(not app.screen is GarageScreen and not app.screen is MenuScreen, "it didn't go straight back to the run.")
 	_check(app.game.run() == run and app.game.bench(false) == bench, "the run came back different.")
 	if run.stage == "battle":
 		_check(app.game.view() == view, "the battle came back different.")
-	await _press("Carry on with the run")
 
 
 func _play_turn(screen: BattleScreen) -> void:
@@ -542,6 +564,9 @@ func _give_up() -> void:
 	await _set_out()
 	await _play_turn(app.screen)
 	await _press("Leave")
+	await _press("Carry on with the run")
+	_check(app.screen is BattleScreen, "the garage didn't lead back to the run.")
+	await _press("Leave")
 	await _press("Give up the run")
 	await _press("Give up", app.screen.find_children("*", "AskBox", true, false)[0])
 	_check(app.screen is ResultScreen, "it didn't say how the run ended.")
@@ -557,6 +582,66 @@ func _spend() -> void:
 	await _press("Stores")
 	await _press("Build", app.screen.find_children("*", "AskBox", true, false)[0])
 	_check(app.game.garage().cores == before.cores - 3 and app.game.garage().upgrades[0].level == 1, "Stores wasn't built.")
+
+
+## Starts a second game beside the first, looks round the map in it, and throws it away.
+func _use_slots() -> void:
+	var first := app.game.garage()
+	var mech := app.game.bench(true)
+	await _press("Menu")
+	await _press("Saves")
+	_check(Pointer.button(app, "Throw away") != null, "the first save isn't shown.")
+	await _press("Save 2")
+	await _press("Open the garage")
+	var fresh := app.game.garage()
+	_check(fresh.runs == 0 and fresh.cores == 0 and fresh.here == "overgrown_war", "the second save didn't start from nothing.")
+	_check(fresh.areas.values().filter(func(a: Dictionary) -> bool: return a.open).size() == 1, "a new game has more than one area open.")
+	await _press("Build it")
+	await _press("Set out", app.screen.find_children("*", "AskBox", true, false)[0])
+	var map := app.screen as MapScreen
+	_check(Pointer.button(map, "Start the run") != null, "there's no starting in the first area.")
+	await _press("Low Tide")
+	_check(map.picked == "low_tide" and Pointer.button(map, "Start the run") == null, "a run could be started down a closed road.")
+	_check(app.game.garage().here == "overgrown_war", "the van went down a closed road.")
+	await _press("Overgrown War")
+	_check(Pointer.button(map, "Start the run") != null, "it couldn't go back to the first area.")
+	await _press("Back to the garage")
+	await _press("Menu")
+	await _press("Carry on")
+	_check(app.game.garage() == fresh, "carrying on didn't open the newest save.")
+	await _press("Menu")
+	await _press("Saves")
+	await _press("Save 1")
+	_check(app.game.garage() == first and app.game.bench(true) == mech, "the first save came back different.")
+
+	# With everything moving, the van takes its time.
+	Motion.speed = 8.0
+	app.go(MapScreen.new())
+	await _settle()
+	map = app.screen
+	map.pick("the_works")
+	_check(map.busy, "the van didn't set off.")
+	var waited := 0
+	while map.busy and waited < 2000:
+		waited += 1
+		await process_frame
+	Motion.speed = 0.0
+	_check(map.land.van == Vector2(map._areas.the_works.at), "the van stopped short.")
+	map.pick("overgrown_war")
+	await _press("Back to the garage")
+
+	await _press("Menu")
+	await _press("Saves")
+	var rows := app.screen.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text == "Throw away")
+	_check(rows.size() == 2, "there should be two saves to throw away, not %d." % rows.size())
+	_pointer.press(rows[1])
+	await _settle()
+	await _press("Throw it away")
+	_check(app.saves.about(app.game, 2).is_empty() and not app.saves.about(app.game, 1).is_empty(), "the wrong save was thrown away.")
+	var kept := Array(DirAccess.get_files_at(_folder + "_2")).filter(func(name: String) -> bool: return name.contains(".thrown-away-"))
+	_check(kept.size() == 1, "what was thrown away can't be got back.")
+	await _press("Save 1")
+	_check(app.game.garage() == first, "the first save went with it.")
 
 
 func _break_saves() -> void:

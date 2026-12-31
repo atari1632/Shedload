@@ -1,6 +1,7 @@
 class_name App
 extends Control
-## The whole game: loads the scripts and the saves, and shows one screen at a time.
+## The whole game: loads the scripts, opens a save, and shows one screen at a time. It
+## starts at the menu.
 ##
 ## After `--` on the command line, `mission=cross chassis=strider body=hauler
 ## left=autocannon,twin_barrel,belt right=laser seed=3` goes straight to a practice battle.
@@ -39,7 +40,6 @@ func _ready() -> void:
 		if half.size() == 2 and picked.has(half[0]):
 			picked[half[0]] = int(half[1]) if half[0] == "seed" else half[1]
 			straight = true
-	saves.open(game)
 	var kept := saves.sound_settings()
 	sound.volume = kept.volume
 	sound.muted = kept.muted
@@ -54,14 +54,31 @@ func _ready() -> void:
 	_said.z_index = 100
 	_said.modulate.a = 0.0
 	add_child(_said)
-	if saves.folder == "user://stocked":
-		game.stock_up()
-	if straight:
-		fight()
+	if straight or saves.folder == "user://stocked":
+		_open(maxi(saves.last(), 1))
+		if saves.folder == "user://stocked":
+			game.stock_up()
+		if straight:
+			fight()
+		else:
+			follow()
 	else:
-		go(GarageScreen.new())
+		go(MenuScreen.new())
+
+
+## Opens a save, and goes on from wherever it was left.
+func play(slot: int) -> void:
+	_open(slot)
+	follow()
 	for words: String in saves.notices:
 		AskBox.put(screen, "About your save", words, [["Carry on", func() -> void: pass]])
+
+
+func _open(slot: int) -> void:
+	game.new_game()
+	BenchScreen.forget()
+	saves.open(game, slot)
+	Coats.on = game.garage().paint
 
 
 ## M turns the sound off and on, on every screen.

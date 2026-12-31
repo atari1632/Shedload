@@ -96,3 +96,26 @@ You asked for PixelLab's sounds, and later for at least three versions of each, 
 | 59 | The six button sounds are sums in code, and not recordings | They're too small to be worth a recording | Easy |
 | 60 | The volume is kept apart from the garage and the run, and M turns the sound off anywhere | A new garage, or a broken save, shouldn't change how loud the game is | Easy |
 | 61 | Too hot is a boiler's whistle, and losing ends with a wheel that rolls away and falls over | You asked for comedy, not too much of it. The rest is played straight | Easy |
+
+## The country
+
+You asked for a menu, save slots, and a world map with ten areas to travel between. Each area is the run of four maps you already had, with a biome and enemies of its own.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 62 | A run is an "area" now, not a "chapter" | That's what you called it, and there's no order to read them in | Easy |
+| 63 | **Check this.** Areas open along roads, with two or three to choose from. The Works needs seven of the others first | Ten in a row would be a corridor, and ten open at once would have no way through. Nobody has to win an area they hate | Easy, `from` and `needs` in each area |
+| 64 | A cleared area can be gone back to, and pays the same again | Being stuck with a weak mech should always have a way out | Easy |
+| 65 | **Check this.** Each area adds four or five enemies and a boss that live nowhere else, and shares the rest | 48 new ones. If everything were new, there'd be nothing to know from the last area | Easy, `enemies` in each area |
+| 66 | Ground works the same everywhere. Lava, tar, acid and sea are water in the rules | Ten sets of rules would be too many to learn. Heat, darkness and the lie of the land make the places play differently | Moderate |
+| 67 | Two areas are hot, one is cold and two are dark | It makes what's in the garage matter to where you go. It's written on the map before you leave | Easy, `cooling` and `sight` |
+| 68 | A boss has two attacks and takes turns with them | One attack can be learnt in a turn. Two, for near and far, can't both be stood away from | Easy |
+| 69 | The Warden is still the first boss | It was there already, and it drops a weapon you'll want | Easy |
+| 70 | **Check this.** Three saves. The garage you had is Save 1 | Enough for a household. Your cores, bins and blueprints are kept | Easy, `SLOTS` in `saves.gd` |
+| 71 | Runs won before there was a map count as wins in Overgrown War | It was the only place there was. Your garage hasn't any yet, so its map starts closed | Easy |
+| 72 | A save that's thrown away is renamed, and stays on the disk | Nobody should lose a garage to one wrong click | Easy |
+| 73 | "Carry on" goes straight back to an unfinished run | Going through the garage first was a click for nothing | Easy, `App.play` |
+| 74 | The van drives along the road to where you click | It's quick, and it shows how the areas join. A second click hurries it | Easy |
+| 75 | A test drive only offers maps from the area the van is in | Otherwise the tenth area could be seen on the first day | Easy |
+| 76 | Danger is mostly more armour, and never more damage from the same enemy | A number you've learnt stays true | Easy, `tough` in each mission |
+| 77 | The new enemies make the sounds that others like them make | Sounds go by how a thing moves and shoots, so all 48 had them already. There's still no music | |

@@ -19,10 +19,14 @@ var undo := Button.new()
 
 ## Where in the run this is.
 var place := ""
+## What's unusual about the area, if anything is.
+var weather := ""
+var weather_colour := Look.GUARD
 
 var _title := Label.new()
 var _goal := Label.new()
 var _turn := Label.new()
+var _weather := Label.new()
 var _forecast := Label.new()
 var _about := PanelContainer.new()
 var _about_title := Label.new()
@@ -68,7 +72,7 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 2)
 	_title.theme_type_variation = "HeadingLabel"
 	_turn.theme_type_variation = "FaintLabel"
-	for label: Label in [_title, _goal, _turn]:
+	for label: Label in [_title, _goal, _turn, _weather]:
 		column.add_child(label)
 	top.add_child(column)
 	_corner(top, Vector2(16, 16), Vector2(300, 0))
@@ -118,6 +122,9 @@ static func _shadowed(label: Label, letters: int) -> void:
 
 func show_view(view: Dictionary, losses: Dictionary) -> void:
 	_title.text = view.mission
+	_weather.text = weather
+	_weather.add_theme_color_override("font_color", weather_colour)
+	_weather.visible = weather != ""
 	_goal.text = view.goal_text
 	var turns: int = view.alarm - view.turn
 	var quiet: bool = view.alarm > 9999

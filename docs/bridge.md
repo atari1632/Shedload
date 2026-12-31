@@ -14,8 +14,10 @@
 | Call | Gives |
 |---|---|
 | `load(folder)` | Whether every script was good. Call it first. It also starts a new garage |
-| `catalogue()` | `components`, `missions` and `chapters`, each a list |
+| `catalogue()` | `components`, `missions` and `areas`, each a list |
+| `new_game()` | Forgets the garage and the run, and starts again from nothing. Do it before loading another save |
 | `load_garage(text)`, then `load_run(text)` | Whether each could be read back |
+| `peek(text)`, `peek_run(text)` | What's in a saved garage, for the list of saves, and the name of the area a saved run is in. Neither loads anything |
 | `garage_text()`, `run_text()` | What to save. The second is `""` if there's no run |
 
 `game/app/saves.gd` looks after the files. No other script should.
@@ -24,14 +26,15 @@
 
 | Call | Gives or does |
 |---|---|
-| `garage()` | `cores`, `runs`, `won`, `paint`, `upgrades`, `blueprints`, and what's in the `van` and how many it `van_holds` |
+| `garage()` | `cores`, `runs`, `won`, `paint`, `upgrades`, `blueprints`, and what's in the `van` and how many it `van_holds`. `here` is the area the van is in. `areas` has every one by id: how often it's been `cleared`, whether it's `open`, and how many more are `left` to clear before it could be |
+| `travel(area)` | Drives the van to another area, if it's open |
 | `build(upgrade)` | Spends cores on `stores`, `van` or `lathe` |
 | `pack(piece)`, `unpack(piece)` | Puts a spare in the van for the next run, or takes it out |
 | `copies()`, `copy(piece)` | What the lathe could copy and for how much, and copies it |
 | `repaint(colour)` | Paints the mech in one of the coats in `game/app/battle/coats.gd` |
 | `keep(name)`, `follow(which)`, `discard(which)` | Saves, rebuilds or throws away a blueprint |
-| `set_out(chapter, seed)` | Starts a run |
-| `stock_up()` | Fills the bins with two of everything. Only `./play.sh stocked` uses it |
+| `set_out(area, seed)` | Starts a run |
+| `stock_up()` | Fills the bins with two of everything, and opens every area. Only `./play.sh stocked` uses it |
 
 ## Tinkering
 
@@ -64,7 +67,7 @@ A **change** is a dictionary:
 | `battle` | Everything under Looking and Doing, then `finish()` once it's `ended` |
 | `salvage` | `take(which)`, or `go_on()` to leave the rest |
 | `workshop` | `repair(part)`, `buy(which)`, `sell(piece)`, `tinker(false, change)`, then `go_on()` |
-| `over` | `come_home()`, which gives the `cores` earned, the `pieces` brought home and those `lost`, and forgets the run |
+| `over` | `come_home()`, which gives the `cores` earned, the `pieces` brought home, those `lost` and the areas that have `opened`, and forgets the run |
 
 `give_up()` drives home from the salvage or a workshop. In the middle of a battle, it leaves the mech behind.
 
@@ -82,14 +85,14 @@ None of these change anything.
 |---|---|
 | `map_size()` | Length and width, in tiles |
 | `tiles()` | One number a tile, row by row: ground in bits 0–1, feature in bits 2–3, high in bit 4, ramp in bit 5 |
-| `view()` | Everything else: the turn, moves, heat, the three `arms`, the three `gadgets`, `hazards`, `drops`, `caches` and `units`. Your mech is unit 0, and comes first. A unit's `drive` is `legs`, `wheels`, `tracks`, `hover` or `air`, and decides what it sounds like on the move |
+| `view()` | Everything else: the turn, moves, heat, the three `arms`, the three `gadgets`, `hazards`, `drops`, `caches` and `units`. Your mech is unit 0, and comes first. A unit's `drive` is `legs`, `wheels`, `tracks`, `hover` or `air`, and decides what it sounds like on the move. `area`, `biome` and `weather`, which is what the place adds to the mech's cooling, are for the look of it |
 | `reach()` | Every tile the mech can get to, with the cheapest `facing` and its `cost` |
 | `look_at_move(to, facing)` | `cost`, `path`, what `happens` on the way, and `losses` if the turn ended there |
 | `forecast()` | What ending the turn now would take from each part, and whether the mech `dies` |
 | `aims(which)` | Every aim, with the `cells` it covers |
 | `look_at_shot(which, way, spot)` | The events the shot would cause |
 
-Each unit's `danger` lists the tiles it threatens and the `damage`. For a gun that follows the mech, `danger` is empty, and `watched` lists every tile it could hit the mech on. `ours` marks an ally, and `carries` lists what an enemy would drop if it were beaten now.
+Each unit's `danger` lists the tiles it threatens and the `damage`. For a gun that follows the mech, `danger` is empty, and `watched` lists every tile it could hit the mech on. `ours` marks an ally, `carries` lists what an enemy would drop if it were beaten now, `second` says what its other attack is and `hatches` names what it lets out.
 
 ## Doing
 

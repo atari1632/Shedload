@@ -15,7 +15,7 @@ const MEMORY: usize = 32 << 20;
 
 /// Each folder of scripts, and the functions a script in it can call to make something.
 pub(crate) const MAKERS: [(&str, &[&str]); 6] =
-    [("allies", &["ally", "bait"]), ("components", &["components"]), ("garage", &["start"]), ("enemies", &["enemy", "helper", "rival", "target"]), ("missions", &["mission"]), ("chapters", &["chapter"])];
+    [("allies", &["ally", "bait"]), ("components", &["components"]), ("garage", &["start"]), ("enemies", &["enemy", "helper", "rival", "target"]), ("areas", &["area"]), ("missions", &["mission"])];
 
 pub(crate) struct Sandbox {
     lua: Lua,

@@ -5954,6 +5954,44 @@
 			"wide": 16
 		}
 	},
+	"foe_anchor_crab": {
+		"back": {
+			"box": [
+				9,
+				0,
+				51,
+				61
+			],
+			"foot": [
+				33,
+				49
+			],
+			"frames": 9,
+			"muzzle": [
+				58,
+				41
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				2,
+				60,
+				61
+			],
+			"foot": [
+				32,
+				50
+			],
+			"frames": 9,
+			"muzzle": [
+				59,
+				9
+			],
+			"wide": 64
+		}
+	},
 	"foe_arc_pylon": {
 		"back": {
 			"box": [
@@ -5988,6 +6026,122 @@
 			"muzzle": [
 				32,
 				8
+			],
+			"wide": 64
+		}
+	},
+	"foe_arc_welder": {
+		"back": {
+			"box": [
+				13,
+				0,
+				38,
+				63
+			],
+			"foot": [
+				33,
+				56
+			],
+			"frames": 9,
+			"muzzle": [
+				29,
+				5
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				10,
+				2,
+				54,
+				61
+			],
+			"foot": [
+				31,
+				56
+			],
+			"frames": 9,
+			"muzzle": [
+				61,
+				18
+			],
+			"wide": 64
+		}
+	},
+	"foe_assembler": {
+		"back": {
+			"box": [
+				4,
+				3,
+				60,
+				56
+			],
+			"foot": [
+				34,
+				46
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				32,
+				19
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				1,
+				3,
+				63,
+				58
+			],
+			"foot": [
+				32,
+				48
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				32,
+				19
+			],
+			"wide": 64
+		}
+	},
+	"foe_bog_toad": {
+		"back": {
+			"box": [
+				2,
+				5,
+				59,
+				54
+			],
+			"foot": [
+				32,
+				46
+			],
+			"frames": 9,
+			"muzzle": [
+				52,
+				25
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				5,
+				9,
+				57,
+				50
+			],
+			"foot": [
+				32,
+				46
+			],
+			"frames": 9,
+			"muzzle": [
+				55,
+				28
 			],
 			"wide": 64
 		}
@@ -6106,6 +6260,44 @@
 			"wide": 64
 		}
 	},
+	"foe_crystal_gun": {
+		"back": {
+			"box": [
+				12,
+				5,
+				48,
+				57
+			],
+			"foot": [
+				34,
+				50
+			],
+			"frames": 9,
+			"muzzle": [
+				53,
+				11
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				3,
+				2,
+				59,
+				61
+			],
+			"foot": [
+				32,
+				50
+			],
+			"frames": 9,
+			"muzzle": [
+				58,
+				28
+			],
+			"wide": 64
+		}
+	},
 	"foe_decoy": {
 		"back": {
 			"box": [
@@ -6144,6 +6336,76 @@
 			"wide": 64
 		}
 	},
+	"foe_depth_charge": {
+		"back": {
+			"box": [
+				8,
+				8,
+				46,
+				47
+			],
+			"foot": [
+				31,
+				44
+			],
+			"frames": 9,
+			"moves": "bob",
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				7,
+				8,
+				50,
+				48
+			],
+			"foot": [
+				32,
+				46
+			],
+			"frames": 9,
+			"moves": "bob",
+			"wide": 64
+		}
+	},
+	"foe_drill_mole": {
+		"back": {
+			"box": [
+				13,
+				6,
+				48,
+				52
+			],
+			"foot": [
+				35,
+				47
+			],
+			"frames": 9,
+			"muzzle": [
+				58,
+				20
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				13,
+				9,
+				49,
+				49
+			],
+			"foot": [
+				34,
+				46
+			],
+			"frames": 9,
+			"muzzle": [
+				58,
+				32
+			],
+			"wide": 64
+		}
+	},
 	"foe_dummy": {
 		"back": {
 			"box": [
@@ -6172,6 +6434,84 @@
 			],
 			"frames": 1,
 			"wide": 48
+		}
+	},
+	"foe_dust_buggy": {
+		"back": {
+			"box": [
+				5,
+				3,
+				58,
+				57
+			],
+			"foot": [
+				33,
+				47
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				45,
+				4
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				1,
+				4,
+				62,
+				56
+			],
+			"foot": [
+				32,
+				47
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				46,
+				14
+			],
+			"wide": 64
+		}
+	},
+	"foe_ember_bat": {
+		"back": {
+			"box": [
+				7,
+				1,
+				46,
+				53
+			],
+			"foot": [
+				32,
+				59
+			],
+			"frames": 9,
+			"muzzle": [
+				51,
+				32
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				1,
+				3,
+				62,
+				46
+			],
+			"foot": [
+				29,
+				50
+			],
+			"frames": 9,
+			"muzzle": [
+				44,
+				38
+			],
+			"wide": 64
 		}
 	},
 	"foe_flame_dog": {
@@ -6212,6 +6552,160 @@
 			"wide": 64
 		}
 	},
+	"foe_frost_hound": {
+		"back": {
+			"box": [
+				5,
+				4,
+				51,
+				56
+			],
+			"foot": [
+				31,
+				48
+			],
+			"frames": 9,
+			"muzzle": [
+				51,
+				15
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				14,
+				61,
+				49
+			],
+			"foot": [
+				33,
+				50
+			],
+			"frames": 9,
+			"muzzle": [
+				61,
+				34
+			],
+			"wide": 64
+		}
+	},
+	"foe_furnace": {
+		"back": {
+			"box": [
+				11,
+				7,
+				45,
+				53
+			],
+			"foot": [
+				33,
+				49
+			],
+			"frames": 1,
+			"muzzle": [
+				32,
+				10
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				6,
+				6,
+				53,
+				56
+			],
+			"foot": [
+				32,
+				49
+			],
+			"frames": 1,
+			"muzzle": [
+				42,
+				40
+			],
+			"wide": 64
+		}
+	},
+	"foe_gasbag": {
+		"back": {
+			"box": [
+				11,
+				3,
+				39,
+				57
+			],
+			"foot": [
+				33,
+				63
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				32,
+				59
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				13,
+				2,
+				42,
+				60
+			],
+			"foot": [
+				31,
+				64
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				32,
+				59
+			],
+			"wide": 64
+		}
+	},
+	"foe_gull": {
+		"back": {
+			"box": [
+				9,
+				3,
+				50,
+				55
+			],
+			"foot": [
+				33,
+				54
+			],
+			"frames": 9,
+			"muzzle": [
+				35,
+				52
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				1,
+				5,
+				63,
+				56
+			],
+			"foot": [
+				33,
+				62
+			],
+			"frames": 9,
+			"muzzle": [
+				38,
+				55
+			],
+			"wide": 64
+		}
+	},
 	"foe_gun_hound": {
 		"back": {
 			"box": [
@@ -6246,6 +6740,84 @@
 			"muzzle": [
 				53,
 				22
+			],
+			"wide": 64
+		}
+	},
+	"foe_gunboat": {
+		"back": {
+			"box": [
+				10,
+				14,
+				49,
+				43
+			],
+			"foot": [
+				32,
+				46
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				51,
+				24
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				6,
+				61,
+				52
+			],
+			"foot": [
+				33,
+				45
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				46,
+				36
+			],
+			"wide": 64
+		}
+	},
+	"foe_half_made": {
+		"back": {
+			"box": [
+				20,
+				4,
+				23,
+				58
+			],
+			"foot": [
+				32,
+				57
+			],
+			"frames": 9,
+			"muzzle": [
+				35,
+				27
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				18,
+				7,
+				28,
+				54
+			],
+			"foot": [
+				32,
+				55
+			],
+			"frames": 9,
+			"muzzle": [
+				38,
+				32
 			],
 			"wide": 64
 		}
@@ -6326,6 +6898,84 @@
 			"wide": 64
 		}
 	},
+	"foe_icicle_gun": {
+		"back": {
+			"box": [
+				13,
+				5,
+				41,
+				55
+			],
+			"foot": [
+				32,
+				50
+			],
+			"frames": 1,
+			"muzzle": [
+				39,
+				9
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				5,
+				6,
+				57,
+				55
+			],
+			"foot": [
+				30,
+				49
+			],
+			"frames": 1,
+			"muzzle": [
+				61,
+				33
+			],
+			"wide": 64
+		}
+	},
+	"foe_inspector": {
+		"back": {
+			"box": [
+				15,
+				7,
+				40,
+				51
+			],
+			"foot": [
+				34,
+				57
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				50,
+				34
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				15,
+				8,
+				44,
+				50
+			],
+			"foot": [
+				35,
+				56
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				51,
+				44
+			],
+			"wide": 64
+		}
+	},
 	"foe_jammer": {
 		"back": {
 			"box": [
@@ -6364,6 +7014,44 @@
 			"wide": 64
 		}
 	},
+	"foe_kraken": {
+		"back": {
+			"box": [
+				9,
+				4,
+				85,
+				88
+			],
+			"foot": [
+				48,
+				74
+			],
+			"frames": 9,
+			"muzzle": [
+				62,
+				37
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				3,
+				5,
+				90,
+				88
+			],
+			"foot": [
+				48,
+				75
+			],
+			"frames": 9,
+			"muzzle": [
+				48,
+				45
+			],
+			"wide": 96
+		}
+	},
 	"foe_lancer": {
 		"back": {
 			"box": [
@@ -6400,6 +7088,46 @@
 				32
 			],
 			"wide": 64
+		}
+	},
+	"foe_landship": {
+		"back": {
+			"box": [
+				3,
+				12,
+				87,
+				79
+			],
+			"foot": [
+				48,
+				73
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				73,
+				20
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				2,
+				2,
+				90,
+				90
+			],
+			"foot": [
+				48,
+				74
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				66,
+				44
+			],
+			"wide": 96
 		}
 	},
 	"foe_leaper": {
@@ -6470,6 +7198,46 @@
 			"wide": 64
 		}
 	},
+	"foe_magma_mortar": {
+		"back": {
+			"box": [
+				4,
+				2,
+				56,
+				59
+			],
+			"foot": [
+				32,
+				48
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				46,
+				9
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				3,
+				4,
+				58,
+				57
+			],
+			"foot": [
+				32,
+				48
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				39,
+				15
+			],
+			"wide": 64
+		}
+	},
 	"foe_magpie": {
 		"back": {
 			"box": [
@@ -6504,6 +7272,84 @@
 			"muzzle": [
 				57,
 				23
+			],
+			"wide": 64
+		}
+	},
+	"foe_mammoth": {
+		"back": {
+			"box": [
+				16,
+				3,
+				72,
+				91
+			],
+			"foot": [
+				48,
+				76
+			],
+			"frames": 9,
+			"muzzle": [
+				79,
+				25
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				4,
+				9,
+				89,
+				83
+			],
+			"foot": [
+				48,
+				74
+			],
+			"frames": 9,
+			"muzzle": [
+				84,
+				30
+			],
+			"wide": 96
+		}
+	},
+	"foe_mine_cart": {
+		"back": {
+			"box": [
+				7,
+				5,
+				55,
+				53
+			],
+			"foot": [
+				33,
+				47
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				58,
+				36
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				7,
+				5,
+				54,
+				52
+			],
+			"foot": [
+				33,
+				44
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				59,
+				48
 			],
 			"wide": 64
 		}
@@ -6682,6 +7528,84 @@
 			"wide": 64
 		}
 	},
+	"foe_nailer": {
+		"back": {
+			"box": [
+				8,
+				6,
+				55,
+				54
+			],
+			"foot": [
+				36,
+				48
+			],
+			"frames": 9,
+			"muzzle": [
+				62,
+				40
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				7,
+				3,
+				56,
+				59
+			],
+			"foot": [
+				29,
+				54
+			],
+			"frames": 9,
+			"muzzle": [
+				62,
+				41
+			],
+			"wide": 64
+		}
+	},
+	"foe_number_nine": {
+		"back": {
+			"box": [
+				6,
+				10,
+				90,
+				83
+			],
+			"foot": [
+				48,
+				75
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				92,
+				44
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				2,
+				7,
+				92,
+				88
+			],
+			"foot": [
+				48,
+				77
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				75,
+				63
+			],
+			"wide": 96
+		}
+	},
 	"foe_old_boiler": {
 		"back": {
 			"box": [
@@ -6710,6 +7634,44 @@
 			],
 			"frames": 1,
 			"wide": 48
+		}
+	},
+	"foe_parking_warden": {
+		"back": {
+			"box": [
+				16,
+				3,
+				43,
+				60
+			],
+			"foot": [
+				32,
+				57
+			],
+			"frames": 9,
+			"muzzle": [
+				57,
+				32
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				14,
+				8,
+				46,
+				55
+			],
+			"foot": [
+				35,
+				53
+			],
+			"frames": 9,
+			"muzzle": [
+				58,
+				40
+			],
+			"wide": 64
 		}
 	},
 	"foe_repair_drone": {
@@ -6750,6 +7712,86 @@
 			"wide": 64
 		}
 	},
+	"foe_riot_van": {
+		"back": {
+			"box": [
+				3,
+				8,
+				60,
+				51
+			],
+			"foot": [
+				32,
+				46
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				61,
+				23
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				3,
+				61,
+				59
+			],
+			"foot": [
+				33,
+				49
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				61,
+				43
+			],
+			"wide": 64
+		}
+	},
+	"foe_rock_crusher": {
+		"back": {
+			"box": [
+				6,
+				3,
+				55,
+				58
+			],
+			"foot": [
+				34,
+				48
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				57,
+				15
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				5,
+				60,
+				55
+			],
+			"foot": [
+				32,
+				47
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				60,
+				33
+			],
+			"wide": 64
+		}
+	},
 	"foe_rocket_truck": {
 		"back": {
 			"box": [
@@ -6784,6 +7826,82 @@
 			"muzzle": [
 				36,
 				15
+			],
+			"wide": 64
+		}
+	},
+	"foe_sand_shark": {
+		"back": {
+			"box": [
+				16,
+				2,
+				34,
+				56
+			],
+			"foot": [
+				32,
+				51
+			],
+			"frames": 9,
+			"muzzle": [
+				49,
+				28
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				4,
+				2,
+				56,
+				60
+			],
+			"foot": [
+				34,
+				53
+			],
+			"frames": 9,
+			"muzzle": [
+				59,
+				37
+			],
+			"wide": 64
+		}
+	},
+	"foe_scorpion": {
+		"back": {
+			"box": [
+				3,
+				10,
+				59,
+				52
+			],
+			"foot": [
+				32,
+				49
+			],
+			"frames": 9,
+			"muzzle": [
+				33,
+				18
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				2,
+				60,
+				59
+			],
+			"foot": [
+				32,
+				48
+			],
+			"frames": 9,
+			"muzzle": [
+				31,
+				13
 			],
 			"wide": 64
 		}
@@ -6886,6 +8004,84 @@
 			"wide": 64
 		}
 	},
+	"foe_slag_beetle": {
+		"back": {
+			"box": [
+				2,
+				7,
+				58,
+				52
+			],
+			"foot": [
+				32,
+				46
+			],
+			"frames": 9,
+			"muzzle": [
+				58,
+				17
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				7,
+				61,
+				54
+			],
+			"foot": [
+				32,
+				48
+			],
+			"frames": 9,
+			"muzzle": [
+				59,
+				37
+			],
+			"wide": 64
+		}
+	},
+	"foe_sludge_tanker": {
+		"back": {
+			"box": [
+				6,
+				7,
+				56,
+				54
+			],
+			"foot": [
+				34,
+				49
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				60,
+				17
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				1,
+				5,
+				62,
+				55
+			],
+			"foot": [
+				32,
+				47
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				60,
+				40
+			],
+			"wide": 64
+		}
+	},
 	"foe_sniper_stilt": {
 		"back": {
 			"box": [
@@ -6924,6 +8120,86 @@
 			"wide": 64
 		}
 	},
+	"foe_snow_cannon": {
+		"back": {
+			"box": [
+				10,
+				4,
+				51,
+				57
+			],
+			"foot": [
+				34,
+				48
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				55,
+				17
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				3,
+				4,
+				57,
+				57
+			],
+			"foot": [
+				32,
+				48
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				48,
+				22
+			],
+			"wide": 64
+		}
+	},
+	"foe_snowplough": {
+		"back": {
+			"box": [
+				4,
+				3,
+				60,
+				56
+			],
+			"foot": [
+				33,
+				46
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				61,
+				32
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				1,
+				5,
+				63,
+				57
+			],
+			"foot": [
+				32,
+				49
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				61,
+				42
+			],
+			"wide": 64
+		}
+	},
 	"foe_spitter": {
 		"back": {
 			"box": [
@@ -6958,6 +8234,584 @@
 			"muzzle": [
 				58,
 				22
+			],
+			"wide": 64
+		}
+	},
+	"foe_stamping_press": {
+		"back": {
+			"box": [
+				7,
+				1,
+				52,
+				60
+			],
+			"foot": [
+				33,
+				49
+			],
+			"frames": 9,
+			"muzzle": [
+				32,
+				44
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				5,
+				1,
+				55,
+				63
+			],
+			"foot": [
+				32,
+				51
+			],
+			"frames": 9,
+			"muzzle": [
+				32,
+				47
+			],
+			"wide": 64
+		}
+	},
+	"foe_stinger": {
+		"back": {
+			"box": [
+				0,
+				7,
+				62,
+				55
+			],
+			"foot": [
+				31,
+				51
+			],
+			"frames": 9,
+			"muzzle": [
+				60,
+				28
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				3,
+				61,
+				60
+			],
+			"foot": [
+				32,
+				52
+			],
+			"frames": 9,
+			"muzzle": [
+				61,
+				39
+			],
+			"wide": 64
+		}
+	},
+	"foe_storm_kite": {
+		"back": {
+			"box": [
+				21,
+				6,
+				21,
+				47
+			],
+			"foot": [
+				32,
+				60
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				32,
+				7
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				4,
+				13,
+				54,
+				41
+			],
+			"foot": [
+				31,
+				53
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				55,
+				38
+			],
+			"wide": 64
+		}
+	},
+	"foe_street_sweeper": {
+		"back": {
+			"box": [
+				7,
+				9,
+				56,
+				47
+			],
+			"foot": [
+				33,
+				43
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				58,
+				39
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				1,
+				3,
+				62,
+				59
+			],
+			"foot": [
+				33,
+				49
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				51,
+				56
+			],
+			"wide": 64
+		}
+	},
+	"foe_substation": {
+		"back": {
+			"box": [
+				8,
+				13,
+				49,
+				46
+			],
+			"foot": [
+				32,
+				48
+			],
+			"frames": 1,
+			"muzzle": [
+				29,
+				11
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				2,
+				3,
+				60,
+				58
+			],
+			"foot": [
+				32,
+				48
+			],
+			"frames": 1,
+			"muzzle": [
+				40,
+				14
+			],
+			"wide": 64
+		}
+	},
+	"foe_sun_mirror": {
+		"back": {
+			"box": [
+				11,
+				2,
+				42,
+				58
+			],
+			"foot": [
+				32,
+				50
+			],
+			"frames": 1,
+			"muzzle": [
+				49,
+				23
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				6,
+				3,
+				52,
+				59
+			],
+			"foot": [
+				32,
+				49
+			],
+			"frames": 1,
+			"muzzle": [
+				38,
+				20
+			],
+			"wide": 64
+		}
+	},
+	"foe_tadpole": {
+		"back": {
+			"box": [
+				13,
+				10,
+				41,
+				45
+			],
+			"foot": [
+				32,
+				45
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				50,
+				20
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				7,
+				22,
+				49,
+				35
+			],
+			"foot": [
+				34,
+				48
+			],
+			"frames": 9,
+			"moves": "bob",
+			"muzzle": [
+				53,
+				40
+			],
+			"wide": 64
+		}
+	},
+	"foe_the_conductor": {
+		"back": {
+			"box": [
+				13,
+				2,
+				74,
+				90
+			],
+			"foot": [
+				48,
+				74
+			],
+			"frames": 9,
+			"muzzle": [
+				48,
+				12
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				5,
+				2,
+				86,
+				93
+			],
+			"foot": [
+				48,
+				77
+			],
+			"frames": 9,
+			"muzzle": [
+				48,
+				13
+			],
+			"wide": 96
+		}
+	},
+	"foe_the_excavator": {
+		"back": {
+			"box": [
+				2,
+				3,
+				88,
+				89
+			],
+			"foot": [
+				48,
+				74
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				85,
+				34
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				2,
+				3,
+				91,
+				88
+			],
+			"foot": [
+				48,
+				73
+			],
+			"frames": 9,
+			"moves": "rumble",
+			"muzzle": [
+				83,
+				66
+			],
+			"wide": 96
+		}
+	},
+	"foe_the_foreman": {
+		"back": {
+			"box": [
+				8,
+				5,
+				82,
+				88
+			],
+			"foot": [
+				48,
+				75
+			],
+			"frames": 9,
+			"muzzle": [
+				88,
+				48
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				5,
+				3,
+				88,
+				91
+			],
+			"foot": [
+				48,
+				76
+			],
+			"frames": 9,
+			"muzzle": [
+				89,
+				47
+			],
+			"wide": 96
+		}
+	},
+	"foe_the_smelter": {
+		"back": {
+			"box": [
+				7,
+				6,
+				82,
+				88
+			],
+			"foot": [
+				48,
+				76
+			],
+			"frames": 9,
+			"muzzle": [
+				80,
+				46
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				4,
+				6,
+				88,
+				90
+			],
+			"foot": [
+				48,
+				78
+			],
+			"frames": 9,
+			"muzzle": [
+				68,
+				61
+			],
+			"wide": 96
+		}
+	},
+	"foe_thunder_ram": {
+		"back": {
+			"box": [
+				12,
+				2,
+				43,
+				60
+			],
+			"foot": [
+				30,
+				54
+			],
+			"frames": 9,
+			"muzzle": [
+				51,
+				20
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				9,
+				5,
+				50,
+				57
+			],
+			"foot": [
+				29,
+				54
+			],
+			"frames": 9,
+			"muzzle": [
+				54,
+				21
+			],
+			"wide": 64
+		}
+	},
+	"foe_toad_queen": {
+		"back": {
+			"box": [
+				5,
+				3,
+				88,
+				88
+			],
+			"foot": [
+				48,
+				73
+			],
+			"frames": 9,
+			"muzzle": [
+				78,
+				34
+			],
+			"wide": 96
+		},
+		"front": {
+			"box": [
+				3,
+				9,
+				90,
+				82
+			],
+			"foot": [
+				48,
+				73
+			],
+			"frames": 9,
+			"muzzle": [
+				76,
+				44
+			],
+			"wide": 96
+		}
+	},
+	"foe_traffic_light": {
+		"back": {
+			"box": [
+				14,
+				4,
+				38,
+				57
+			],
+			"foot": [
+				32,
+				52
+			],
+			"frames": 1,
+			"muzzle": [
+				44,
+				18
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				10,
+				3,
+				46,
+				59
+			],
+			"foot": [
+				32,
+				51
+			],
+			"frames": 1,
+			"muzzle": [
+				37,
+				20
+			],
+			"wide": 64
+		}
+	},
+	"foe_wire_walker": {
+		"back": {
+			"box": [
+				15,
+				5,
+				39,
+				58
+			],
+			"foot": [
+				31,
+				56
+			],
+			"frames": 9,
+			"muzzle": [
+				52,
+				9
+			],
+			"wide": 64
+		},
+		"front": {
+			"box": [
+				17,
+				1,
+				36,
+				62
+			],
+			"foot": [
+				32,
+				56
+			],
+			"frames": 9,
+			"muzzle": [
+				52,
+				20
 			],
 			"wide": 64
 		}

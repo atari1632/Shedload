@@ -34,8 +34,8 @@ func _ready() -> void:
 	_purse.position = Vector2(290, 20)
 	_coin.position = Vector2(252, 16)
 	_top.alignment = BoxContainer.ALIGNMENT_END
-	_top.position = Vector2(864, 16)
-	_top.size = Vector2(400, 36)
+	_top.position = Vector2(664, 16)
+	_top.size = Vector2(600, 36)
 	tinker.game = game
 	tinker.position = Vector2(16, 66)
 	tinker.size = Vector2(1248, 548)
@@ -152,6 +152,16 @@ func _made_of() -> Array[String]:
 		for place: Dictionary in tinker.bench.parts[part].get("places", []):
 			all.append("%s %s %s" % [part, place.place, place.piece])
 	return all
+
+
+## For when another save is opened.
+static func forget() -> void:
+	_built.clear()
+
+
+## The run's mech starts as the one at home, so there's nothing new to see in the workshop.
+static func same_mech() -> void:
+	_built[false] = _built.get(true, [])
 
 
 func _is_new() -> bool:

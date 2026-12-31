@@ -37,6 +37,11 @@ var drops := {}
 var hazards := {}
 var hover := Vector2i(-1, -1)
 var far_edge := false     ## Whether the far edge is the goal.
+## The kind of country, as in `Biome`. Set it before `build`.
+var biome := Biome.PLAIN:
+	set(value):
+		biome = Biome.look(value)
+		_weather.kind = Biome.of(biome).air
 
 var units := {}           ## Id to UnitView.
 var ghost: UnitView
@@ -52,6 +57,7 @@ var _world := Node2D.new()
 var _ground: Array[Node2D] = []
 var _marks: Array[Node2D] = []
 var _effects := Node2D.new()
+var _weather := Weather.new()
 var _playing: Array[Dictionary] = []
 
 
@@ -66,6 +72,8 @@ func _init() -> void:
 	_view.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST
 	add_child(_view)
 	_view.add_child(_world)
+	_weather.z_index = RenderingServer.CANVAS_ITEM_Z_MAX
+	_view.add_child(_weather)
 	_effects.z_index = RenderingServer.CANVAS_ITEM_Z_MAX
 	_effects.draw.connect(_draw_effects)
 
@@ -213,6 +221,7 @@ func lay(cell: Vector2i, what: String, there: bool) -> void:
 func _process(delta: float) -> void:
 	looking_at = goal if Motion.off() else looking_at.lerp(goal, 1.0 - exp(-delta * 7.0))
 	_world.position = (Vector2(_view.size) / 2 - looking_at).round()
+	_weather.area = Vector2(_view.size)
 	if not _playing.is_empty():
 		for effect in _playing:
 			effect.age += delta
@@ -449,9 +458,9 @@ func _draw_trees(row: Node2D, cells: Array) -> void:
 		if Ground.painted():
 			var thing: String = ["", "scrub", "tree", "rock"][feature(cell)]
 			if thing != "":
-				Ground.prop(row, thing, cell, up, pen.fade)
+				Ground.prop(row, self, thing, cell, up, pen.fade)
 			if caches.has(cell):
-				Ground.prop(row, "cache", cell, up, pen.fade)
+				Ground.prop(row, self, "cache", cell, up, pen.fade)
 			_draw_hazards(row, cell)
 			_draw_drops(row, cell)
 			continue
@@ -488,7 +497,7 @@ func _draw_drops(row: Node2D, cell: Vector2i) -> void:
 			var ring := PackedVector2Array()
 			for n in 25:
 				ring.append(at + Vector2.from_angle(TAU * n / 24) * Vector2(22, 11))
-			row.draw_colored_polygon(ring, Color(Look.HAZARD, 0.22))
+			row.draw_colored_polygon(ring.slice(0, -1), Color(Look.HAZARD, 0.22))
 			row.draw_polyline(ring, Look.HAZARD, 1)
 		if icon != null:
 			row.draw_texture(icon, (at + by - Vector2(16, 24)).round())
@@ -512,6 +521,7 @@ func _draw_hazards(row: Node2D, cell: Vector2i) -> void:
 
 func _draw_marks(row: Node2D, cells: Array) -> void:
 	var pen := Blocks.new()
+	var ways: Color = Biome.of(biome).get("reach", Look.GUARD)
 	for cell: Vector2i in cells:
 		if feature(cell) == 3:
 			continue
@@ -522,8 +532,8 @@ func _draw_marks(row: Node2D, cells: Array) -> void:
 		if picked_out.has(cell):
 			_outline(pen, cell, Look.HARM, 0.04)
 		if reach.has(cell):
-			_tint(pen, cell, Color(Look.GUARD, 0.3), 0.07)
-			_outline(pen, cell, Color(Look.GUARD, 0.85), 0.07)
+			_tint(pen, cell, Color(ways, 0.3), 0.07)
+			_outline(pen, cell, Color(ways, 0.85), 0.07)
 		if aims.has(cell):
 			_tint(pen, cell, Color(Look.HAZARD, 0.26), 0.07)
 		if covered.has(cell):

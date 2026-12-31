@@ -23,12 +23,20 @@ func _ready() -> void:
 	route.custom_minimum_size = Vector2(590, 52)
 	route.show_run(run)
 	var words: Array[String] = []
-	words.append("%s: all %d maps finished." % [run.chapter, run.maps.size()] if run.ending == "won" else "%s: %d of %d maps finished." % [run.chapter, run.finished, run.maps.size()])
+	words.append("%s: all %d maps finished." % [run.area, run.maps.size()] if run.ending == "won" else "%s: %d of %d maps finished." % [run.area, run.finished, run.maps.size()])
 	words.append("%s brought home." % Words.count(got.cores, "core") if got.cores > 0 else "No cores this time. They come from finished maps.")
 	if not got.pieces.is_empty():
 		words.append("New in the bins: %s." % _listed(got.pieces))
 	if run.ending == "lost":
 		words.append("Lost with the mech: %s." % _listed(got.lost) if not got.lost.is_empty() else "Nothing on the mech will be missed. It was all plain.")
+	if not got.opened.is_empty():
+		words.append("New roads on the map: %s." % " and ".join(got.opened.map(func(id: String) -> String: return _area(id).name)))
+	# The last area of all, and for the first time.
+	var end: String = game.catalogue().areas[-1].id
+	if run.ending == "won" and run.area_id == end and game.garage().areas[end].cleared == 1:
+		title.text = "The line has stopped"
+		words.push_front("It's quiet in the Works. Somebody has pinned your name to the clocking-in board, under Foreman.\n")
+		words.append("\nThat's the whole country cleared, or as much of it as needed to be. There's nothing to stop you going round again.")
 	var body := Label.new()
 	body.text = "\n".join(words)
 	body.custom_minimum_size.x = 590
@@ -45,6 +53,10 @@ func _ready() -> void:
 	home.grab_focus()
 	if run.ending != "lost":      # That was heard when it happened.
 		SoundBox.cue("run_won" if run.ending == "won" else "drive_home")
+
+
+func _area(id: String) -> Dictionary:
+	return game.catalogue().areas.filter(func(a: Dictionary) -> bool: return a.id == id)[0]
 
 
 ## "Drum, Turbo and 2 of Tin Sheet".

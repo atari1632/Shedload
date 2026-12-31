@@ -48,6 +48,7 @@ func _open() -> void:
 	root.add_child(app)
 	app.sound.asked.connect(_asked.append)
 	await process_frame
+	app.play(1)
 	await process_frame
 
 

@@ -6,6 +6,7 @@ Pictures are painted with [PixelLab](https://www.pixellab.ai), kept as they came
 
 1. **Paint the front.** It faces the lower right, from above, at a 2:1 angle. Frames and weapons are 48 pixels square, and wide chassis and enemies 64. Give PixelLab a finished picture from the same set for the style, and one for the pose. `game/tests/references.gd` saves block models to use as the pose. Leave a gun's barrel off: see below.
 2. **Turn it for the back.** PixelLab's `rotate_image` gives all eight directions for 1 generation. The one facing the upper right is the back. If the front came out facing the lower left, mirror it first. It keeps the size right, which painting a back by itself doesn't. Weapons come out at a slightly wrong angle, so take the one from the side and tilt it to exactly 2:1.
+   Bosses are 96 pixels square, and fill more than their tile.
 3. **Animate the walk,** if it moves, from each of the two. For wheels and tracks, give the first frame as the last frame too, or the whole vehicle swivels.
 4. **Save them** in `art/source/machines`, as `<kind>_<name>_front_00.png` and `<kind>_<name>_back_00.png`. The kind is `chassis`, `body`, `arm` or `foe`, and the name is the component's `look`, or its id if it hasn't one. Frame `00` stands still, and `_01` onwards are the walk.
 5. **Say where it joins on,** in `art/source/joints.json`, in the picture's own pixels, for the front and the back:
@@ -15,7 +16,7 @@ Pictures are painted with [PixelLab](https://www.pixellab.ai), kept as they came
 | `chassis` | `foot`, the middle of its tile, and `top`, where the body sits |
 | `body` | `base`, where it sits, and its shoulders, `near` you and `far` from you. `roof` as well, if it takes a gun there |
 | `arm` | `at`, where it meets the shoulder, and `feed`, where its feed clips on. `socket`, where a barrel or head goes in, or `housing`, for one that's drawn in `shapes.py`. `muzzle`, if nothing goes in |
-| `foe` | `foot`, and `muzzle` if it shoots |
+| `foe` | `foot`, and `muzzle` if it shoots. Something without a walk can have `"moves": "rumble"`, for wheels and tracks, or `"bob"`, for whatever floats or hops, and `pack.py` moves the still picture |
 
 6. **Pack and check:**
 
@@ -51,7 +52,20 @@ These are in `art/source/effects`, one picture a frame. Bursts, splashes and smo
 
 ## Ground and scenery
 
-`art/pack.py` lists which tiles, trees and rocks it uses, and the colour each kind of ground is pulled towards. It also cuts the ragged edges between two kinds of ground, so those don't need painting.
+Every biome has the same things: four kinds of ground, a second kind of grass for variety, and trees, scrub and rocks.
+
+1. **Paint 16 tiles** with PixelLab's `create_tiles_pro`, isometric and 64 pixels wide, and save them as `art/source/ground/<biome>/flat_00.png` to `flat_15.png`. Then 16 things to stand on them, as `art/source/props/<biome>/prop_00.png` to `prop_15.png`.
+2. **Add it to `BIOMES`** in `art/pack.py`: which tiles are grass, lush, road, mud and water, and the colour each is pulled towards. `STANDING` says which of the 16 things are trees, scrub and rocks.
+3. **Name everything in it** in `ALL` in `game/app/battle/biome.gd`. `air` is what drifts across the screen, from `weather.gd`. On pale ground, give it a darker `reach`, or nobody can see where the mech can go.
+4. **Name it** as the `biome` of an area.
+
+`pack.py` also cuts the ragged edges between two kinds of ground, so those don't need painting. Look out for tiles with a pale border: on a battlefield they look as if they've been marked.
+
+A biome that isn't painted looks like Overgrown War.
+
+## The menu and the world map
+
+The title picture is `art/source/title.png`. The map is `art/source/map/world.png`, and the van, the flags, the signpost and the barrier are beside it.
 
 ## What it costs
 

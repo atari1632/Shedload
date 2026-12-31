@@ -29,19 +29,99 @@ from shapes import BARRELS, HOUSINGS, MUZZLES, furthest
 HERE = Path(__file__).parent
 FROM, TO = HERE / "source", HERE.parent / "game" / "art"
 
-# Which of the painted tiles are which kind of ground, and the colour to pull them towards.
-GROUND = {
-    "grass": ([0, 0, 0, 1, 1, 3, 2], (108, 125, 70)),
-    "lush": ([4, 4, 5], (127, 148, 74)),
-    "road": ([6, 7, 8, 9], (121, 116, 104)),
-    "mud": ([10, 11, 12], (84, 67, 49)),
-    "water": ([13, 14, 13], (54, 93, 99)),
+# Every kind of country has the same five kinds of ground, and three kinds of thing that
+# stand on it. Of its painted tiles, these are the ones used for each, more than once if
+# there should be more of them, and the colour they're pulled towards.
+BIOMES = {
+    "grass": {
+        "grass": ([0, 0, 0, 1, 1, 3, 2], (108, 125, 70)),
+        "lush": ([4, 4, 5], (127, 148, 74)),
+        "road": ([6, 7, 8, 9], (121, 116, 104)),
+        "mud": ([10, 11, 12], (84, 67, 49)),
+        "water": ([13, 14, 13], (54, 93, 99)),
+        "earth": (112, 84, 58),
+    },
+    "dunes": {
+        "grass": ([0, 0, 3, 3, 1, 2], (194, 156, 94)),
+        "lush": ([4, 5, 5], (217, 184, 122)),
+        "road": ([6, 7, 9], (142, 122, 92)),
+        "mud": ([10, 11, 12], (118, 80, 47)),
+        "water": ([13, 13, 15], (38, 37, 45)),
+        "earth": (168, 118, 70),
+    },
+    "coast": {
+        "grass": ([0, 0, 3, 3, 1], (190, 174, 142)),
+        "lush": ([4, 4, 5], (148, 168, 142)),
+        "road": ([6, 6, 7], (124, 114, 98)),
+        "mud": ([10, 11, 12], (98, 92, 80)),
+        "water": ([13, 15, 13], (66, 142, 150)),
+        "earth": (144, 124, 98),
+    },
+    "snow": {
+        "grass": ([0, 3, 1, 2, 0, 3], (190, 206, 219)),
+        "lush": ([4, 5, 4], (219, 233, 241)),
+        "road": ([7, 9, 7], (88, 103, 116)),
+        "mud": ([10, 11, 10], (118, 141, 163)),
+        "water": ([15, 15, 14], (30, 51, 82)),
+        "earth": (112, 128, 148),
+    },
+    "city": {
+        "grass": ([0, 1, 3, 2, 3, 0], (112, 114, 103)),
+        "lush": ([4, 5, 5], (152, 143, 120)),
+        "road": ([6, 6, 6, 8, 9], (66, 66, 71)),
+        "mud": ([10, 12, 10], (126, 88, 68)),
+        "water": ([13, 14, 13], (40, 74, 60)),
+        "earth": (106, 99, 90),
+    },
+    "bog": {
+        "grass": ([0, 3, 3, 2, 0, 1], (72, 84, 43)),
+        "lush": ([4, 5, 4], (102, 88, 74)),
+        "road": ([6, 6, 7], (108, 98, 68)),
+        "mud": ([10, 11, 12], (62, 42, 68)),
+        "water": ([13, 14, 13], (146, 184, 42)),
+        "earth": (78, 64, 48),
+    },
+    "moor": {
+        "grass": ([0, 3, 0, 1, 2], (92, 80, 94)),
+        "lush": ([4, 5, 5], (108, 88, 132)),
+        "road": ([6, 9, 6, 7], (152, 142, 122)),
+        "mud": ([10, 12, 10], (56, 41, 39)),
+        "water": ([13, 15, 15], (48, 60, 86)),
+        "earth": (86, 72, 80),
+    },
+    "mine": {
+        "grass": ([0, 3, 0, 2, 1], (60, 74, 97)),
+        "lush": ([5, 5, 4], (88, 116, 138)),
+        "road": ([7, 7, 9, 8], (88, 78, 68)),
+        "mud": ([10, 12, 10], (74, 58, 50)),
+        "water": ([13, 13, 14], (14, 34, 44)),
+        "earth": (58, 64, 84),
+    },
+    "ash": {
+        "grass": ([0, 3, 3, 1, 0, 2], (68, 67, 73)),
+        "lush": ([5, 4, 5], (134, 123, 108)),
+        "road": ([6, 7, 9, 6], (99, 94, 85)),
+        "mud": ([10, 11, 12], (136, 72, 52)),
+        "water": ([13, 15, 14], (232, 104, 32)),
+        "earth": (66, 57, 56),
+    },
+    "works": {
+        "grass": ([0, 1, 3, 2, 3], (98, 107, 112)),
+        "lush": ([4, 5, 4], (150, 154, 152)),
+        "road": ([6, 6, 9, 8], (64, 66, 72)),
+        "mud": ([10, 11, 10], (100, 76, 62)),
+        "water": ([14, 13, 14], (50, 74, 52)),
+        "earth": (92, 96, 104),
+    },
 }
 WALLS = [12, 1, 13, 2, 4]
 DEEP_WALLS = [12, 13, 15]
+# What stands on it. The first biome's pictures were made before the rest, in two sheets.
+# In the others, all of these are painted on ground of their own.
 TREES = [0, 1, 2, 12, 14, 5, 11, 13]
 SCRUB = [0, 2, 3, 5, 1]
 ROCKS = [6, 7, 9, 14, 15]
+STANDING = {"tree": range(6), "scrub": range(6, 10), "rock": range(10, 16)}
 # The same gun in another colour: its picture, and what green turns into.
 RECOLOURED = {"arm_fire": ("arm_acid", 0.06), "arm_foam": ("arm_acid", 0.54), "arm_napalm_lobber": ("arm_acid_lobber", 0.06)}
 WIDE, TALL, MIDDLE = 64, 40, 24  # A tile's picture, and where its middle is.
@@ -202,6 +282,16 @@ def feeds(joints):
             joints.setdefault(f"feed_{path.stem}", {})[view] = at
 
 
+def jolted(still, moves):
+    """A walk for what has no legs: a vehicle shakes, and what floats goes up and down."""
+    frames = [still]
+    for up in {"rumble": (1, 0, 1, 1, 0, 1, 0, 0), "bob": (1, 2, 3, 3, 2, 1, 0, 0)}[moves]:
+        frame = Image.new("RGBA", still.size)
+        frame.paste(still, (0, -up))
+        frames.append(frame)
+    return frames
+
+
 def save_machine(name, view, frames, at):
     strip(frames, f"machines/{name}_{view}.png")
     if not name.startswith("foe_"):
@@ -213,6 +303,8 @@ def save_machine(name, view, frames, at):
 def machine(name, view, at):
     like, hue = RECOLOURED.get(name, (name, None))
     frames = [biggest_piece(load(p.relative_to(FROM))) for p in sorted((FROM / "machines").glob(f"{like}_{view}_[0-9][0-9].png"))]
+    if "moves" in at:
+        frames = jolted(frames[0], at["moves"])
     if hue is not None:
         frames = [recoloured(f, hue) for f in frames]
     if name in HOUSINGS:
@@ -314,21 +406,48 @@ def lip(tile, left, luck, most):
     return out
 
 
-def ground():
+def flat(biome, i):
+    """One painted tile. Where the painter gave it a thickness, that's painted over with what's
+    next to it, since every tile but the ones at the edge has another beside it."""
+    if biome == "grass":
+        return load(f"ground/flat_{i:02}.png").crop((0, 8, WIDE, 8 + TALL))
+    tile = load(f"ground/{biome}/flat_{i:02}.png").crop((0, 8, WIDE, 8 + TALL))
+    px, out = tile.load(), Image.new("RGBA", tile.size)
+    rim = 0.13
+    for y in range(TALL):
+        for x in range(WIDE):
+            a, b = place(x, y)
+            if a >= 1 or b >= 1:
+                continue
+            if a < 0 or b < 0:
+                out.putpixel((x, y), px[x, y] if px[x, y][3] > 200 and biome in ("coast", "bog", "moor") else (0, 0, 0, 0))
+                continue
+            a, b = (min(max(c, rim - c, 0.03), 2 * (1 - rim) - c if c > 1 - rim else 1) for c in (a, b))
+            from_x, from_y = (a - b) * 32 + 32 - 0.5, (a + b - 1) * 16 + MIDDLE - 0.5
+            colour = px[min(max(round(from_x), 0), WIDE - 1), min(max(round(from_y), 0), TALL - 1)]
+            out.putpixel((x, y), colour if colour[3] else px[32, MIDDLE])
+    return out
+
+
+def ground(biome):
     luck = random.Random(7)
     kinds = {}
-    for name, (which, target) in GROUND.items():
+    about = BIOMES[biome]
+    for name in ("grass", "lush", "road", "mud", "water"):
+        which, target = about[name]
         tiles = []
         for i in which:
-            tile = load(f"ground/flat_{i:02}.png").crop((0, 8, WIDE, 8 + TALL))
-            # The white tips the painter gave the tall grass sparkle like snow.
-            tile.putdata([p if not (p[3] and min(p[:3]) > 190 and name == "lush") else (150, 170, 92, 255) for p in tile.get_flattened_data()])
+            tile = flat(biome, i)
+            if biome == "grass" and name == "lush":
+                # The white tips the painter gave the tall grass sparkle like snow.
+                tile.putdata([p if not (p[3] and min(p[:3]) > 190) else (150, 170, 92, 255) for p in tile.get_flattened_data()])
             tiles.append(graded(tile, target, 0.6 if name == "road" else 0.8))
         kinds[name] = tiles
-        strip(tiles, f"ground/{name}.png")
+        strip(tiles, f"ground/{biome}/{name}.png")
     for name, deep in {"grass": 0.17, "lush": 0.2, "mud": 0.13, "road": 0.08}.items():
-        strip([edge(kinds[name][0], way, luck, deep) for _ in range(2) for way in range(4)], f"ground/{name}_edge.png")
-        strip([lip(kinds[name][0], left, luck, {"grass": 5, "lush": 7}.get(name, 2)) for _ in range(2) for left in (True, False)], f"ground/{name}_lip.png")
+        strip([edge(kinds[name][0], way, luck, deep) for _ in range(2) for way in range(4)], f"ground/{biome}/{name}_edge.png")
+        strip([lip(kinds[name][0], left, luck, {"grass": 5, "lush": 7}.get(name, 2)) for _ in range(2) for left in (True, False)], f"ground/{biome}/{name}_lip.png")
+    earth = about["earth"]
     for name, which in {"wall": WALLS, "deep_wall": DEEP_WALLS}.items():
         faces = []
         for i in which:
@@ -346,8 +465,8 @@ def ground():
                             face.putpixel((x, y), face.getpixel((x, 2 * (top + 2) - y)))
                         elif y >= top + 14:
                             face.putpixel((x, y), face.getpixel((x, 2 * (top + 13) - y)))
-                faces.append(graded(face, (112, 84, 58) if left else (82, 60, 42)))
-        strip(faces, f"ground/{name}.png")
+                faces.append(graded(face, earth if left else tuple(round(c * 0.73) for c in earth)))
+        strip(faces, f"ground/{biome}/{name}.png")
 
 
 def outwards(image, rings):
@@ -386,17 +505,41 @@ def icons():
         strip([load(path.relative_to(FROM))], f"icons/{path.name}")
 
 
-def props():
-    strip([load(f"props/tree_{i:02}.png") for i in TREES], "props/tree.png")
-    # Lighter than the trees, so that it's plain which of them a mech can walk through.
-    strip([graded(load(f"props/prop_{i:02}.png"), (98, 112, 58), 0.72) for i in SCRUB], "props/scrub.png")
-    strip([load(f"props/prop_{i:02}.png") for i in ROCKS], "props/rock.png")
-    strip([load("props/prop_12.png")], "props/cache.png")
+def stood(image, foot):
+    """The picture moved so that the middle of what it stands on is at `foot`."""
+    px, (_, top, _, bottom) = image.load(), image.getbbox()
+    rows = [[x for x in range(image.width) if px[x, y][3]] for y in range(max(top, bottom - 16), bottom)]
+    left, right = min(min(r) for r in rows if r), max(max(r) for r in rows if r)
+    out = Image.new("RGBA", image.size)
+    out.paste(image, (foot[0] - (left + right) // 2, foot[1] - (bottom - round(min(max((right - left) / 4, 4), 16)))))
+    return out
+
+
+def props(biome):
+    if biome == "grass":
+        strip([load(f"props/tree_{i:02}.png") for i in TREES], "props/grass/tree.png")
+        # Lighter than the trees, so that it's plain which of them a mech can walk through.
+        strip([graded(load(f"props/prop_{i:02}.png"), (98, 112, 58), 0.72) for i in SCRUB], "props/grass/scrub.png")
+        strip([load(f"props/prop_{i:02}.png") for i in ROCKS], "props/grass/rock.png")
+        return
+    for name, which in STANDING.items():
+        # Where these stand is also in ground.gd.
+        strip([stood(load(f"props/{biome}/prop_{i:02}.png"), (40, 66 if name == "tree" else 60)) for i in which], f"props/{biome}/{name}.png")
+
+
+def pictures():
+    """The title, and what's on the world map."""
+    strip([load("title.png")], "title.png")
+    for path in sorted((FROM / "map").glob("*.png")):
+        strip([load(path.relative_to(FROM))], f"map/{path.name}")
 
 
 if __name__ == "__main__":
     machines()
-    ground()
-    props()
+    with ProcessPoolExecutor(max_workers=8) as pool:
+        done = [pool.submit(work, biome) for biome in BIOMES for work in (ground, props)]
+        [each.result() for each in done]
+    strip([load("props/prop_12.png")], "props/cache.png")
+    pictures()
     effects()
     icons()

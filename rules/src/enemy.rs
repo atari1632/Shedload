@@ -128,48 +128,62 @@ pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
     };
     let reach = Reach::of(battle, &me, speed, true);
 
+    // One with two attacks takes turns with them, and uses the other if that can't reach.
+    let mut own: Vec<Option<(Attack, Source)>> = [foe.attack.map(|a| Some((a, Source::Own))), foe.second.map(|a| Some((a, Source::Second)))].into_iter().flatten().collect();
+    if battle.turn % 2 == 1 {
+        own.reverse();
+    }
+    if own.is_empty() {
+        own.push(None);
+    }
+
     // The best place to attack from.
     let mut best: Option<(i32, Cell, Dir, [Option<(Threat, Vec<(Cell, i32)>)>; SIDES])> = None;
-    for (cell, facing) in reach.places() {
-        let standing = mind.standing(cell, keeps, covered) - 10 * reach.cost(cell, facing).unwrap_or(0);
-        let (worth, facing, threats) = match (&foe.attack, rig) {
-            (Some(attack), _) => {
-                // It can turn as it likes, so one facing is enough to look at.
-                if facing != reach.cheapest(cell).map_or(facing, |c| c.0) {
-                    continue;
-                }
-                let Some((worth, aim, hits)) = mind.best(attack, cell, &Dir::ALL, covered) else { continue };
-                let facing = match aim {
-                    _ if matches!(attack.shape, Shape::Burst | Shape::Cross) => facing,
-                    Aim::Way(way) => way,
-                    Aim::Spot(spot) => cell.towards(spot),
-                };
-                (worth, facing, [Some((Threat { source: Source::Own, aim }, hits)), None, None])
-            }
-            (None, Some(_)) => {
-                let mut worth = 0;
-                let mut threats = [None, None, None];
-                for side in Side::ALL {
-                    if side == Side::Roof && battle.working(&me, side).is_none() {
+    for own in &own {
+        if best.is_some() {
+            break;
+        }
+        for (cell, facing) in reach.places() {
+            let standing = mind.standing(cell, keeps, covered) - 10 * reach.cost(cell, facing).unwrap_or(0);
+            let (worth, facing, threats) = match (own, rig) {
+                (Some((attack, source)), _) => {
+                    // It can turn as it likes, so one facing is enough to look at.
+                    if facing != reach.cheapest(cell).map_or(facing, |c| c.0) {
                         continue;
                     }
-                    let source = Source::Arm(side);
-                    let Some(attack) = battle.attack_of(&mind.me, source).filter(|_| me.waits[side as usize] == 0) else { continue };
-                    if let Some((w, aim, hits)) = mind.best(&attack, cell, &battle.ways(&me, facing, side), covered) {
-                        worth += w;
-                        threats[side as usize] = Some((Threat { source, aim }, hits));
+                    let Some((worth, aim, hits)) = mind.best(attack, cell, &Dir::ALL, covered) else { continue };
+                    let facing = match aim {
+                        _ if matches!(attack.shape, Shape::Burst | Shape::Cross) => facing,
+                        Aim::Way(way) => way,
+                        Aim::Spot(spot) => cell.towards(spot),
+                    };
+                    (worth, facing, [Some((Threat { source: *source, aim }, hits)), None, None])
+                }
+                (None, Some(_)) => {
+                    let mut worth = 0;
+                    let mut threats = [None, None, None];
+                    for side in Side::ALL {
+                        if side == Side::Roof && battle.working(&me, side).is_none() {
+                            continue;
+                        }
+                        let source = Source::Arm(side);
+                        let Some(attack) = battle.attack_of(&mind.me, source).filter(|_| me.waits[side as usize] == 0) else { continue };
+                        if let Some((w, aim, hits)) = mind.best(&attack, cell, &battle.ways(&me, facing, side), covered) {
+                            worth += w;
+                            threats[side as usize] = Some((Threat { source, aim }, hits));
+                        }
                     }
+                    if worth == 0 {
+                        continue;
+                    }
+                    (worth, facing, threats)
                 }
-                if worth == 0 {
-                    continue;
-                }
-                (worth, facing, threats)
+                _ => continue,
+            };
+            let total = worth + standing;
+            if best.as_ref().is_none_or(|b| total > b.0) {
+                best = Some((total, cell, facing, threats));
             }
-            _ => continue,
-        };
-        let total = worth + standing;
-        if best.as_ref().is_none_or(|b| total > b.0) {
-            best = Some((total, cell, facing, threats));
         }
     }
 

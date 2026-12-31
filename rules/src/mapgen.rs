@@ -6,7 +6,7 @@
 use crate::content::Content;
 use crate::grid::{Cell, Dir};
 use crate::map::{Drive, Feature, Ground, Map, Tile};
-use crate::parts::Mission;
+use crate::parts::{Land, Mission};
 use crate::rng::Rng;
 
 pub const WIDTH: i32 = 9;
@@ -24,35 +24,43 @@ pub(crate) struct Made {
 
 pub(crate) fn generate(content: &Content, mission: &Mission, rng: &mut Rng) -> Made {
     let mut map = Map::new(mission.length, WIDTH);
+    let land = content.areas.get(mission.area).map_or_else(Land::default, |a| a.land);
+    let some = |n: i32| mission.length * n / Land::ROWS;
     let route = route(&map, rng);
     let on_route = |c: Cell| route.contains(&c);
 
     // Ponds and mud first, then high ground over them, then whatever grows.
-    for _ in 0..mission.length / 12 {
+    for _ in 0..some(land.ponds) {
         let pond = blob(&map, rng, 5, 9);
         for c in pond.into_iter().filter(|c| !on_route(*c) && c.x > 2) {
             map.set(c, Tile::on(Ground::Water));
         }
     }
-    if rng.below(3) > 0 {
+    if rng.below(3) as i32 >= 3 - land.rivers {
         river(&mut map, &route, rng);
     }
-    for _ in 0..mission.length / 9 {
+    for _ in 0..some(land.mud) {
         for c in blob(&map, rng, 4, 8) {
             if map.tile(c).ground == Ground::Grass {
                 map.change(c, |t| t.ground = Ground::Mud);
             }
         }
     }
-    for _ in 0..mission.length / 9 {
+    for _ in 0..some(land.hills) {
         hill(&mut map, &route, rng);
     }
-    for _ in 0..mission.length * WIDTH / 14 {
+    for _ in 0..some(land.walls) {
+        wall(&mut map, &route, rng);
+    }
+    let shares = [(Feature::Tree, land.trees), (Feature::Scrub, land.scrub), (Feature::Rock, land.rocks)];
+    let kinds: Vec<Feature> = shares.into_iter().flat_map(|(f, n)| (0..n).map(move |_| f)).collect();
+    // To the nearest one, because there are so many.
+    for _ in 0..(mission.length * land.growth * 2 + Land::ROWS) / (Land::ROWS * 2) {
         let c = Cell::new(rng.range(2, mission.length - 2), rng.range(0, WIDTH - 1));
         if on_route(c) || map.tile(c).ground == Ground::Water || map.tile(c).ramp {
             continue;
         }
-        let feature = [Feature::Tree, Feature::Tree, Feature::Tree, Feature::Scrub, Feature::Scrub, Feature::Rock][rng.below(6)];
+        let feature = kinds[rng.below(kinds.len())];
         map.change(c, |t| t.feature = feature);
         // Trees and scrub grow in clumps.
         let beside = c.step(Dir::ALL[rng.below(4)]);
@@ -64,7 +72,7 @@ pub(crate) fn generate(content: &Content, mission: &Mission, rng: &mut Rng) -> M
     let mut paved = true;
     for (i, c) in route.iter().enumerate() {
         if i % 5 == 0 {
-            paved = rng.below(10) < 7;
+            paved = (rng.below(10) as i32) < land.road;
         }
         let bridge = Dir::ALL.iter().filter(|d| map.tile(c.step(**d)).ground == Ground::Water).count() >= 2;
         if paved || bridge {
@@ -173,6 +181,18 @@ fn hill(map: &mut Map, route: &[Cell], rng: &mut Rng) {
     for _ in 0..2.min(beside.len()) {
         let c = beside.swap_remove(rng.below(beside.len()));
         map.set(c, Tile { ramp: true, ..Tile::GRASS });
+    }
+}
+
+/// A straight run of rock, with whatever was there still under it.
+fn wall(map: &mut Map, route: &[Cell], rng: &mut Rng) {
+    let from = Cell::new(rng.range(4, map.length - 4), rng.range(0, map.width - 1));
+    let way = [Dir::East, Dir::South][rng.below(2)];
+    for c in (0..rng.range(3, 6)).map(|n| from.steps(way, n)) {
+        let t = map.tile(c);
+        if map.has(c) && !route.contains(&c) && t.ground != Ground::Water && !t.ramp && c.x < map.length - 2 {
+            map.change(c, |t| t.feature = Feature::Rock);
+        }
     }
 }
 

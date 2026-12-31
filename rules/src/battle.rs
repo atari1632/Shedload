@@ -20,7 +20,7 @@ pub const HUNTER_EVERY: i32 = 3;
 pub const COLLISION: i32 = 10;
 /// What's in a cache, besides what it adds to the salvage.
 pub const CACHE_SCRAP: i32 = 3;
-/// How close the mech can come before a group notices it.
+/// How close the mech can come before a group notices it, in most places.
 pub const SIGHT: i32 = 9;
 /// How far lightning and ricochets jump, and what's left of the damage each time, in percent.
 pub const JUMP: i32 = 3;
@@ -53,8 +53,10 @@ pub enum Aim {
 /// Which of a machine's attacks it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Source {
-    /// An ordinary enemy's only one.
+    /// An ordinary enemy's first, which is mostly its only one.
     Own,
+    /// Its other one, if it has two.
+    Second,
     Arm(Side),
 }
 
@@ -273,6 +275,8 @@ pub struct Battle {
     pub map: Arc<Map>,
     /// The mech, while it stands, is first.
     pub units: Vec<Unit>,
+    /// Where it is, by its place in [`Content::areas`].
+    pub area: usize,
     pub goal: Goal,
     pub turn: i32,
     /// Moves left this turn, and how many it started with.
@@ -355,9 +359,11 @@ impl Battle {
         battle
     }
 
-    pub(crate) fn on(content: &Arc<Content>, map: Map, rig: Rig, start: Cell, placed: Vec<(usize, u8, Cell)>, mission: &Mission, mut rng: Rng) -> Self {
+    pub(crate) fn on(content: &Arc<Content>, map: Map, mut rig: Rig, start: Cell, placed: Vec<(usize, u8, Cell)>, mission: &Mission, mut rng: Rng) -> Self {
         // A few of them, for when there's a choice of who comes.
         let hunters: Vec<usize> = (0..2).flat_map(|_| &mission.hunters).map(|h| if h.len() > 1 { h[rng.below(h.len())] } else { h[0] }).collect();
+        // A hot day, or a cold one.
+        rig.body.cooling += content.areas.get(mission.area).map_or(0, |a| a.cooling);
         let mech = Unit {
             id: MECH,
             foe: None,
@@ -382,6 +388,7 @@ impl Battle {
             rig: Arc::new(rig),
             map: Arc::new(map),
             units: vec![mech],
+            area: mission.area,
             goal: mission.goal,
             turn: 0,
             moves: 0,
@@ -616,7 +623,7 @@ impl Battle {
 
     /// How close the mech can come before anybody notices.
     pub fn sight(&self) -> i32 {
-        (SIGHT - self.rig.body.unseen).max(2)
+        (self.content.areas.get(self.area).map_or(SIGHT, |a| a.sight) - self.rig.body.unseen).max(2)
     }
 
     /// The weapon on one side of a mech, if it still works.
@@ -628,6 +635,7 @@ impl Battle {
     pub fn attack_of(&self, unit: &Unit, source: Source) -> Option<Attack> {
         match source {
             Source::Own => self.foe_of(unit)?.attack,
+            Source::Second => self.foe_of(unit)?.second,
             Source::Arm(side) => {
                 self.rig_of(unit)?;
                 Some(self.working(unit, side).map_or(RAM, |w| w.attack))
