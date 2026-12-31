@@ -1,6 +1,6 @@
 # Writing content
 
-How to add or change components, enemies, missions and chapters. They're Luau scripts in `game/content`, and none of it needs Rust. The words are in [CONTEXT.md](../CONTEXT.md), and every field, with its type and what it does, is in [rules.luau](../game/content/rules.luau).
+How to add or change components, enemies, missions and areas. They're Luau scripts in `game/content`, and none of it needs Rust. The words are in [CONTEXT.md](../CONTEXT.md), and every field, with its type and what it does, is in [rules.luau](../game/content/rules.luau).
 
 ## The rules every file follows
 
@@ -17,7 +17,7 @@ How to add or change components, enemies, missions and chapters. They're Luau sc
 | `allies/` | `rules.ally` or `rules.bait` | Each |
 | `garage/` | `rules.start` | What a new garage has in its bins |
 | `missions/` | `rules.mission` | Each |
-| `chapters/` | `rules.chapter` | Each |
+| `areas/` | `rules.area` | Each |
 
 ## A component
 
@@ -45,13 +45,23 @@ A gadget says what it `does`. The tricks are listed in `rules.luau`, and a new o
 - **`tier`** is the first mission tier it can turn up in.
 - **`resist`** is what makes your choice of weapon matter. Below 0, it takes more.
 - **`drops`** limits what it may carry to some places, so that an Arc Pylon has something electrical on it.
+- **`second`** is another attack, written the same way as the first. It uses the two by turns, or whichever can reach. It's meant for bosses.
+- **`hatches`** names an enemy that it lets out every other turn, up to three.
+- To find it a home, add its name to the `enemies` of an area. One that's in no area only turns up where a mission names it.
 - A **helper** has no attack. A **rival** is a mech, made from the names of its components, or at random without any.
 
-## A mission and a chapter
+## A mission and an area
 
 - A mission's `groups` are met in order along the strip. Name an enemy, or ask for `"any light"` and so on. `alarm` is the turn that `hunters` start to arrive.
 - `tough` is extra armour for every enemy, `caches` is how many to hide, `picks` is how many things can be taken from the salvage, and `pay` is scrap for finishing.
-- A chapter lists its `maps`, which are missions, and the `cores` each is worth.
+- An area lists its `maps`, which are missions, and the `cores` each is worth.
+- Its `enemies` are who lives there. `"any light"` in one of its missions is one of these, so it needs some of every sort its missions ask for.
+- `from` names the areas it's reached from. Clearing any one of them opens it. `needs` is how many must be cleared as well, whichever they are.
+- `at` is where it is on the world map, in the pixels of `game/land/country.png`. Add the bends in the roads to it to `WAYS` in `game/app/map/country.gd`, then run `python3 models/build.py --textures`, which levels the ground under them. What stands there is in `SIGHTS` and `WOODS` in the same file.
+- `land` is how its maps are laid out: how much water, mud, high ground and cover. `sight` is how near the mech can come before it's noticed, and `cooling` is added to the mech's own. Leave any of them out for the usual.
+- `biome` is what it looks like. The rules only know grass, road, mud and water, and `game/app/battle/land/biome.gd` says what each is called there. To make a new one, see [making-models.md](making-models.md#a-biome).
+
+An area is a good place for one joke, in its text or on its last map. Two is too many.
 
 ## Check it
 
@@ -63,6 +73,8 @@ Then see how it does. Whatever wins far more or less often than its neighbours n
 
 ```bash
 cargo run --release --example runs -- 400             # whole runs, by the ordinary player. Aim for 50 to 70%
+cargo run --release --example runs -- 400 area=low_tide    # the same, in another area, from an empty garage
+cargo run --release --example campaign -- 100         # whole games, which is how to judge every area but the first
 cargo run --release --example battles -- 2000 plain   # each type and frame, with only plain components on it
 cargo run --release --example builds -- 4000          # what each component adds. + and - mark the odd ones
 ```

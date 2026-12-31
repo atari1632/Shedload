@@ -16,11 +16,15 @@ var camera := Camera3D.new()
 var table := Node3D.new()
 ## Whether dragging across it turns the table.
 var turns := false
+## Whether nothing in it moves, so that it's drawn only a few times and then kept. Set it before
+## it's shown.
+var still := false
 
 var _inside := SubViewport.new()
 var _glass := TextureRect.new()
 var _box := AABB(Vector3(-0.5, 0, -0.5), Vector3.ONE)
 var _margin := 1.08
+var _to_draw := 0
 
 
 func _init() -> void:
@@ -109,6 +113,7 @@ func _fit() -> void:
 	# As many real pixels as it covers, however large the window is.
 	var scaled := get_viewport_transform().get_scale().x if is_inside_tree() else 1.0
 	_inside.size = Vector2i((size * clampf(scaled, 0.5, 4.0)).ceil())
+	_to_draw = 3      # The camera takes a frame to get where it's put.
 	var out := FROM.normalized()
 	camera.basis = Basis.looking_at(-out, Vector3.UP)
 	var middle := _box.get_center()
@@ -124,6 +129,12 @@ func _fit() -> void:
 	camera.size = maxf(maxf(shown.y, shown.x * size.y / size.x) * _margin, 0.01)
 	var shift := (lo + hi) / 2
 	camera.position = middle + out * 12.0 + camera.basis.x * shift.x + camera.basis.y * shift.y
+
+
+func _process(_delta: float) -> void:
+	if still and _to_draw > 0:
+		_to_draw -= 1
+		_inside.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 ## Where a place in the world of the stand is, in this control's pixels. It works before

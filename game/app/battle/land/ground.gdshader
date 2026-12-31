@@ -19,6 +19,15 @@ uniform vec3 asphalt : source_color = vec3(0.45, 0.43, 0.39);
 uniform vec3 dirt : source_color = vec3(0.33, 0.24, 0.15);
 uniform vec3 silt : source_color = vec3(0.30, 0.29, 0.19);
 uniform vec3 earth : source_color = vec3(0.40, 0.28, 0.17);
+// The upper parts of a ledge, and how much moss there is at its foot.
+uniform vec3 earth_high : source_color = vec3(0.36, 0.33, 0.28);
+uniform float moss = 0.7;
+// How ragged the edges are where two kinds meet, and how much of a second, larger grass is mixed in.
+uniform float ragged = 1.0;
+uniform float second = 0.4;
+// How wet the mud is, and what glows in the cracks of it.
+uniform float wet_mud = 0.9;
+uniform vec3 ember : source_color = vec3(0.0);
 
 varying vec3 place;
 varying vec3 slope;
@@ -38,10 +47,10 @@ void fragment() {
 	vec4 close = texture(grain, p * 0.31);
 
 	// Which kinds meet here.
-	vec2 bent = p + (close.rg - 0.5) * 0.6 + (broad.gr - 0.5) * 0.3;
+	vec2 bent = p + ((close.rg - 0.5) * 0.6 + (broad.gr - 0.5) * 0.3) * ragged;
 	vec2 u = bent - 0.5;
 	ivec2 i = ivec2(floor(u));
-	vec2 f = smoothstep(0.18, 0.82, u - vec2(i));
+	vec2 f = smoothstep(mix(0.46, 0.18, ragged), mix(0.54, 0.82, ragged), u - vec2(i));
 	float has_grass = 0.0;
 	float has_road = 0.0;
 	float has_mud = 0.0;
@@ -93,13 +102,13 @@ void fragment() {
 
 	vec3 turf = mix(green, green_dry, smoothstep(0.42, 0.78, broad.r * 0.7 + close.r * 0.3));
 	turf = mix(turf, green_high, lush * 0.6);
-	turf *= 0.42 + 0.72 * mix(g.r, g2.r, 0.4) + (close.g - 0.5) * 0.12;
+	turf *= 0.42 + 0.72 * mix(g.r, g2.r, second) + (close.g - 0.5) * 0.12;
 	vec3 tar = asphalt * (0.35 + 0.8 * r.r) * (0.9 + broad.g * 0.2);
 	vec3 muck = dirt * (0.35 + 0.95 * m.r);
 	vec3 bed = silt * (0.4 + 0.7 * m.r);
 	vec3 made = turf * a + tar * b + muck * c + bed * d;
-	float bump = (g.g * 0.75 + g2.g * 0.25) * 0.045 * a + r.g * 0.022 * b + m.g * 0.05 * c + m.g * 0.03 * d;
-	float rough = mix(0.95, 0.75, g.b) * a + mix(0.9, 0.62, r.b) * b + mix(0.42, 0.9, m.b) * c + 0.6 * d;
+	float bump = mix(g.g, g2.g, second * 0.625) * 0.045 * a + r.g * 0.022 * b + m.g * 0.05 * c + m.g * 0.03 * d;
+	float rough = mix(0.95, 0.75, g.b) * a + mix(0.9, 0.62, r.b) * b + mix(0.96 - 0.6 * wet_mud, 0.9, m.b) * c + 0.6 * d;
 
 	// Bare earth where it's steep, with the grass hanging over.
 	float steep = smoothstep(0.86, 0.70, slope.y + (close.r - 0.5) * 0.25 + (g.g - 0.5) * 0.2);
@@ -108,11 +117,11 @@ void fragment() {
 		vec4 cb = texture(cliff, vec2(place.z, -place.y * 1.15) * 0.62);
 		float side = smoothstep(0.35, 0.65, abs(slope.x) / max(abs(slope.x) + abs(slope.z), 0.001));
 		vec4 k = mix(ca, cb, side);
-		vec3 bare = mix(earth, vec3(0.36, 0.33, 0.28), smoothstep(0.45, 0.8, broad.g)) * (0.30 + 0.75 * k.r);
+		vec3 bare = mix(earth, earth_high, smoothstep(0.45, 0.8, broad.g)) * (0.30 + 0.75 * k.r);
 		// Darker towards the foot, so that a ledge stands out from the grass below it.
 		bare *= mix(0.55, 1.1, smoothstep(0.0, 0.4, place.y));
 		// Damp and mossy lower down.
-		bare = mix(bare, green * 0.5, smoothstep(0.26, 0.02, place.y) * smoothstep(0.35, 0.7, close.g) * 0.7);
+		bare = mix(bare, green * 0.5, smoothstep(0.26, 0.02, place.y) * smoothstep(0.35, 0.7, close.g) * moss);
 		made = mix(made, bare, steep);
 		bump = mix(bump, k.g * 0.09, steep);
 		rough = mix(rough, 0.9, steep);
@@ -142,12 +151,15 @@ void fragment() {
 	ROUGHNESS = rough;
 	SPECULAR = 0.35;
 	AO = 1.0 - 0.35 * shut;
+	// Embers come and go in the cracks.
+	float lit = c * (1.0 - steep) * smoothstep(0.42, 0.08, m.g) * (0.55 + 0.45 * sin(TIME * 0.9 + broad.r * 24.0 + p.x));
+	EMISSION = ember * lit * 2.2;
 
 	if (slope.y > 0.55) {
 		vec4 over = marks(p, TIME);
 		// The lines bend with the lie of the grass a little.
 		ALBEDO = mix(ALBEDO, over.rgb * 0.8, over.a * 0.9);
-		EMISSION = over.rgb * over.a * over.a * 0.55;
+		EMISSION = mix(EMISSION, over.rgb * over.a * 0.55, over.a);
 		ROUGHNESS = mix(ROUGHNESS, 0.8, over.a);
 	}
 }

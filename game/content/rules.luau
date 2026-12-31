@@ -198,17 +198,18 @@ type Somebody = {
 	shield: boolean?, -- Nothing gets through its front.
 	bursts: boolean?, -- Makes its attack when it's destroyed.
 	digs: boolean?, -- Can't be hit, except when it's about to strike.
+	hatches: string?, -- The name of an enemy it lets out every other turn, up to three.
+	jams: number?, -- No gadget works within this many tiles of it.
 }
 
 export type Enemy = Attack & Somebody & {
 	mines: boolean?, -- For "lob": leaves a mine.
+	second: Attack?, -- Another attack. It uses the two by turns, or whichever can reach.
 }
 
 -- An enemy with no attack, which does something for the others.
 export type Helper = Somebody & {
-	hatches: string?, -- The name of an enemy it lets out every other turn, up to three.
 	steals: boolean?, -- Goes for whatever has been dropped.
-	jams: number?, -- No gadget works within this many tiles of it.
 	mends: number?, -- Armour it gives a friend beside it each turn.
 }
 
@@ -262,9 +263,33 @@ export type Mission = {
 	picks: number?, -- How much of the salvage can be taken afterwards. 1 if it's left out.
 }
 
-export type Chapter = {
+-- What an area's maps are made of. The counts are for every 36 tiles of a map's length.
+-- Whatever is left out is as it is in the Overgrown War, which is the number given here.
+export type Land = {
+	ponds: number?, -- 3
+	mud: number?, -- 4
+	hills: number?, -- 4
+	growth: number?, -- 23: trees, scrub and rocks together
+	walls: number?, -- 0: straight runs of rock
+	rivers: number?, -- 2: how many maps in three have one
+	trees: number?, -- 3: these three are shares of the growth
+	scrub: number?, -- 2
+	rocks: number?, -- 1
+	road: number?, -- 7: how much of the road is whole, out of ten
+}
+
+export type Area = {
 	name: string,
 	text: string,
+	biome: string, -- What it's painted with. The names are in `biome.gd`.
+	danger: number, -- From 1 to 5. The least dangerous is where a new game starts.
+	at: { x: number, y: number }, -- Where it is on the world map, in the picture's pixels.
+	from: { string }?, -- Names of areas. Clearing any one of them opens this one.
+	needs: number?, -- How many areas have to be cleared as well, whichever they are.
+	enemies: { string }, -- Who lives there. "any light" in one of its missions is one of these.
+	land: Land?,
+	sight: number?, -- How close the mech can come before a group notices it. 9 if it's left out.
+	cooling: number?, -- Added to the mech's cooling. Below 0, it's a hot place.
 	maps: { string }, -- Names of missions, in order.
 	cores: { number }, -- For finishing each map.
 }
@@ -307,7 +332,7 @@ function rules.mission(t: Mission): Mission
 	return t
 end
 
-function rules.chapter(t: Chapter): Chapter
+function rules.area(t: Area): Area
 	return t
 end
 

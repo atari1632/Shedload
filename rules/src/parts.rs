@@ -511,14 +511,16 @@ pub struct Foe {
     pub keeps: i32,
     pub nature: Nature,
     pub scrap: i32,
-    /// An ordinary enemy's one attack.
+    /// An ordinary enemy's attack.
     pub attack: Option<Attack>,
+    /// A few have another, and use the two by turns.
+    pub second: Option<Attack>,
     /// An enemy that's a mech has one of these.
     pub rig: Option<Rig>,
     /// Or it's put together from whatever there is, differently every time.
     pub scavenged: bool,
     pub class: Option<Class>,
-    /// How far into a chapter it starts to turn up, from 1.
+    /// How far into an area it starts to turn up, from 1.
     pub tier: i32,
     /// Where the components it carries go. Anywhere, if this is empty.
     pub drops: Vec<crate::Place>,
@@ -539,6 +541,8 @@ pub enum Goal {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mission {
     pub id: String,
+    /// The area it's in, by its place in [`crate::Content::areas`].
+    pub area: usize,
     pub name: String,
     pub text: String,
     pub goal: Goal,
@@ -591,7 +595,7 @@ impl Part {
 
 /// A stretch of country that a run takes place in.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Chapter {
+pub struct Area {
     pub id: String,
     pub name: String,
     pub text: String,
@@ -599,4 +603,54 @@ pub struct Chapter {
     pub maps: Vec<usize>,
     /// Cores for finishing each map.
     pub cores: Vec<i32>,
+    /// What the screens paint it with.
+    pub biome: String,
+    /// From 1 to 5, for the player to go by. Areas are listed in this order.
+    pub danger: i32,
+    /// Where it is on the world map, in the picture's own pixels.
+    pub at: (i32, i32),
+    /// The areas its roads come from, by their places in [`crate::Content::areas`]. Clearing
+    /// any one of them opens it. With none, it's open from the start.
+    pub from: Vec<usize>,
+    /// How many areas have to be cleared before it opens, as well.
+    pub needs: usize,
+    /// Who lives there, by their places in [`crate::Content::foes`]. A mission that asks for
+    /// "any light" gets one of these.
+    pub roster: Vec<usize>,
+    pub land: Land,
+    /// How close the mech can come before a group notices it.
+    pub sight: i32,
+    /// What the weather adds to the mech's cooling, or takes off it.
+    pub cooling: i32,
+}
+
+/// What an area's maps are made of. Counts are for each [`Land::ROWS`] of a map's length.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Land {
+    pub ponds: i32,
+    pub mud: i32,
+    pub hills: i32,
+    /// Trees, scrub and rocks together.
+    pub growth: i32,
+    /// Straight runs of rock, to go round or hide behind.
+    pub walls: i32,
+    /// Maps in three that have a river.
+    pub rivers: i32,
+    /// How much of what grows is each: these are shares, not counts.
+    pub trees: i32,
+    pub scrub: i32,
+    pub rocks: i32,
+    /// Stretches of road in ten that are still whole.
+    pub road: i32,
+}
+
+impl Land {
+    pub const ROWS: i32 = 36;
+}
+
+/// Ordinary country.
+impl Default for Land {
+    fn default() -> Self {
+        Land { ponds: 3, mud: 4, hills: 4, growth: 23, walls: 0, rivers: 2, trees: 3, scrub: 2, rocks: 1, road: 7 }
+    }
 }

@@ -3,7 +3,9 @@ extends SceneTree
 ## enemies, with `props` the scenery, and otherwise mechs, a row for each body:
 ##
 ##     WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/parade.gd -- \
-##         <file.png> foes|props|mechs [only=mite,lion] [bodies=hauler] [chassis=legs,spider] [arms=laser,drill] [facing=0] [across=6] [enemy]
+##         <file.png> foes|props|mechs [only=mite,lion] [bodies=hauler] [chassis=legs,spider] [arms=laser,drill] [facing=0] [across=6] [enemy] [walk]
+##
+## With `walk` each machine is shown five times in a row, at five points in one stride.
 
 var _words := {}
 
@@ -33,6 +35,12 @@ func _initialize() -> void:
 				rig.roof = _gun("laser")
 			units.append({"kind": "mech", "rig": rig})
 			n += 2
+	if _words.has("walk"):
+		var each := units
+		units = []
+		for unit: Dictionary in each:
+			for i in 5:
+				units.append(unit.merged({"far": i * 0.2}))
 	var across := int(_words.get("across", ceili(sqrt(units.size() * 1.6))))
 	var down := ceili(float(units.size()) / across)
 	var world := Node3D.new()
@@ -62,6 +70,10 @@ func _initialize() -> void:
 		turned.add_child(machine)
 		machine.build(units[i], Paints.ENEMY if _words.has("enemy") else _words.get("coat", ""))
 		machine.go(0.0, false, 0.02)
+		if units[i].has("far"):
+			# Long enough for it to be well into its stride.
+			for n in 40:
+				machine.go((1.0 + units[i].far) / 40.0, true, 0.05)
 	var camera := Camera3D.new()
 	camera.projection = Camera3D.PROJECTION_ORTHOGONAL
 	camera.size = maxf(down * APART * 0.72 + 1.2, across * APART / 1.75)

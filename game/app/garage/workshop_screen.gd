@@ -12,7 +12,7 @@ func _ready() -> void:
 	_title.text = "Workshop"
 	_coin.show_picture(Thumb.icon("scrap"))
 	route.position = Vector2(450, 6)
-	route.size = Vector2(390, 50)
+	route.size = Vector2(460, 50)
 	add_child(route)
 	bins.fresh_words = "Found on this run"
 	bins.sells = true

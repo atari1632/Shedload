@@ -20,7 +20,7 @@ fn event(e: Event) -> VarDictionary {
             let (way, spot) = aim_parts(aim);
             // Which side it came from: 0 left, 1 right, 2 the roof, or -1 for an ordinary enemy.
             let side = match source {
-                Source::Own => -1,
+                Source::Own | Source::Second => -1,
                 Source::Arm(side) => side as i64,
             };
             vdict! {

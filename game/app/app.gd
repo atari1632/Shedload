@@ -1,13 +1,14 @@
 class_name App
 extends Control
-## The whole game: loads the scripts and the saves, and shows one screen at a time.
+## The whole game: loads the scripts, opens a save, and shows one screen at a time. It
+## starts at the menu.
 ##
 ## After `--` on the command line, `mission=cross chassis=strider body=hauler
 ## left=autocannon,twin_barrel,belt right=laser seed=3` goes straight to a practice battle.
 ## Each part is a list of components, with something plain wherever none is named.
 ##
-## `unlocked` opens the other garage, with some of every component, for trying things out. In a
-## debug build there's a switch for it in the garage as well.
+## `unlocked` goes straight to the other garage, with some of every component and every road
+## open, for trying things out. In a debug build there's a switch for it in the garage as well.
 
 var game := Game.new()
 var saves := Saves.new()
@@ -34,16 +35,15 @@ func _ready() -> void:
 		return
 	Kit.fill(game.catalogue())
 	var straight := false
+	var unlocked := false
 	for word in OS.get_cmdline_user_args():
 		if word == "unlocked":
-			saves.everything = true
+			unlocked = true
 		var half := word.split("=")
 		if half.size() == 2 and picked.has(half[0]):
 			picked[half[0]] = int(half[1]) if half[0] == "seed" else half[1]
 			straight = true
-	if OS.is_debug_build() and saves.setting("debug", "everything", false):
-		saves.everything = true
-	saves.open(game)
+	saves.everything = unlocked or OS.is_debug_build() and saves.setting("debug", "everything", false)
 	var kept := saves.sound_settings()
 	sound.volume = kept.volume
 	sound.muted = kept.muted
@@ -62,14 +62,32 @@ func _ready() -> void:
 	_said.z_index = 100
 	_said.modulate.a = 0.0
 	add_child(_said)
-	if straight:
-		fight()
-	else:
-		go(GarageScreen.new())
 	if DisplayServer.get_name() != "headless":
 		Model.warm()
+	if straight:
+		_open(maxi(saves.last(), 1))
+		fight()
+	elif unlocked:
+		play(maxi(saves.last(), 1))
+	else:
+		go(MenuScreen.new())
+
+
+## Opens a save, and goes on from wherever it was left.
+func play(slot: int) -> void:
+	_open(slot)
+	follow()
 	for words: String in saves.notices:
 		AskBox.put(screen, "About your save", words, [["Carry on", func() -> void: pass]])
+
+
+func _open(slot: int) -> void:
+	game.new_game()
+	BenchScreen.forget()
+	saves.open(game, slot)
+	if saves.everything:
+		game.stock_up()
+	Coats.on = game.garage().paint
 
 
 ## M turns the sound off and on, on every screen.
@@ -127,13 +145,15 @@ func _exit_tree() -> void:
 ## Opens the garage with everything in it, or goes back to the real one. Each is just as it was left.
 func unlock(on: bool) -> void:
 	save()
+	open_everything(on)
+	_open(saves.slot)
+	go(GarageScreen.new())
+
+
+## Which of a save's two garages to open next.
+func open_everything(on: bool) -> void:
 	saves.everything = on
 	saves.keep("debug", {"everything": on})
-	saves.notices.clear()
-	game = Game.new()
-	game.load("res://content")
-	saves.open(game)
-	go(GarageScreen.new())
 
 
 func save() -> void:

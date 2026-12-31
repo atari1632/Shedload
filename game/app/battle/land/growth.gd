@@ -7,17 +7,21 @@ extends Node3D
 ##     growth.change(field)              ## something was felled or crushed
 ##     growth.clear_view([cell], way)    ## what stands between these tiles and the viewer fades
 
-const TREES: Array[String] = ["oak", "leaning", "pine", "mossy", "wide", "autumn", "willow", "twin"]
-const SCRUB: Array[String] = ["bush", "fern", "round", "flowers", "brambles"]
-const ROCKS: Array[String] = ["wall", "concrete", "boulders", "truck", "scrapheap"]
 ## What was left behind is shown smaller than it was made, or it would look like something to pick up.
 const SMALLER := {"shell_cases": 0.42, "bones": 0.6, "mushrooms": 0.8}
 ## The grass is in patches this many tiles across, so that what's out of sight costs nothing.
 const PATCH := 5
 ## How see-through something in the way is.
 const FADED := 0.3
+## The tree that years of wind have bent, and which way: the way the rain goes in `Weather`.
+const BENT := "prop_tree_wind_tree"
+const WIND := -2.82
+
+## What loose stones are made of, or null for what they came with.
+var stone: Material
 
 var _land: Land
+var _look := {}
 var _standing := {}       ## Tile to the node of its tree, scrub or ruin.
 var _was := {}            ## Tile to what the rules had there.
 ## Trees that could be in the way: {node, at, fade, to}.
@@ -37,6 +41,13 @@ func build(field: Field, land: Land) -> void:
 	_tall.clear()
 	_grass.clear()
 	_salt = field.salt() % 1000
+	_look = Biome.of(field.biome)
+	stone = null
+	if _look.has("stone"):
+		var grit := StandardMaterial3D.new()
+		grit.albedo_color = _look.stone
+		grit.roughness = 0.95
+		stone = grit
 	for y in field.size_in_tiles.y:
 		for x in field.size_in_tiles.x:
 			_was[Vector2i(x, y)] = field.feature(Vector2i(x, y))
@@ -60,8 +71,8 @@ func _luck(cell: Vector2i, which: int) -> float:
 	return Compass.luck(cell + Vector2i(_salt, 0), which)
 
 
-func _pick(from: Array[String], cell: Vector2i, which: int) -> String:
-	return from[int(_luck(cell, which) * from.size())]
+func _pick(from: Array, cell: Vector2i, which: int) -> String:
+	return "prop_" + from[int(_luck(cell, which) * from.size())]
 
 
 func _put(name: String, at: Vector2, turn: float, size := 1.0, sink := 0.0) -> Model:
@@ -81,9 +92,14 @@ func _plant(field: Field, cell: Vector2i) -> void:
 	var middle := Vector2(cell) + Vector2(0.5, 0.5)
 	var made: Model = null
 	match field.feature(cell):
-		1: made = _put("prop_scrub_" + _pick(SCRUB, cell, 2), middle, _luck(cell, 3) * TAU, 0.95 + _luck(cell, 4) * 0.2)
-		2: made = _put("prop_tree_" + _pick(TREES, cell, 2), middle, _luck(cell, 3) * TAU, 0.9 + _luck(cell, 4) * 0.22)
-		3: made = _put("prop_rock_" + _pick(ROCKS, cell, 2), middle, int(_luck(cell, 3) * 4) * PI / 2)
+		1: made = _put(_pick(_look.scrub, cell, 2), middle, _luck(cell, 3) * TAU, 0.95 + _luck(cell, 4) * 0.2)
+		2:
+			var tree := _pick(_look.trees, cell, 2)
+			var turn := _luck(cell, 3) * TAU
+			if tree == BENT:
+				turn = WIND + (_luck(cell, 3) - 0.5) * 0.5
+			made = _put(tree, middle, turn, 0.9 + _luck(cell, 4) * 0.22)
+		3: made = _put(_pick(_look.walls, cell, 2), middle, int(_luck(cell, 3) * 4) * PI / 2)
 	if made != null:
 		_standing[cell] = made
 		if field.feature(cell) != 1:
@@ -145,7 +161,7 @@ func _process(delta: float) -> void:
 # ---- For show ----
 
 ## Puts a great many of one small thing in `into`, all in one go.
-func scatter(name: String, places: Array[Transform3D], into: Node3D, material: Material = null) -> MultiMesh:
+static func scatter(name: String, places: Array[Transform3D], into: Node3D, material: Material = null) -> MultiMesh:
 	var mesh := Model.mesh(name)
 	if mesh == null or places.is_empty():
 		return null
@@ -171,6 +187,9 @@ func _sow(field: Field) -> void:
 	var blades := ShaderMaterial.new()
 	blades.shader = preload("res://app/battle/land/blades.gdshader")
 	blades.set_shader_parameter("grain", preload("res://land/grain.png"))
+	var three: Array = _look.get("blades", [])
+	for i in three.size():
+		blades.set_shader_parameter(["green", "green_dry", "green_high"][i], three[i])
 	var sown := {}
 	for y in field.size_in_tiles.y:
 		for x in field.size_in_tiles.x:
@@ -178,7 +197,7 @@ func _sow(field: Field) -> void:
 			var ground := _land.kind(cell)
 			if field.feature(cell) == 3:
 				continue
-			for i in [19, 2, 2, 0][ground]:
+			for i: int in _look.tufts[ground]:
 				# Those on a road or in mud keep to the sides.
 				var at := Vector2(_luck(cell, 100 + i), _luck(cell, 130 + i))
 				if ground != 0:
@@ -196,7 +215,7 @@ func _sow(field: Field) -> void:
 			places.sort_custom(func(a: Transform3D, b: Transform3D) -> bool: return a.basis.x.x < b.basis.x.x)
 			_grass.append(scatter("prop_" + name.get_slice("@", 0), places, self, blades))
 		else:
-			scatter("prop_" + name, sown[name], self)
+			scatter("prop_" + name, sown[name], self, stone if name == "stone" else null)
 
 
 ## Stones along the foot of a ledge.
@@ -214,36 +233,36 @@ func _rubble(sown: Dictionary, cell: Vector2i) -> void:
 				sown.get_or_add("stone", [] as Array[Transform3D]).append(Transform3D(Basis(Vector3.UP, _luck(cell, 480 + i) * TAU).scaled(Vector3.ONE * size), Compass.at(at, _land.lie(at) - 0.02)))
 
 
-## Flowers, stones and things that were left behind.
+## Flowers, shells and things that were left behind.
 func _trifles(sown: Dictionary, cell: Vector2i, ground: int, full: bool) -> void:
-	var some := _luck(cell, 220)
-	var names: Array[String] = []
-	match ground:
-		0:
-			if some < 0.13:
-				var flower := "flower_white" if _luck(cell, 221) < 0.55 else "flower_yellow"
-				names.assign([flower, flower, flower, flower])
-			elif some < 0.17: names.assign(["mushrooms"])
-			elif some < 0.22: names.assign(["pebbles"])
-			elif some < 0.235: names.assign(["bones"])
-			elif some < 0.25: names.assign(["shell_cases"])
-		1: if some < 0.2: names.assign(["pebbles"] if some < 0.12 else ["shell_cases"])
-		2: if some < 0.3: names.assign(["pebbles"] if some < 0.2 else ["bones"])
-		3:
-			for way in 4:
-				if _land.kind(cell + Compass.ahead(way)) != 3 and _luck(cell, 225 + way) < 0.55:
-					var step := Vector2(Compass.ahead(way))
-					var at := Vector2(cell) + Vector2(0.5, 0.5) + step * 0.4 + step.orthogonal() * (_luck(cell, 230 + way) - 0.5) * 0.7
-					if _land.lie(at) < 0.0:
-						sown.get_or_add("reeds", [] as Array[Transform3D]).append(_lying(at, cell, 235 + way, 0.8 + _luck(cell, 240) * 0.4))
-			if some < 0.3:
-				var afloat := _lying(Vector2(cell) + Vector2(0.3 + some, 0.35 + _luck(cell, 241) * 0.3), cell, 242, 0.9)
-				afloat.origin.y = Compass.WET + 0.004
-				sown.get_or_add("lily", [] as Array[Transform3D]).append(afloat)
+	if ground == 3:
+		_by_the_water(sown, cell)
 	if full:
 		return
-	for i in names.size():
-		var at := Vector2(cell) + Vector2(0.15 + _luck(cell, 250 + i) * 0.7, 0.15 + _luck(cell, 260 + i) * 0.7)
-		if not _land.steep(at):
-			sown.get_or_add(names[i], [] as Array[Transform3D]).append(_lying(at, cell, 270 + i, (0.8 + _luck(cell, 280 + i) * 0.4) * SMALLER.get(names[i], 1.0)))
+	var some := _luck(cell, 220)
+	for each: Array in _look.trifles:
+		if each[0] != ground:
+			continue
+		some -= each[1]
+		if some >= 0.0:
+			continue
+		for i: int in each[2]:
+			var at := Vector2(cell) + Vector2(0.15 + _luck(cell, 250 + i) * 0.7, 0.15 + _luck(cell, 260 + i) * 0.7)
+			if not _land.steep(at):
+				sown.get_or_add(each[3], [] as Array[Transform3D]).append(_lying(at, cell, 270 + i, (0.8 + _luck(cell, 280 + i) * 0.4) * SMALLER.get(each[3], 1.0)))
+		return
 
+
+func _by_the_water(sown: Dictionary, cell: Vector2i) -> void:
+	if _look.shore != "":
+		for way in 4:
+			if _land.kind(cell + Compass.ahead(way)) != 3 and _luck(cell, 225 + way) < 0.55:
+				var step := Vector2(Compass.ahead(way))
+				var at := Vector2(cell) + Vector2(0.5, 0.5) + step * 0.4 + step.orthogonal() * (_luck(cell, 230 + way) - 0.5) * 0.7
+				if _land.lie(at) < 0.0:
+					sown.get_or_add(_look.shore, [] as Array[Transform3D]).append(_lying(at, cell, 235 + way, 0.8 + _luck(cell, 240) * 0.4))
+	var some := _luck(cell, 220)
+	if _look.afloat != "" and some < 0.3:
+		var afloat := _lying(Vector2(cell) + Vector2(0.3 + some, 0.35 + _luck(cell, 241) * 0.3), cell, 242, 0.9)
+		afloat.origin.y = Compass.WET + 0.004
+		sown.get_or_add(_look.afloat, [] as Array[Transform3D]).append(afloat)

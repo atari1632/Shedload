@@ -9,7 +9,7 @@ python3 models/build.py                     # builds everything, in about five m
 python3 models/build.py --check             # finds shapes that are inside out, which pictures from Blender don't show
 ```
 
-A look shows the first game's pixel art on the left if that game is in the folder beside this one, and then the model from the front, the back, the side and the far side.
+A look shows the model from the front, the back, the side and the far side. If the archived pixel-art game is in a folder called `MechGame` beside this one, its picture comes first. If it's somewhere else, put its path in `FIRST_GAME`.
 
 ## The look
 
@@ -36,7 +36,7 @@ One unit is one tile. X is forwards, Y is to the machine's left, Z is up.
 | `arm_` | The shoulder joint | See below | `bolt`, `feed` if it takes one, and `socket` or `muzzle` |
 | `barrel_` | Its back end | Runs along X, straight out from the socket | `muzzle`, at its front end |
 | `feed_` | Where it clips on | Hangs down from 0, up to 0.22 | |
-| `foe_` | The ground, in the middle | Up to 0.95 long and wide, unless it's tiny | `muzzle`, if it shoots |
+| `foe_` | The ground, in the middle | Up to 0.95 long and wide, unless it's tiny. A boss is 1.2 to 1.5, and up to 1.4 tall | `muzzle`, if it shoots |
 | `prop_` | The ground, in the middle | Up to 1 tile | |
 | `piece_`, `sign_` | The middle | About 1 across, whichever way is longest | |
 
@@ -82,14 +82,15 @@ The name is what ties a model to the game, so there's nothing to register:
 | `feed_<id>` | A feed |
 | `piece_<id>` | Any other component |
 | `sign_<name>` | A picture for the screens, such as `scrap` |
-| `prop_tree_`, `prop_scrub_`, `prop_rock_` | Scenery. Add a new one to the lists at the top of `game/app/battle/land/growth.gd` |
+| `prop_tree_`, `prop_scrub_`, `prop_rock_` and the small things that lie about | Scenery. Add a new one to a biome, in `game/app/battle/land/biome.gd` |
+| `prop_map_` | What stands on the world map. Add a new one to `SIGHTS` in `game/app/map/country.gd` |
 | `prop_buried_` | Buried in the sides of the map, and seen from +X. 0 is its middle, and it's at most 3 tiles high. Each map gets one of them. Add a new one to `BURIED` in `game/app/battle/land/cut.gd` |
 | `prop_sunk_` | Pipes and rocks that stick out of the sides, seen from +X. x = 0 is where the earth is, so whatever is behind that can't be seen. Add a new one to `PIPES` or `ROCKS` in the same file |
 | `prop_far_` | From when the country went on past the map. Nothing uses them now |
 
 A part or an enemy without a model is shown as a plain box.
 
-To see machines side by side in the game's own light, use `game/tests/parade.gd`. The command is at the top of the file.
+To see machines side by side in the game's own light, use `game/tests/parade.gd`. The command is at the top of the file. With `walk` it shows each one at five points in a stride, which is where loose legs show up.
 
 ## Colours
 
@@ -104,6 +105,30 @@ The land isn't a model. `game/app/battle/land/land.gd` builds it from the map's 
 ```bash
 python3 models/build.py --textures
 ```
+
+`models/country.py` makes the lie and the colours of the world map in the same way, and the same command runs it.
+
+## A biome
+
+Each biome is one entry in `ALL` in `game/app/battle/land/biome.gd`, and there's no other code for it. Leave anything out, and it's as it is in the meadow.
+
+| Fact | What it is |
+|---|---|
+| `ground`, `things` | What grass, road, mud and water are called there, and scrub, trees and walls |
+| `trees`, `scrub`, `walls` | The models that stand on tiles that block the way, tiles that some machines can crush, and tiles of rock |
+| `trifles`, `shore`, `afloat`, `tufts`, `blades` | The small things that lie about, grow by the water, float on it, and cover the ground. They change nothing |
+| `land`, `cut`, `water` | The colours and patterns of the ground, the sides of the slab, and the water. `glow` makes water into lava |
+| `reach` | The colour of the tiles the mech can get to, where the usual one wouldn't show |
+| `sky` | The colour, strength and direction of the sun, the shade and the background. In dark country `lamp` adds a light that falls on machines only, so that they stand out from the ground |
+| `air` | What's in the air, out of `KINDS` in `weather.gd` |
+
+To see it, take pictures of an area that uses it:
+
+```bash
+WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/shoot.gd -- /tmp/pictures area=whiteout
+```
+
+Check three things: that you can tell at a glance what can be walked on, that enemies stand out from the ground, and that the marks on the tiles still show.
 
 ## Shots, smoke and fire
 

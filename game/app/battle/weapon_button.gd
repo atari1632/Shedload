@@ -16,6 +16,7 @@ func _init(which: int) -> void:
 	focus_mode = Control.FOCUS_NONE
 	theme_type_variation = "PlateButton"
 	add_child(_thumb)
+	resized.connect(_place)
 
 
 func show_arm(new_arm: Dictionary) -> void:
@@ -24,9 +25,13 @@ func show_arm(new_arm: Dictionary) -> void:
 	var about := Words.attack(arm.attack)
 	tooltip_text = "%s\n%s" % [arm.weapon.name, about] if not arm.weapon.is_empty() else "With nothing working on this side, the mech can still ram."
 	_thumb.show_picture(null if arm.weapon.is_empty() else Kit.icon(arm.weapon.id), 2)
-	_thumb.position = Vector2(size.x - 78, 10)
+	_place()
 	_thumb.modulate = Color(0.5, 0.52, 0.5) if disabled else Color.WHITE
 	queue_redraw()
+
+
+func _place() -> void:
+	_thumb.position = Vector2(size.x - 78, 10)
 
 
 func _draw() -> void:

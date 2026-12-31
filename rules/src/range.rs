@@ -15,6 +15,7 @@ use crate::rng::Rng;
 pub fn range(content: &Arc<Content>, rig: Rig) -> (Battle, Mission) {
     let mission = Mission {
         id: "range".into(),
+        area: 0,
         name: "Test range".into(),
         text: "Shoot whatever you like. Nothing here shoots back.".into(),
         goal: Goal::Clear,

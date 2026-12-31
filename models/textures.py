@@ -2,8 +2,10 @@
 
     python3 models/build.py --textures
 
+`country.py` runs it, and then makes the world map.
+
 `grain` is what paint chips, grime and scratches follow. Each kind of ground has a picture whose
-red is how light it is, green how high and blue how rough.
+red is how light it is, green how high and blue how rough. `biome.gd` says which are used where.
 """
 import os
 import struct
@@ -74,7 +76,7 @@ def save(name, *channels):
     def chunk(kind, body):
         return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
     with open(os.path.join(OUT, name + ".png"), "wb") as file:
-        file.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", SIDE, SIDE, 8, 6 if len(channels) == 4 else 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+        file.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", data.shape[1], data.shape[0], 8, 6 if len(channels) == 4 else 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
 
 
 # Red is blotches, green is fine grain, blue is streaks that run down, and alpha is scratches.
@@ -121,4 +123,75 @@ for cells in (6, 9):
     high = cloud(cells, 4, 0.55)
     ripples += [np.roll(high, -1, 1) - np.roll(high, 1, 1), np.roll(high, -1, 0) - np.roll(high, 1, 0)]
 save("ripples", *[0.5 + r / (np.abs(r).max() * 2) for r in ripples])
+# ---- For the other biomes. They come last, so that the ones above stay as they are ----
+
+# Sand: ripples the wind made, which split and join.
+drift = cloud(3, 3) * 0.05 + waves(7, tall=5) * 0.012
+ripple = 0.5 + 0.5 * np.sin(2 * np.pi * (v * 22 + drift * 22 + cloud(8, 2) * 0.55))
+ripple = ripple ** 1.4 * norm(cloud(5, 3), 0.25, 1)
+save("sand", 0.36 + ripple * 0.26 + norm(cloud(4, 4)) * 0.22 + norm(cloud(60, 2)) * 0.12, ripple * 0.6 + norm(cloud(4, 3)) * 0.2, 0.95 - ripple * 0.08)
+
+# Snow: soft drifts with a crust that glitters here and there.
+soft = norm(cloud(4, 4, 0.42))
+glitter = (luck.random(u.shape) > 0.988) * 0.18
+save("snow", 0.52 + soft * 0.26 + norm(cloud(50, 2)) * 0.07 + glitter, soft * 0.9 + norm(cloud(30, 2)) * 0.06, 0.86 - glitter * 3)
+
+# Bare rock: flat faces that each catch the light their own way, with cracks between.
+near, next_, which = cells_of(6)
+near2, next2, which2 = cells_of(15)
+crack = np.clip((next_ - near + cloud(16, 4) * 0.22) * 7, 0, 1)
+chips = np.clip((next2 - near2 + cloud(30, 3) * 0.2) * 5, 0, 1)
+faces = luck.random(36)[which] * 0.34 + luck.random(225)[which2] * 0.2
+save("rock", (0.34 + faces + norm(cloud(24, 4)) * 0.16) * (0.5 + 0.5 * crack) * (0.8 + 0.2 * chips), crack * (0.4 + faces * 0.7) + chips * 0.14, 0.95 - faces * 0.4)
+
+# Ash: fine and grey, with cracks where it has baked, and coarser bits blown over it.
+near, next_, which = cells_of(5)
+baked = np.clip((next_ - near + cloud(10, 4) * 0.35) * 6, 0, 1)
+fine = norm(cloud(5, 5, 0.6))
+bits = np.clip((norm(cloud(48, 2)) - 0.66) * 5, 0, 1)
+save("ash", (0.34 + fine * 0.42) * (0.66 + 0.34 * baked) * (1 - bits * 0.45), baked * 0.4 + fine * 0.4 + bits * 0.2, 0.96 - bits * 0.1)
+
+
+def slabs(across, down, stagger, gap):
+    """Rows of slabs: which one each point is on, and how far it is from the edge, in slabs."""
+    row = np.floor(v * down).astype(int)
+    x = u * across + (row % 2) * stagger
+    column = np.floor(x).astype(int) % across
+    fx, fy = x % 1, (v * down) % 1
+    edge = np.minimum(np.minimum(fx, 1 - fx) / across, np.minimum(fy, 1 - fy) / down) * max(across, down)
+    return row * across + column, fx, fy, np.clip(edge / gap, 0, 1)
+
+
+# Paving: slabs in rows, some of them sunk, some broken, with dirt between.
+which, fx, fy, flat = slabs(8, 8, 0.5, 0.05)
+shade, sunk = luck.random(64)[which], luck.random(64)[which]
+near, next_, _ = cells_of(9)
+broken = np.where(sunk > 0.72, np.clip((next_ - near + cloud(20, 3) * 0.1) * 12, 0, 1), 1)
+grit = norm(cloud(40, 3, 0.8))
+save("paving", (0.5 + shade * 0.22 + grit * 0.18 + norm(cloud(4, 3)) * 0.14 - 0.1) * (0.35 + 0.65 * flat) * (0.6 + 0.4 * broken), flat * (0.55 + sunk * 0.25) * (0.6 + 0.4 * broken) + grit * 0.08, 0.94 - shade * 0.12)
+
+# Steel plates: bolted down at the corners, scuffed, and rusty along the joints. One in four has a tread.
+which, fx, fy, flat = slabs(4, 4, 0.0, 0.035)
+shade, kind = luck.random(16)[which], luck.random(16)[which]
+bolt = np.zeros_like(u)
+for a in (0.1, 0.9):
+    for b in (0.1, 0.9):
+        bolt = np.maximum(bolt, np.clip(1.4 - np.hypot(fx - a, fy - b) * 34, 0, 1))
+a, b = (fx + fy) * 9, (fx - fy) * 9
+tread = np.where((np.floor(a) + np.floor(b)) % 2 < 1, np.clip(1 - np.abs((a % 1) - 0.5) * 3.2, 0, 1), np.clip(1 - np.abs((b % 1) - 0.5) * 3.2, 0, 1)) * (kind > 0.72) * (flat > 0.99)
+rust = np.clip(norm(cloud(6, 5, 0.6)) * 1.6 - 0.75 + (1 - flat) * 0.4, 0, 1)
+scuffs = norm(waves(60, tall=5) + cloud(12, 3))
+save("plates", (0.5 + shade * 0.2 + scuffs * 0.16 + tread * 0.1 + bolt * 0.12) * (0.3 + 0.7 * flat) * (1 - rust * 0.42), flat * 0.6 + bolt * 0.3 + tread * 0.2, 0.42 + rust * 0.45 + (1 - flat) * 0.1)
+
+# Boards laid side by side, with gaps, and nails near their ends.
+row = np.floor(u * 11).astype(int)
+end = luck.random(11)[row]
+fx, fy = (u * 11) % 1, (v + end) % 1
+half = np.floor(fy * 2).astype(int)
+fy = (fy * 2) % 1
+shade = luck.random(22)[row * 2 + half]
+flat = np.clip(np.minimum(np.minimum(fx, 1 - fx) * 7, np.minimum(fy, 1 - fy) * 60), 0, 1)
+strands = norm(waves(66, u + cloud(6, 2) * 0.012, v, tall=4) + waves(88, tall=3) * 0.5)
+nail = np.clip(1.5 - np.hypot((np.abs(fx - 0.5) - 0.22) / 11, (np.abs(fy - 0.5) - 0.46) / 2) * 260, 0, 1)
+save("boards", (0.42 + shade * 0.34 + strands * 0.26) * (0.16 + 0.84 * flat) * (1 - nail * 0.6), flat * (0.7 + shade * 0.2) + strands * 0.12, 0.92 - strands * 0.1)
 print("Made", sorted(os.listdir(OUT)))

@@ -34,6 +34,9 @@ func _initialize() -> void:
 	root.add_child(app)
 	await process_frame
 	var wrong: Array[String] = []
+	if not app.screen is MenuScreen:
+		wrong.append("The menu didn't open.")
+	app.play(1)
 	if not app.screen is GarageScreen:
 		wrong.append("The garage didn't open.")
 	else:
@@ -280,11 +283,13 @@ func _move(screen: BattleScreen) -> void:
 	var before: Dictionary = screen._mech().duplicate(true)
 	var cell: Vector2i = screen._hover
 	var facing: int = screen._going
+	var mines: Array = screen.view.hazards.filter(func(h: Dictionary) -> bool: return h.what == "mine").map(func(h: Dictionary) -> Vector2i: return h.cell)
 	_moves += 1
 	await screen.press()
 	if screen.view.ended != "":
 		return
-	if screen._mech().cell != cell or screen._mech().facing != facing:
+	# A mine is as far as it gets.
+	if not (screen._mech().cell == cell or screen._mech().cell in mines) or screen._mech().facing != facing:
 		screen.mistakes.append("The mech didn't go where it was sent.")
 	if _rng.randf() < 0.2:
 		_undone += 1

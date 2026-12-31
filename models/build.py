@@ -7,7 +7,7 @@
     python3 models/build.py --grid small.png 'piece_*'     builds them, and saves one picture of all of them, small
     python3 models/build.py --check              finds shapes that are inside out
     python3 models/build.py --names              what there is
-    python3 models/build.py --textures           makes the ground's textures instead, in game/land
+    python3 models/build.py --textures           makes the ground's textures and the world map instead, in game/land
 
 Models go in game/models, and pictures in models/looks. It needs Blender 5, as a program or
 from Flathub.
@@ -54,9 +54,9 @@ def run(job, script="inside_blender.py"):
 
 
 def pixels(name):
-    """What it looked like in the first game, if that's in the folder beside this one."""
+    """What it looked like in the first game, if that's in the folder beside this one, or wherever FIRST_GAME says."""
     from PIL import Image
-    art = os.path.join(HERE, "..", "..", "MechGame", "game", "art")
+    art = os.path.join(os.environ.get("FIRST_GAME") or os.path.join(HERE, "..", "..", "MechGame"), "game", "art")
     kind, own = name.split("_", 1)
     found = []
     for view in ("front", "back"):
@@ -127,7 +127,7 @@ def main():
     ask.add_argument("--check", action="store_true")
     asked = ask.parse_args()
     if asked.textures:
-        print(run({}, "textures.py"))
+        print(run({}, "country.py"))
         return
     if asked.check:
         said = "\n".join(l for l in blender({"do": "check"}).splitlines() if l.startswith(("INSIDE", "SKIPPED")) or "checked" in l or "Error" in l)

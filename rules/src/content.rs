@@ -6,8 +6,9 @@ use mlua::Table;
 
 use crate::build::Bench;
 use crate::components::{Component, Place, Size, Stat, Sums};
+use crate::battle::SIGHT;
 use crate::map::Drive;
-use crate::parts::{Arc, Attack, Chapter, Class, Damage, Foe, Goal, Mission, Nature, Shape, Trick};
+use crate::parts::{Arc, Area, Attack, Class, Damage, Foe, Goal, Land, Mission, Nature, Shape, Trick};
 use crate::script::{MAKERS, Sandbox, amount, amount_or_none, change, choice, choices, first_line, maybe, need, only, pick, wrong};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -15,9 +16,19 @@ pub struct Content {
     pub components: Vec<Component>,
     pub foes: Vec<Foe>,
     pub missions: Vec<Mission>,
-    pub chapters: Vec<Chapter>,
+    pub areas: Vec<Area>,
     /// The ids of what's in the bins of a new garage.
     pub starters: Vec<String>,
+    /// The missions and roads of each area by name, while there's still something to load.
+    plans: Vec<Plan>,
+}
+
+/// What an area says about things that are loaded after it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Plan {
+    area: String,
+    maps: Vec<String>,
+    from: Vec<String>,
 }
 
 const ATTACK: [&str; 20] = [
@@ -77,11 +88,34 @@ impl Content {
             }
             // By where they go, whatever the scripts are called.
             content.components.sort_by_key(|c| c.place as usize);
+            // The first is where a new game starts.
+            content.areas.sort_by(|a, b| (a.danger, &a.name).cmp(&(b.danger, &b.name)));
         }
+        content.join_up()?;
         if let Some(f) = content.foes.iter().find(|f| !f.hatches.is_empty() && content.foe(&f.hatches).is_none()) {
             return Err(format!("enemies/{}.luau: \"hatches\" names something that doesn't exist", f.id));
         }
         Ok(content)
+    }
+
+    /// Finds the missions and roads that each area named before they were loaded.
+    fn join_up(&mut self) -> Result<(), String> {
+        for plan in std::mem::take(&mut self.plans) {
+            let wrong = |field: &str, n: &str, kind: &str| Err(format!("areas/{}.luau: \"{field}\" names \"{n}\", but there's no {kind} called that", plan.area));
+            let at = self.areas.iter().position(|a| a.id == plan.area).expect("it was only just added");
+            for n in &plan.maps {
+                let Some(found) = self.missions.iter().position(|m| m.name == *n) else { return wrong("maps", n, "mission") };
+                self.areas[at].maps.push(found);
+            }
+            for n in &plan.from {
+                let Some(found) = self.areas.iter().position(|a| a.name == *n) else { return wrong("from", n, "area") };
+                self.areas[at].from.push(found);
+            }
+        }
+        if self.areas.first().is_some_and(|a| !a.from.is_empty() || a.needs > 0) {
+            return Err("areas: the one with the least \"danger\" is where the game starts, so it can't have \"from\" or \"needs\"".into());
+        }
+        Ok(())
     }
 
     pub fn component(&self, id: &str) -> Option<&Component> {
@@ -98,8 +132,8 @@ impl Content {
         self.components.iter().filter(move |c| c.place == place)
     }
 
-    pub fn find_chapter(&self, id: &str) -> Option<&Chapter> {
-        by_id(&self.chapters, id, |c| &c.id)
+    pub fn find_area(&self, id: &str) -> Option<&Area> {
+        by_id(&self.areas, id, |c| &c.id)
     }
 
     pub fn find_mission(&self, id: &str) -> Option<&Mission> {
@@ -126,7 +160,7 @@ impl Content {
             return wrong(format!("\"{name}\" belongs in {}.luau", id_for(&name)));
         }
         match folder {
-            "chapters" => self.add_chapter(t, id, name, text),
+            "areas" => self.add_area(t, id, name, text),
             "allies" | "enemies" => self.add_foe(t, id, name, text),
             _ => self.add_mission(t, id, name, text),
         }
@@ -165,8 +199,9 @@ impl Content {
         } else {
             let own = [
                 "name", "text", "armour", "plating", "resist", "speed", "drive", "keeps", "fixed", "shield", "bursts", "digs", "scrap", "class", "tier", "drops",
+                "hatches", "jams",
             ];
-            only(t, &makes, &[&own[..], if helper { &["hatches", "steals", "jams", "mends"] } else { &ATTACK }].concat())?;
+            only(t, &makes, &[&own[..], if helper { &["steals", "mends"] } else { &["second"] }, if helper { &[] } else { &ATTACK }].concat())?;
         }
         let flag = |key| Ok::<bool, mlua::Error>(maybe(t, key)?.unwrap_or(false));
         let nature = Nature {
@@ -222,6 +257,7 @@ impl Content {
             nature,
             scrap: amount_or_none(t, "scrap")?,
             attack: if harmless { None } else { Some(attack(t)?) },
+            second: maybe::<Table>(t, "second")?.map(|s| second(&s)).transpose()?,
             rig,
             scavenged,
             class: if t.contains_key("class")? { Some(choice(t, "class", &CLASSES)?) } else { None },
@@ -232,27 +268,58 @@ impl Content {
         Ok(())
     }
 
-    fn add_chapter(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
-        only(t, "chapter", &["name", "text", "maps", "cores"])?;
-        let one = |n: &String| self.missions.iter().position(|m| m.name == *n).map_or_else(|| wrong(format!("\"maps\" names \"{n}\", but there's no mission called that")), Ok);
-        let maps = need::<Vec<String>>(t, "maps")?.iter().map(one).collect::<mlua::Result<Vec<usize>>>()?;
+    fn add_area(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
+        only(t, "area", &["name", "text", "biome", "danger", "at", "from", "needs", "enemies", "land", "sight", "cooling", "maps", "cores"])?;
+        let maps = need::<Vec<String>>(t, "maps")?;
+        let one = |n: &String| {
+            let found = self.foes.iter().position(|f| f.name == *n && f.class.is_some());
+            found.map_or_else(|| wrong(format!("\"enemies\" names \"{n}\", but there's no enemy with a \"class\" called that")), Ok)
+        };
+        let roster = need::<Vec<String>>(t, "enemies")?.iter().map(one).collect::<mlua::Result<Vec<usize>>>()?;
+        let at: Table = need(t, "at")?;
+        only(&at, "place on the map", &["x", "y"])?;
         let cores: Vec<i32> = need(t, "cores")?;
         if maps.is_empty() || cores.len() != maps.len() || cores.iter().any(|c| *c < 0) {
             return wrong("\"maps\" needs at least one mission, and \"cores\" a number for each");
         }
-        self.chapters.push(Chapter { id, name, text, maps, cores });
+        let danger = amount(t, "danger", 1)?;
+        if danger > 5 {
+            return wrong("\"danger\" goes from 1 to 5");
+        }
+        let from = maybe::<Vec<String>>(t, "from")?.unwrap_or_default();
+        self.plans.push(Plan { area: id.clone(), maps, from });
+        self.areas.push(Area {
+            id,
+            name,
+            text,
+            maps: Vec::new(),
+            cores,
+            biome: need(t, "biome")?,
+            danger,
+            at: (amount(&at, "x", 0)?, amount(&at, "y", 0)?),
+            from: Vec::new(),
+            needs: amount_or_none(t, "needs")? as usize,
+            roster,
+            land: maybe::<Table>(t, "land")?.map_or(Ok(Land::default()), |l| land(&l))?,
+            sight: if t.contains_key("sight")? { amount(t, "sight", 2)? } else { SIGHT },
+            cooling: change(t, "cooling")?,
+        });
         Ok(())
     }
 
     fn add_mission(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
         only(t, "mission", &["name", "text", "goal", "length", "groups", "alarm", "hunters", "caches", "pay", "picks", "tough", "tier"])?;
         let tier = if t.contains_key("tier")? { amount(t, "tier", 1)? } else { 1 };
-        // Either a name, or "any light" for any of that class.
+        let Some(area) = self.plans.iter().find(|p| p.maps.contains(&name)).and_then(|p| self.areas.iter().position(|a| a.id == p.area)) else {
+            return wrong("no area has this among its \"maps\"");
+        };
+        // Either a name, or "any light" for any of that class who live there.
         let find = |names: Vec<String>, field: &str| {
             let one = |n: &String| {
                 let class = n.strip_prefix("any ").map(|word| pick(field, word, &CLASSES)).transpose()?;
-                let fits = |f: &Foe| if class.is_some() { f.class == class && f.tier <= tier } else { f.name == *n && !f.nature.tame };
-                let found: Vec<usize> = (0..self.foes.len()).filter(|i| fits(&self.foes[*i])).collect();
+                let lives = &self.areas[area].roster;
+                let fits = |i: &usize, f: &Foe| if class.is_some() { f.class == class && f.tier <= tier && lives.contains(i) } else { f.name == *n && !f.nature.tame };
+                let found: Vec<usize> = (0..self.foes.len()).filter(|i| fits(i, &self.foes[*i])).collect();
                 if found.is_empty() { wrong(format!("\"{field}\" names \"{n}\", but there's no enemy like that")) } else { Ok(found) }
             };
             names.iter().map(one).collect::<mlua::Result<Vec<Vec<usize>>>>()
@@ -260,6 +327,7 @@ impl Content {
         let groups: Vec<Vec<String>> = need(t, "groups")?;
         let mission = Mission {
             id,
+            area,
             name,
             text,
             goal: choice(t, "goal", &[("cross", Goal::Cross), ("find", Goal::Find), ("clear", Goal::Clear)])?,
@@ -285,6 +353,38 @@ impl Content {
 
 fn flag(t: &Table, key: &str) -> mlua::Result<bool> {
     Ok(maybe(t, key)?.unwrap_or(false))
+}
+
+/// What an area's maps are made of. Whatever is left out is as it is in ordinary country.
+fn land(t: &Table) -> mlua::Result<Land> {
+    only(t, "land", &["ponds", "mud", "hills", "growth", "walls", "rivers", "trees", "scrub", "rocks", "road"])?;
+    let usual = Land::default();
+    let or = |key: &str, usual: i32| if t.contains_key(key)? { amount(t, key, 0) } else { Ok(usual) };
+    let land = Land {
+        ponds: or("ponds", usual.ponds)?,
+        mud: or("mud", usual.mud)?,
+        hills: or("hills", usual.hills)?,
+        growth: or("growth", usual.growth)?,
+        walls: or("walls", usual.walls)?,
+        rivers: or("rivers", usual.rivers)?,
+        trees: or("trees", usual.trees)?,
+        scrub: or("scrub", usual.scrub)?,
+        rocks: or("rocks", usual.rocks)?,
+        road: or("road", usual.road)?,
+    };
+    match () {
+        () if land.trees + land.scrub + land.rocks == 0 => wrong("something has to grow: \"trees\", \"scrub\" and \"rocks\" can't all be 0"),
+        () if land.rivers > 3 => wrong("\"rivers\" is how many maps in three have one, so it can't be more than 3"),
+        () if land.road > 10 => wrong("\"road\" is how much of ten, so it can't be more than 10"),
+        () => Ok(land),
+    }
+}
+
+/// An enemy's other attack.
+fn second(t: &Table) -> mlua::Result<Attack> {
+    only(t, "second attack", &ATTACK)?;
+    let a = attack(t)?;
+    if matches!(a.shape, Shape::Burst | Shape::Track) { wrong("a second attack can't have this shape") } else { Ok(a) }
 }
 
 /// An enemy's attack.

@@ -2,9 +2,9 @@
 
 A turn-based mech game for tinkerers, in 3D. You home-brew a war machine from barrels, engines, armour plate and whatever else you can find, cross a strip of hostile country in it a tile at a time, and take what you beat home to build with.
 
-This is the 3D version of [MechGame](https://github.com/atari1632/MechGame), which is drawn in pixel art. The rules, the content and the sounds are the same. Everything you see is new.
+It's a working title, and an early build. There are ten areas to drive to on the world map, each with its own country, weather and enemies, and something large at the far end of it. An area is a run of four maps, with a workshop between them and a garage to come home to. There are 275 components to build with and 73 enemies to try them on, each with its own model. You can keep three games going at once. It makes all the right noises, but there's no music.
 
-It's a working title, and an early build. You can play whole runs of four maps, with a workshop between them and a garage to come home to. There are 275 components to build with and 25 enemies to try them on, each with its own model. It makes all the right noises, but there's no music.
+It began as a pixel-art game, which is finished with. That version is still in this repository's history, up to commit `b038566`. This is the one that's carried on.
 
 ## Play it
 
@@ -19,7 +19,7 @@ Both files must be executable. The models come ready-made, so you don't need Ble
 
 ```bash
 ./play.sh          # the game
-./play.sh unlocked # the same, in a separate garage with three of every component
+./play.sh unlocked # the same, in a separate garage with three of every component and every road open
 ./check.sh         # every test, in under a minute
 ```
 
@@ -31,7 +31,7 @@ To go straight to a practice battle, name any of its parts, each as a list of co
 ./play.sh mission=warden chassis=crawler body=bulwark left=autocannon,twin_barrel,belt right=harpoon seed=4
 ```
 
-Your garage and any unfinished run are saved in `~/.local/share/godot/app_userdata/MechGame_3D/saves`. The unlocked garage is in `unlocked`, inside that. You can also open it with "Unlock everything" in the garage. A file that can't be read is renamed, never deleted. The volume and the picture are in `settings.cfg`, one folder up. If it runs slowly, choose Low under Settings.
+The game is saved after everything you do, in `~/.local/share/godot/app_userdata/MechGame_3D`. Save 1 is in `saves`, and the others are in `saves_2` and `saves_3`. Each has its own unlocked garage, in `unlocked` inside it, which you can also open with "Unlock everything" in the garage. A file that can't be read is renamed, never deleted, and so is a save you throw away: take `.thrown-away-` and the number off the end of its name to get it back. The volume, the picture, and which save you last played are in `settings.cfg`. If it runs slowly, choose Low under Settings.
 
 ## Find your way around
 
@@ -46,7 +46,7 @@ Your garage and any unfinished run are saved in `~/.local/share/godot/app_userda
 | `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
 | `models/` | Every model, as a short Python script that Blender builds |
 | `sound/` | The sounds as they came from PixelLab, and the scripts that turn them into the game's |
-| `game/content/` | The components, enemies, missions and chapters, as Luau scripts |
+| `game/content/` | The components, enemies, missions and areas, as Luau scripts |
 | [docs/writing-content.md](docs/writing-content.md) | How to write them |
 | [docs/making-models.md](docs/making-models.md) | How to make a model, the ground and the icons |
 | [docs/adding-sound.md](docs/adding-sound.md) | How to make a sound, and where it's played |
@@ -59,6 +59,8 @@ These play automatic battles and print what happened. Keep `--release`, or they'
 ```bash
 cargo run --release --example runs -- 400                   # whole runs, by an ordinary player
 cargo run --release --example runs -- 400 clumsy            # the same, by one who ignores threats
+cargo run --release --example runs -- 400 area=whiteout     # the same, somewhere else
+cargo run --release --example campaign -- 100               # whole games, from the first area to the last
 cargo run --release --example battles -- 2000 plain         # single battles: how each frame and weapon does
 cargo run --release --example builds -- 4000                # what each component is worth
 cargo run --release --example list -- barrel                # every component for one place

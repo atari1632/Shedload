@@ -68,7 +68,7 @@ func _ready() -> void:
 func _begin() -> bool:
 	if details.is_empty():
 		_run = game.run()
-		hud.place = "Map %d of %d" % [_run.finished + 1, _run.maps.size()]
+		hud.place = "%s, map %d of %d" % [_run.area, _run.finished + 1, _run.maps.size()]
 		return true
 	if details.has("range"):
 		hud.place = "Test range"
@@ -88,6 +88,10 @@ func _leave() -> void:
 
 
 func _build() -> void:
+	var area := _area()
+	field.biome = area.get("biome", Biome.PLAIN)
+	hud.weather_colour = Biome.tint(area) if not area.is_empty() else Look.GUARD
+	hud.weather = "\n".join(Biome.words(area)) if not area.is_empty() else ""
 	field.build(game.map_size(), game.tiles())
 	refresh()
 	field.far_edge = view.goal != "clear"
@@ -95,6 +99,15 @@ func _build() -> void:
 		field.look(_mech().cell, true)
 	else:
 		_finish.call_deferred()      # It was closed after the last shot.
+
+
+## The area it's in, or nothing on the test range.
+func _area() -> Dictionary:
+	var name: String = game.view().area
+	for area: Dictionary in game.catalogue().areas:
+		if area.name == name and not details.has("range"):
+			return area
+	return {}
 
 
 func _mech() -> Dictionary:
@@ -290,12 +303,12 @@ func _describe(cell: Vector2i) -> void:
 	var goes: Dictionary = _mech().rig.chassis
 	match field.ground(cell):
 		1: words.append("Start a turn here, and you get %s." % Words.count(goes.road, "more move") if goes.road > 0 else "Only wheels go faster from a road.")
-		2: words.append("Your %s doesn't mind mud." % goes.name if goes.drive in ["tracks", "hover"] or goes.grip >= 2 else "Mud, and it slows you down.")
+		2: words.append("Your %s doesn't mind it." % goes.name if goes.drive in ["tracks", "hover"] or goes.grip >= 2 else "It slows you down.")
 		3: words.append(["You'd sink", "You float, slowly", "You float"][goes.floats] + ". Enemies shoved in are lost, unless they float too.")
 	match field.feature(cell):
-		1: words.append("Your %s can't get through scrub." % goes.name if goes.drive == "wheels" and not goes.scrub else "Scrub. Tracks crush it, and wheels need to be big ones.")
-		2: words.append("The tree stops a shot, and falls to it.")
-		3: words.append("The wall stops everything, for good.")
+		1: words.append("Your %s can't get through it." % goes.name if goes.drive == "wheels" and not goes.scrub else "Tracks crush it, and wheels need to be big ones.")
+		2: words.append("It stops a shot, and falls to it.")
+		3: words.append("It stops everything, for good.")
 	for each: Dictionary in view.hazards:
 		if each.cell == cell:
 			words.append(Words.hazard(each))
@@ -306,8 +319,8 @@ func _describe(cell: Vector2i) -> void:
 		words.push_front("%s. Pass within %s to pick it up." % [Kit.title(id), Words.count(1 + _mech().rig.body.magnet, "tile")])
 	if field.danger.has(cell):
 		words.append("%d damage is aimed here." % field.danger[cell])
-	var title: String = ["Grass", "Road", "Mud", "Water"][field.ground(cell)]
-	title = {1: "Scrub", 2: "Tree", 3: "Ruin"}.get(field.feature(cell), title)
+	var called := Biome.of(field.biome)
+	var title: String = called.ground[field.ground(cell)] if field.feature(cell) == 0 else called.things[field.feature(cell) - 1]
 	if field.caches.has(cell):
 		title = "Cache"
 	if not drops.is_empty():
@@ -324,6 +337,10 @@ func _about(unit: Dictionary) -> String:
 		words.append(("Beat it and you get what still works: %s." if not unit.rig.is_empty() else "Carrying: %s.") % names)
 	if not unit.attack.is_empty():
 		words.append(Words.attack(unit.attack) + ".")
+	if not unit.second.is_empty():
+		words.append("Or, every other turn: %s." % Words.attack(unit.second))
+	if unit.hatches != "" and not unit.text.contains(unit.hatches):
+		words.append("Lets out %s." % Words.a(unit.hatches))
 	if unit.rig.is_empty():
 		words.append("%d of %d armour." % [unit.armour.body, unit.full.body])
 	else:

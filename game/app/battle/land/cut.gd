@@ -5,7 +5,7 @@ extends Node3D
 ## the front is one thing that has no business being there: `BURIED` lists them, and each map
 ## always has the same one.
 ##
-##     cut.build(field, land)
+##     cut.build(size, salt, look, ground, height)
 ##
 ## Each side is a grid of points hanging from the edge of the land. Around something buried, the
 ## points are pushed in to make a hollow for it.
@@ -42,6 +42,8 @@ var _fall := ShaderMaterial.new()
 ## What's buried, for tests, and what sticks out of the earth.
 var found: Array[String] = []
 var sunk: Array[String] = []
+## What the stones in it are made of, or null for what they came with.
+var stone: Material
 
 
 func _init() -> void:
@@ -55,15 +57,20 @@ func _init() -> void:
 	_wobble.fractal_type = FastNoiseLite.FRACTAL_NONE
 
 
-func build(field: Field, land: Land) -> void:
+## `size` is in tiles, `salt` decides what's in it, and `look` is one of those in `Biome`.
+## `ground` gives the kind of ground on a tile, and `height` how high it is at a place.
+func build(size: Vector2i, salt: int, look: Dictionary, ground: Callable, height: Callable) -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
 	found.clear()
 	sunk.clear()
 	_left.clear()
-	_luck.seed = field.salt()
-	var size := field.size_in_tiles
+	_luck.seed = salt
+	Biome.paint(_earth, look.get("cut", {}))
+	var water: Dictionary = look.get("water", {})
+	if not water.is_empty():
+		Biome.paint(_fall, {"water": (water.shallow as Color).lerp(water.deep, 0.35), "foam": water.foam, "glow": water.get("glow", 0.0)})
 	var last := size - Vector2i.ONE
 	_sides = [
 		{"from": Vector2(0, size.y + Land.RIM), "along": Vector2(1, 0), "out": Vector2(0, 1), "long": size.x, "first": Vector2i(0, last.y), "step": Vector2i(1, 0)},
@@ -74,7 +81,7 @@ func build(field: Field, land: Land) -> void:
 	for side in _sides:
 		side.node = Node3D.new()
 		add_child(side.node)
-		_measure(side, field, land)
+		_measure(side, ground, height)
 	_bury()
 	for side in _sides:
 		var stones: Array[Transform3D] = []
@@ -86,7 +93,7 @@ func build(field: Field, land: Land) -> void:
 		made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		side.node.add_child(made)
 		_falls(side)
-		land.growth.scatter("prop_stone", stones, side.node)
+		Growth.scatter("prop_stone", stones, side.node, stone)
 
 
 ## Only the sides that can be seen from here are drawn.
@@ -101,14 +108,14 @@ func _place(side: Dictionary, s: float, y: float, out := 0.0) -> Vector3:
 
 
 ## How high the edge is all the way along, and what kind of ground it is.
-func _measure(side: Dictionary, field: Field, land: Land) -> void:
+func _measure(side: Dictionary, ground: Callable, height: Callable) -> void:
 	var at := Land.lines(side.long)
 	var tops := PackedFloat32Array()
 	for s in at:
-		tops.append(land.lie(side.from + side.along * s))
+		tops.append(height.call(side.from + side.along * s))
 	var kinds: Array[int] = []
 	for i: int in side.long:
-		kinds.append(field.ground(side.first + side.step * i))
+		kinds.append(ground.call(side.first + side.step * i))
 	side.merge({"at": at, "tops": tops, "kinds": kinds, "hollows": [], "taken": []}, true)
 	# Nothing goes behind a waterfall, or so near that it hides it.
 	for i: int in side.long:

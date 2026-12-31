@@ -1,0 +1,174 @@
+class_name Biome
+extends RefCounted
+## What one kind of country looks like, and what the things in it are called. The rules know four
+## kinds of ground and three things that stand on it, wherever a map is. This is what they turn out
+## to be. An area's script says which biome it has.
+##
+##     Biome.of("snow").trees               ## the models that stand where the rules have a tree
+##     Biome.words(area)                    ## ["Cold. You lose 5 more heat every turn."]
+##
+## `ground` is what grass, road, mud and water are called, and `things` is scrub, trees and walls.
+## `reach` marks where the mech can go, where the usual colour wouldn't show. `air` is what drifts
+## about, if anything does: see `Weather`.
+##
+## `trees`, `scrub` and `walls` are models, without "prop_". So is the last of each of `trifles`,
+## which are only for show: [kind of ground, how likely on one tile, how many, model]. `shore` stands in
+## the edge of the water, and `afloat` floats on it. `tufts` is how much grass there is on a tile
+## of each kind of ground, and `blades` its three colours: usual, dry and up on a ledge. `stone`
+## colours the loose stones.
+##
+## The rest goes straight to the shaders: `land` to `ground.gdshader`, with the names of
+## three pictures from `res://land`, `cut` to `cut.gdshader`, `water` to `water.gdshader` and
+## `fall.gdshader`, and `sky` to `Daylight`. Anything that's left out is as it is in `grass`.
+
+const PLAIN := "grass"
+
+const ALL := {
+	"grass": {
+		"ground": ["Grass", "Road", "Mud", "Water"], "things": ["Scrub", "Tree", "Ruin"], "air": "",
+		"trees": ["tree_oak", "tree_leaning", "tree_pine", "tree_mossy", "tree_wide", "tree_autumn", "tree_willow", "tree_twin"],
+		"scrub": ["scrub_bush", "scrub_fern", "scrub_round", "scrub_flowers", "scrub_brambles"],
+		"walls": ["rock_wall", "rock_concrete", "rock_boulders", "rock_truck", "rock_scrapheap"],
+		"trifles": [[0, 0.07, 4, "flower_white"], [0, 0.06, 4, "flower_yellow"], [0, 0.04, 1, "mushrooms"], [0, 0.05, 1, "pebbles"], [0, 0.015, 1, "bones"], [0, 0.015, 1, "shell_cases"], [1, 0.12, 1, "pebbles"], [1, 0.08, 1, "shell_cases"], [2, 0.2, 1, "pebbles"], [2, 0.1, 1, "bones"]],
+		"shore": "reeds", "afloat": "lily", "tufts": [19, 2, 2, 0],
+	},
+	"dunes": {
+		"ground": ["Sand", "Old road", "Soft sand", "Tar"], "things": ["Thorns", "Tree or cactus", "Rock"], "air": "sand",
+		"trees": ["tree_saguaro", "tree_saguaro", "tree_barrel_cactus", "tree_bleached"],
+		"scrub": ["scrub_thorns", "scrub_prickly_pear", "scrub_tumbleweed"],
+		"walls": ["rock_sandstone", "rock_mesa", "rock_sand_bunker", "rock_sandstone"],
+		"trifles": [[0, 0.05, 2, "pebbles"], [0, 0.03, 1, "bones"], [0, 0.012, 1, "cow_skull"], [1, 0.1, 1, "pebbles"], [1, 0.06, 1, "shell_cases"], [2, 0.1, 1, "bones"]],
+		"shore": "", "afloat": "", "tufts": [1, 0, 0, 0], "blades": [Color("9a8148"), Color("b3985a"), Color("a88f52")], "stone": Color("a87c4c"),
+		"land": {"grass": "sand", "mud": "sand", "green": Color("c79b5c"), "green_dry": Color("dcb878"), "green_high": Color("e2c189"), "asphalt": Color("8d7a60"), "dirt": Color("9a6a3c"), "silt": Color("2c2620"), "earth": Color("b0703c"), "earth_high": Color("cf965a"), "moss": 0.0, "wet_mud": 0.0},
+		"cut": {"turf": Color("d9b272"), "topsoil": Color("b98448"), "clay": Color("c4713a"), "sand": Color("e0b878"), "blue_clay": Color("a5583a"), "rock": Color("7a4634"), "seam": Color("1c1814"), "hang": 0.5},
+		"water": {"shallow": Color("2e251c"), "deep": Color("0c0a0a"), "foam": Color("5a4a38"), "murk": 60.0},
+		"sky": {"sun": Color("fff0cc"), "energy": 1.95, "turned": Vector3(-56, -34, 0), "top": Color("6fa0b8"), "horizon": Color("ecd3a0"), "below": Color("a87c50"), "ambient": 0.85},
+	},
+	"coast": {
+		"ground": ["Beach", "Boardwalk", "Wet silt", "Sea"], "things": ["Dune grass", "Palm", "Rock"], "air": "", "reach": Color("0f6f8c"),
+		"trees": ["tree_palm", "tree_palm_bent", "tree_palm", "tree_torn_sail"],
+		"scrub": ["scrub_dune_grass", "scrub_dune_grass", "scrub_seaweed"],
+		"walls": ["rock_sea_rocks", "rock_rowing_boat", "rock_tetrapod", "rock_sea_rocks"],
+		"trifles": [[0, 0.1, 1, "shells"], [0, 0.05, 1, "pebbles"], [0, 0.02, 1, "bones"], [2, 0.18, 1, "shells"], [2, 0.12, 2, "pebbles"]],
+		"shore": "", "afloat": "", "tufts": [2, 0, 0, 0], "blades": [Color("8a9a5c"), Color("b0a868"), Color("9aa866")], "stone": Color("8c8576"),
+		"land": {"grass": "sand", "road": "boards", "green": Color("cdb98c"), "green_dry": Color("dfcfa4"), "green_high": Color("d3c794"), "asphalt": Color("a08a6c"), "dirt": Color("6d6454"), "silt": Color("a89a74"), "earth": Color("9a8260"), "earth_high": Color("b8a07a"), "moss": 0.25},
+		"cut": {"turf": Color("d6c49a"), "topsoil": Color("c0a878"), "clay": Color("a88a60"), "sand": Color("e2d2a8"), "blue_clay": Color("5f7c84"), "rock": Color("4a5a62"), "seam": Color("263238"), "tar": Color("6a543c"), "hardcore": Color("8a7454"), "hang": 0.5},
+		"water": {"shallow": Color("58c0b4"), "deep": Color("125a78"), "foam": Color("f4faf4")},
+		"sky": {"sun": Color("fff2d8"), "energy": 1.8, "turned": Vector3(-52, -30, 0), "top": Color("4f9cc8"), "horizon": Color("d4ecec"), "below": Color("3a8494"), "ambient": 0.95},
+	},
+	"snow": {
+		"ground": ["Snow", "Cleared road", "Slush", "Icy water"], "things": ["Frozen scrub", "Fir", "Rock and ice"], "air": "snow", "reach": Color("0f6f8c"),
+		"trees": ["tree_fir", "tree_fir_twin", "tree_fir", "tree_bare_snow"],
+		"scrub": ["scrub_snow_bush", "scrub_frozen_twigs"],
+		"walls": ["rock_ice_block", "rock_snow_rocks", "rock_snow_tank", "rock_snow_rocks"],
+		"trifles": [[0, 0.05, 1, "ice_shards"], [0, 0.03, 1, "pebbles"], [1, 0.1, 1, "shell_cases"], [2, 0.16, 1, "ice_shards"]],
+		"shore": "ice_shards", "afloat": "ice_shards", "tufts": [0, 0, 0, 0], "stone": Color("8c9aa8"),
+		"land": {"grass": "snow", "green": Color("cfdeea"), "green_dry": Color("e2ecf4"), "green_high": Color("eef5fa"), "asphalt": Color("7c858e"), "dirt": Color("7f95a8"), "silt": Color("3c5468"), "earth": Color("6d8296"), "earth_high": Color("93a8ba"), "moss": 0.0},
+		"cut": {"turf": Color("eaf3fa"), "topsoil": Color("a9c4d8"), "clay": Color("7d9cb6"), "sand": Color("cfe2ee"), "blue_clay": Color("5f86a8"), "rock": Color("46586c"), "seam": Color("243448"), "hang": 2.1},
+		"water": {"shallow": Color("4f8aa4"), "deep": Color("0c2a48"), "foam": Color("f2fafd")},
+		"sky": {"sun": Color("f0ecff"), "energy": 1.4, "turned": Vector3(-34, -48, 0), "top": Color("7c9cc0"), "horizon": Color("d6e0ec"), "below": Color("7c94b0"), "ambient": 0.85, "saturation": 1.0},
+	},
+	"city": {
+		"ground": ["Pavement", "Road", "Rubble", "Canal"], "things": ["Hedge and litter", "Tree or post", "Ruin"], "air": "",
+		"trees": ["tree_lamp_post", "tree_street_tree", "tree_street_tree", "tree_road_sign"],
+		"scrub": ["scrub_hedge", "scrub_bin_bags", "scrub_hedge"],
+		"walls": ["rock_brick_ruin", "rock_brick_ruin", "rock_phone_box", "rock_dead_car"],
+		"trifles": [[0, 0.12, 1, "litter"], [0, 0.03, 1, "pebbles"], [1, 0.1, 1, "litter"], [1, 0.06, 1, "shell_cases"], [2, 0.25, 2, "pebbles"], [2, 0.15, 1, "litter"]],
+		"shore": "", "afloat": "", "tufts": [2, 0, 1, 0], "blades": [Color("5c6a34"), Color("7a7840"), Color("687640")], "stone": Color("7c6a5c"),
+		"land": {"grass": "paving", "mud": "rock", "green": Color("85858a"), "green_dry": Color("9a958c"), "green_high": Color("a8a49c"), "asphalt": Color("484950"), "dirt": Color("86604e"), "silt": Color("3c423a"), "earth": Color("7c6a5a"), "earth_high": Color("948674"), "moss": 0.3, "ragged": 0.12, "second": 0.0, "wet_mud": 0.0},
+		"cut": {"turf": Color("a29a8a"), "topsoil": Color("6b5a4c"), "clay": Color("96503a"), "sand": Color("a89a84"), "blue_clay": Color("5c564e"), "rock": Color("443f3c"), "seam": Color("1e1c1c"), "tar": Color("2c2c30"), "hang": 0.35},
+		"water": {"shallow": Color("4c7860"), "deep": Color("14302a"), "foam": Color("c4d0b4")},
+		"sky": {"sun": Color("ffe8cc"), "energy": 1.6, "turned": Vector3(-40, -44, 0), "top": Color("7c8c9c"), "horizon": Color("d4ccc0"), "below": Color("6c6862"), "ambient": 0.9, "saturation": 0.96},
+	},
+	"bog": {
+		"ground": ["Moss", "Boards", "Black mud", "Acid"], "things": ["Reeds", "Giant toadstool", "Ruin"], "air": "spores",
+		"trees": ["tree_giant_toadstool", "tree_pale_toadstools", "tree_hung_tree", "tree_giant_toadstool"],
+		"scrub": ["scrub_bulrushes", "scrub_violet_fern"],
+		"walls": ["rock_acid_drums", "rock_drain_pipe", "rock_mossy_stone", "rock_mossy_stone"],
+		"trifles": [[0, 0.12, 1, "glow_caps"], [0, 0.06, 1, "mushrooms"], [0, 0.02, 1, "bones"], [2, 0.2, 1, "glow_caps"], [2, 0.08, 1, "bones"]],
+		"shore": "reeds", "afloat": "", "tufts": [14, 1, 3, 0], "blades": [Color("4c5a24"), Color("5e4a5c"), Color("6c7a34")], "stone": Color("4e4a50"),
+		"land": {"road": "boards", "green": Color("4f5c28"), "green_dry": Color("64504e"), "green_high": Color("6e7a34"), "asphalt": Color("7e6c4a"), "dirt": Color("4a3050"), "silt": Color("5a6a1c"), "earth": Color("54432f"), "earth_high": Color("6a5a48"), "moss": 0.9},
+		"cut": {"turf": Color("4f5c28"), "topsoil": Color("30202e"), "clay": Color("58404a"), "sand": Color("6a7a34"), "blue_clay": Color("4a3a56"), "rock": Color("35303c"), "seam": Color("8ab42a"), "tar": Color("4a3c2a"), "hardcore": Color("5c4c36"), "hang": 1.5, "seam_glow": 0.35},
+		"water": {"shallow": Color("b4d83a"), "deep": Color("6a9a1c"), "foam": Color("d4ee6c"), "glow": 0.28, "murk": 30.0},
+		"sky": {"sun": Color("e6e4a4"), "energy": 1.25, "turned": Vector3(-46, -38, 0), "top": Color("5c5470"), "horizon": Color("9aa070"), "below": Color("4a4a52"), "ambient": 0.85, "lamp": 0.4},
+	},
+	"moor": {
+		"ground": ["Heather", "Track", "Peat", "Black water"], "things": ["Gorse", "Tree or pole", "Standing stone"], "air": "rain",
+		"trees": ["tree_pole", "tree_wind_tree", "tree_wind_tree", "tree_small_pylon"],
+		"scrub": ["scrub_heather", "scrub_gorse", "scrub_heather"],
+		"walls": ["rock_standing_stone", "rock_dolmen", "rock_moor_wall", "rock_standing_stone"],
+		"trifles": [[0, 0.1, 2, "cotton_grass"], [0, 0.06, 1, "pebbles"], [0, 0.015, 1, "bones"], [1, 0.12, 1, "pebbles"], [2, 0.15, 1, "cotton_grass"], [2, 0.06, 1, "bones"]],
+		"shore": "reeds", "afloat": "", "tufts": [17, 2, 2, 0], "blades": [Color("6b5478"), Color("6a6a48"), Color("8a6a9c")], "stone": Color("7a7680"),
+		"land": {"green": Color("5e5468"), "green_dry": Color("66664c"), "green_high": Color("7c6090"), "asphalt": Color("8c8274"), "dirt": Color("3c2c28"), "silt": Color("2c2a2c"), "earth": Color("5a4c4c"), "earth_high": Color("78727a"), "moss": 0.5},
+		"cut": {"turf": Color("6a5478"), "topsoil": Color("241a18"), "clay": Color("40302c"), "sand": Color("6c6058"), "blue_clay": Color("5a5a68"), "rock": Color("44444e"), "seam": Color("1a1a20"), "hang": 1.3},
+		"water": {"shallow": Color("3c4a60"), "deep": Color("0c121c"), "foam": Color("a4b0c4")},
+		"sky": {"sun": Color("d8dcf4"), "energy": 1.25, "turned": Vector3(-42, -52, 0), "top": Color("4a4e66"), "horizon": Color("a49eb4"), "below": Color("4c4a5c"), "ambient": 0.95, "lamp": 0.5},
+	},
+	"mine": {
+		"ground": ["Bare rock", "Haul road", "Spoil", "Deep water"], "things": ["Rubble", "Crystal or pillar", "Boulder"], "air": "dust",
+		"trees": ["tree_crystals", "tree_crystals_violet", "tree_stalagmites", "tree_pit_prop"],
+		"scrub": ["scrub_spoil", "scrub_glow_mushrooms", "scrub_spoil"],
+		"walls": ["rock_blue_boulder", "rock_coal_heap", "rock_ore_crusher", "rock_blue_boulder"],
+		"trifles": [[0, 0.1, 1, "crystal_bits"], [0, 0.08, 2, "pebbles"], [0, 0.015, 1, "bones"], [1, 0.08, 1, "pebbles"], [2, 0.2, 2, "pebbles"], [2, 0.1, 1, "crystal_bits"]],
+		"shore": "crystal_bits", "afloat": "", "tufts": [0, 0, 0, 0], "stone": Color("4c6078"),
+		"land": {"grass": "rock", "green": Color("535f74"), "green_dry": Color("66707e"), "green_high": Color("7a909e"), "asphalt": Color("6c6054"), "dirt": Color("54443a"), "silt": Color("1c2c38"), "earth": Color("3e4860"), "earth_high": Color("566a84"), "moss": 0.0, "wet_mud": 0.2},
+		"cut": {"turf": Color("54708c"), "topsoil": Color("34425a"), "clay": Color("44587a"), "sand": Color("6c8ca4"), "blue_clay": Color("2c3c56"), "rock": Color("222c42"), "seam": Color("4cd8d0"), "hang": 0.4, "seam_glow": 0.9},
+		"water": {"shallow": Color("2c7c84"), "deep": Color("06202c"), "foam": Color("a0f0ec"), "glow": 0.05},
+		"sky": {"sun": Color("bcd4ff"), "energy": 1.0, "turned": Vector3(-58, -30, 0), "top": Color("1c2438"), "horizon": Color("46587c"), "below": Color("0e1420"), "ambient": 1.15, "exposure": 1.12, "saturation": 1.12, "lamp": 1.3},
+	},
+	"ash": {
+		"ground": ["Ash", "Old road", "Hot cinders", "Lava"], "things": ["Burnt scrub", "Burnt tree", "Black rock"], "air": "embers",
+		"trees": ["tree_burnt", "tree_burnt", "tree_burnt_stump", "tree_smoker"],
+		"scrub": ["scrub_burnt_bush", "scrub_ember_plant"],
+		"walls": ["rock_obsidian", "rock_basalt_columns", "rock_lava_boulder", "rock_basalt_columns"],
+		"trifles": [[0, 0.08, 1, "cinders"], [0, 0.05, 1, "pebbles"], [0, 0.03, 1, "bones"], [1, 0.08, 1, "pebbles"], [2, 0.3, 1, "cinders"]],
+		"shore": "", "afloat": "", "tufts": [1, 0, 0, 0], "blades": [Color("3a3432"), Color("5a4a3c"), Color("4a4240")], "stone": Color("3a3638"),
+		"land": {"grass": "ash", "mud": "rock", "green": Color("50535e"), "green_dry": Color("6a6a70"), "green_high": Color("82807e"), "asphalt": Color("787674"), "dirt": Color("3a2a28"), "silt": Color("2a1c18"), "earth": Color("3c3234"), "earth_high": Color("564c4a"), "moss": 0.0, "wet_mud": 0.0, "ember": Color("ff5a14")},
+		"cut": {"turf": Color("6c686a"), "topsoil": Color("2e282a"), "clay": Color("4a3c3a"), "sand": Color("7a6a60"), "blue_clay": Color("362e32"), "rock": Color("241e22"), "seam": Color("ff6a1c"), "hang": 0.6, "seam_glow": 2.2},
+		"water": {"shallow": Color("ff7a1a"), "deep": Color("5c0f06"), "foam": Color("ffc04a"), "glow": 1.15, "murk": 90.0},
+		"sky": {"sun": Color("ffd4b0"), "energy": 1.45, "turned": Vector3(-38, -46, 0), "top": Color("3c2c34"), "horizon": Color("c4704a"), "below": Color("2c1a1c"), "ambient": 0.85, "lamp": 1.2},
+	},
+	"works": {
+		"ground": ["Steel plate", "Works road", "Oily floor", "Coolant"], "things": ["Scrap", "Tall machinery", "Machine"], "air": "sparks",
+		"trees": ["tree_works_lamp", "tree_robot_arm", "tree_valve_stack"],
+		"scrub": ["scrub_cable_coil", "scrub_scrap_bits"],
+		"walls": ["rock_boiler_tank", "rock_crates", "rock_engine_block"],
+		"trifles": [[0, 0.1, 1, "nuts_bolts"], [0, 0.02, 1, "shell_cases"], [1, 0.08, 1, "nuts_bolts"], [2, 0.15, 1, "nuts_bolts"]],
+		"shore": "", "afloat": "", "tufts": [0, 0, 0, 0], "stone": Color("5c5a5c"),
+		"land": {"grass": "plates", "mud": "plates", "green": Color("66757f"), "green_dry": Color("7a8084"), "green_high": Color("8f9a9e"), "asphalt": Color("42444c"), "dirt": Color("40342e"), "silt": Color("2c3a30"), "earth": Color("5c626c"), "earth_high": Color("787c80"), "moss": 0.0, "ragged": 0.08, "second": 0.0, "wet_mud": 1.0},
+		"cut": {"turf": Color("8c969c"), "topsoil": Color("5c6068"), "clay": Color("7a4a34"), "sand": Color("8a8c8c"), "blue_clay": Color("4c5058"), "rock": Color("34363c"), "seam": Color("d08a2c"), "tar": Color("2c2c32"), "hang": 0.25, "seam_glow": 0.5},
+		"water": {"shallow": Color("6cae70"), "deep": Color("1c4a38"), "foam": Color("c8f0b8"), "glow": 0.12},
+		"sky": {"sun": Color("ffe6cc"), "energy": 1.45, "turned": Vector3(-46, -36, 0), "top": Color("4a4a54"), "horizon": Color("a48870"), "below": Color("38343a"), "ambient": 0.95, "saturation": 0.98, "lamp": 0.55},
+	},
+}
+
+
+## Everything about one of them. An area with a biome nobody has made yet gets the plain one.
+static func of(id: String) -> Dictionary:
+	return ALL.get(id, ALL[PLAIN])
+
+
+## The colour to say it in.
+static func tint(area: Dictionary) -> Color:
+	return Look.HEAT if area.cooling < 0 else Look.GUARD
+
+
+## What's unusual about an area: "Hot. You lose 4 less heat every turn." Often nothing.
+static func words(area: Dictionary) -> Array[String]:
+	var all: Array[String] = []
+	if area.cooling > 0:
+		all.append("Cold. You lose %d more heat every turn." % area.cooling)
+	elif area.cooling < 0:
+		all.append("Hot. You lose %d less heat every turn." % -area.cooling)
+	if area.sight < area.usual_sight:
+		all.append("Dark. They only notice you within %d tiles, not %d." % [area.sight, area.usual_sight])
+	elif area.sight > area.usual_sight:
+		all.append("Open. They notice you from %d tiles away, not %d." % [area.sight, area.usual_sight])
+	return all
+
+
+## Gives a material everything in a table, whatever it's called there.
+static func paint(material: ShaderMaterial, values: Dictionary) -> void:
+	for name: String in values:
+		var value: Variant = values[name]
+		material.set_shader_parameter(name, load("res://land/%s.png" % value) if value is String else value)

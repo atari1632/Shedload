@@ -54,15 +54,19 @@ func refresh() -> void:
 	TinkerBench.empty(_top)
 	var record := Label.new()
 	record.theme_type_variation = "FaintLabel"
-	record.text = "%s, %d won" % [Words.count(_home.runs, "run"), _home.won] if _home.runs > 0 else "No runs yet"
+	var cleared: int = _home.areas.values().filter(func(a: Dictionary) -> bool: return a.cleared > 0).size()
+	record.text = "%s. %d of %d areas cleared" % [_area().name, cleared, _home.areas.size()]
+	record.tooltip_text = "%s, %d won" % [Words.count(_home.runs, "run"), _home.won] if _home.runs > 0 else "No runs yet"
+	record.mouse_filter = Control.MOUSE_FILTER_PASS
 	_top.add_child(record)
 	if OS.is_debug_build() or app.saves.everything:
 		_top.add_child(_switch())
 	_tool(_top, "Settings", "The sound and the picture.", ask_settings)
+	_tool(_top, "Menu", "Back to the front door. Everything's saved.", func() -> void: app.go(MenuScreen.new()))
 	TinkerBench.empty(_corner)
 	var row := HBoxContainer.new()
 	if _run.is_empty():
-		_tool(_corner, "Build it" if _is_new() else "Set out", _chapter().text, ready_to_go, "PrimaryButton")
+		_tool(_corner, "Build it" if _is_new() else "Set out", "Off to the map, to pick somewhere.", ready_to_go, "PrimaryButton")
 	else:
 		_tool(_corner, "Back to the run", "The run is at map %d of %d. The mech out there isn't this one." % [mini(_run.finished + 1, _run.maps.size()), _run.maps.size()], app.follow, "PrimaryButton")
 	_tool(row, "Test fire", "Shoot what you've built at some targets. They don't shoot back.", test_fire)
@@ -78,7 +82,7 @@ func _switch() -> Button:
 	var on := app.saves.everything
 	var switch := Button.new()
 	switch.text = "Everything unlocked" if on else "Unlock everything"
-	switch.tooltip_text = "Goes back to your own garage, just as you left it." if on else "For trying things out. Opens another garage, with some of everything and plenty of cores. Your own garage and run are left alone."
+	switch.tooltip_text = "Goes back to your own garage, just as you left it." if on else "For trying things out. Opens another garage, with some of everything, plenty of cores and every road open. Your own garage and run are left alone."
 	switch.theme_type_variation = "TagButton"
 	switch.toggle_mode = true
 	switch.set_pressed_no_signal(on)
@@ -89,8 +93,9 @@ func _switch() -> Button:
 	return switch
 
 
-func _chapter() -> Dictionary:
-	return game.catalogue().chapters[0]
+## Where the lorry is.
+func _area() -> Dictionary:
+	return game.catalogue().areas.filter(func(a: Dictionary) -> bool: return a.id == _home.here)[0]
 
 
 func _fill() -> void:
@@ -202,18 +207,12 @@ func ready_to_go() -> void:
 
 
 func set_out() -> void:
-	if game.set_out(_chapter().id, randi_range(1, 2_000_000_000)):
-		# The run's mech starts as this one.
-		_built[false] = _made_of()
-		app.save()
-		app.follow()
-	else:
-		note(game.last_problem())
+	app.go(MapScreen.new())
 
 
 func _choose_drive() -> void:
 	var choices := []
-	for mission: Dictionary in game.catalogue().missions:
+	for mission: Dictionary in _area().maps:
 		choices.append([mission.name, app.test_drive.bind(mission.id)])
 	choices.append(["Not now", func() -> void: pass])
-	AskBox.put(self, "Test drive", "Which map? Nothing is won or lost on it.", choices)
+	AskBox.put(self, "Test drive", "Which map of %s? Nothing is won or lost on it. The lorry has to be somewhere before you can try your luck there." % _area().name, choices)

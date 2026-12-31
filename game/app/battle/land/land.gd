@@ -48,7 +48,6 @@ func _init() -> void:
 	_river.shader = preload("res://app/battle/land/water.gdshader")
 	_river.set_shader_parameter("ripples", preload("res://land/ripples.png"))
 	for material: ShaderMaterial in [_earth, _river]:
-		material.set_shader_parameter("guard", Look.GUARD)
 		material.set_shader_parameter("harm", Field.THREAT)
 		material.set_shader_parameter("hazard", Look.HAZARD)
 		material.set_shader_parameter("lamp", Look.LAMP)
@@ -69,8 +68,13 @@ func _init() -> void:
 func build(field: Field) -> void:
 	_field = field
 	_size = field.size_in_tiles
+	var look := Biome.of(field.biome)
+	Biome.paint(_earth, look.get("land", {}))
+	Biome.paint(_river, look.get("water", {}))
+	for material: ShaderMaterial in [_earth, _river]:
+		material.set_shader_parameter("guard", look.get("reach", Look.GUARD))
 	_survey()
-	_ground.mesh = _mesh()
+	_ground.mesh = skin(_size, lie)
 	_water.mesh = _sheet()
 	_water.visible = _water.mesh != null
 	var picture := Image.create_empty(_size.x, _size.y, false, Image.FORMAT_R8)
@@ -78,8 +82,9 @@ func build(field: Field) -> void:
 	for material: ShaderMaterial in [_earth, _river]:
 		material.set_shader_parameter("marked", _marked)
 		material.set_shader_parameter("map_size", Vector2(_size))
-	cut.build(field, self)
 	growth.build(field, self)
+	cut.stone = growth.stone
+	cut.build(_size, field.salt(), look, field.ground, lie)
 
 
 # ---- The lie of it ----
@@ -195,16 +200,17 @@ static func lines(long: int) -> PackedFloat32Array:
 	return all
 
 
-func _mesh() -> ArrayMesh:
-	var xs := lines(_size.x)
-	var ys := lines(_size.y)
+## The top of a slab: a grid of points at the height that `height` gives for each place.
+static func skin(size: Vector2i, height: Callable) -> ArrayMesh:
+	var xs := lines(size.x)
+	var ys := lines(size.y)
 	var w := xs.size()
 	var h := ys.size()
 	var points := PackedVector3Array()
 	points.resize(w * h)
 	for j in h:
 		for i in w:
-			points[j * w + i] = Vector3(xs[i], lie(Vector2(xs[i], ys[j])), ys[j])
+			points[j * w + i] = Vector3(xs[i], height.call(Vector2(xs[i], ys[j])), ys[j])
 	var normals := PackedVector3Array()
 	normals.resize(w * h)
 	for j in h:
@@ -227,6 +233,10 @@ func _mesh() -> ArrayMesh:
 			indices[n + 4] = a + w + 1
 			indices[n + 5] = a + w
 			n += 6
+	return _sheet_of(points, normals, indices)
+
+
+static func _sheet_of(points: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points
@@ -263,14 +273,7 @@ func _sheet() -> ArrayMesh:
 		return null
 	normals.resize(points.size())
 	normals.fill(Vector3.UP)
-	var arrays := []
-	arrays.resize(Mesh.ARRAY_MAX)
-	arrays[Mesh.ARRAY_VERTEX] = points
-	arrays[Mesh.ARRAY_NORMAL] = normals
-	arrays[Mesh.ARRAY_INDEX] = indices
-	var made := ArrayMesh.new()
-	made.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	return made
+	return _sheet_of(points, normals, indices)
 
 
 # ---- What's marked on it ----

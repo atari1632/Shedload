@@ -9,7 +9,7 @@ use godot::global::Error;
 use godot::prelude::*;
 use rules::{
     Action, Battle, Bench, Choice, Content, Event, Garage, MECH, Mission, PARTS, Part, Refused, Run, Session, Upgrade, garage_text,
-    planner::{CAREFUL, distances, plan}, range, read_garage, read_run, run_text,
+    planner::{CAREFUL, distances, plan}, range, read_garage, read_run, run_area, run_text,
 };
 
 use crate::bench;
@@ -153,7 +153,17 @@ impl Game {
         GString::from(&self.problem)
     }
 
-    /// Every component, mission and chapter.
+    /// Forgets the garage and the run, and starts again from nothing. Do this before
+    /// loading another save.
+    #[func]
+    fn new_game(&mut self) -> bool {
+        let new = self.content().map(|c| Garage::new(&c));
+        (self.run, self.practice) = (None, None);
+        let new = new.map(|g| self.garage = Some(g));
+        self.settle(new.map(|()| true))
+    }
+
+    /// Every component, mission and area.
     #[func]
     fn catalogue(&mut self) -> VarDictionary {
         self.content().map(|c| views::content(&c)).unwrap_or_default()
@@ -213,6 +223,8 @@ impl Game {
             vdict! { "name" => b.name.as_str(), "parts" => names.unwrap_or_default().join(", ").as_str() }
         });
         vdict! {
+            "here" => self.content.as_ref().and_then(|c| g.here(c)).map_or("", |a| a.id.as_str()),
+            "areas" => &self.content.as_ref().map(|c| views::roads(c, g)).unwrap_or_default(),
             "cores" => g.cores, "runs" => g.runs, "won" => g.won, "paint" => g.paint.as_str(), "fresh" => &views::counted(&g.fresh),
             "upgrades" => &upgrades.collect::<Array<VarDictionary>>(), "blueprints" => &blueprints.collect::<Array<VarDictionary>>(),
         }
@@ -244,13 +256,20 @@ impl Game {
         self.at_home(|g, _| g.repaint(&colour.to_string()))
     }
 
-    /// Fills the bins with some of everything, for trying things out.
+    /// Fills the bins with some of everything and opens every road, for trying things out.
     #[func]
     fn stock_up(&mut self) -> bool {
         self.at_home(|g, c| {
             g.stock_up(c);
+            g.open_up(c);
             Ok(())
         })
+    }
+
+    /// Drives the lorry to another area.
+    #[func]
+    fn travel(&mut self, area: GString) -> bool {
+        self.at_home(|g, c| g.travel(c, &area.to_string()))
     }
 
     /// Keeps the mech as a blueprint. The same name again replaces the old one.
@@ -309,11 +328,11 @@ impl Game {
 
     /// Sets out with the mech in the garage.
     #[func]
-    fn set_out(&mut self, chapter: GString, seed: i64) -> bool {
+    fn set_out(&mut self, area: GString, seed: i64) -> bool {
         if self.run.is_some() {
             return self.settle(Err("There's already a run under way.".into()));
         }
-        let new = self.content().and_then(|c| self.garage.as_ref().ok_or("There's no garage.")?.set_out(&c, &chapter.to_string(), seed as u64));
+        let new = self.content().and_then(|c| self.garage.as_ref().ok_or("There's no garage.")?.set_out(&c, &area.to_string(), seed as u64));
         self.practice = None;
         let new = new.map(|run| self.run = Some(run));
         self.settle(new.map(|()| true))
@@ -378,7 +397,7 @@ impl Game {
         let home = self.content().and_then(|c| {
             let run = self.run.take_if(|r| r.over().is_some()).ok_or("The run isn't over.")?;
             let got = self.garage.as_mut().ok_or("There's no garage.")?.welcome(&c, &run);
-            Ok(vdict! { "cores" => got.cores, "pieces" => &views::names(&got.pieces), "lost" => &views::names(&got.lost) })
+            Ok(vdict! { "cores" => got.cores, "pieces" => &views::names(&got.pieces), "lost" => &views::names(&got.lost), "opened" => &views::names(&got.opened) })
         });
         self.settle(home)
     }
@@ -418,6 +437,27 @@ impl Game {
     #[func]
     fn run_text(&self) -> GString {
         self.run.as_ref().map(|r| GString::from(&run_text(r))).unwrap_or_default()
+    }
+
+    /// What's in a saved garage, without loading it. Empty if it can't be read.
+    #[func]
+    fn peek(&mut self, text: GString) -> VarDictionary {
+        let seen = self.content().and_then(|c| {
+            let g = read_garage(&c, &text.to_string())?;
+            let cleared = c.areas.iter().filter(|a| g.cleared(&a.id) > 0).count();
+            Ok(vdict! {
+                "cores" => g.cores, "runs" => g.runs, "won" => g.won, "cleared" => cleared as i64, "here" => g.here(&c).map_or("", |a| a.name.as_str()),
+                "biome" => g.here(&c).map_or("", |a| a.biome.as_str()), "rig" => &views::rig(&g.bench.rig(&c)), "paint" => g.paint.as_str(),
+            })
+        });
+        self.settle(seen)
+    }
+
+    /// The name of the area a saved run is in, or "" if it can't be read.
+    #[func]
+    fn peek_run(&self, text: GString) -> GString {
+        let area = run_area(&text.to_string());
+        self.content.as_ref().and_then(|c| c.find_area(&area?)).map(|a| GString::from(&a.name)).unwrap_or_default()
     }
 
     #[func]

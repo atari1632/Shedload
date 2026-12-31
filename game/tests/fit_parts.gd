@@ -18,10 +18,13 @@ const SIGNS := ["bins", "blueprint", "core", "ground_acid", "fx_foam", "fx_mark"
 const PROPS := ["prop_cache", "prop_mine", "prop_tuft_a", "prop_tuft_b", "prop_tuft_c", "mount_roof", "foe_mound"]
 ## The most each may measure, along and across, and up.
 const LARGEST := {"chassis": Vector2(1.05, 0.8), "body": Vector2(0.95, 0.85), "arm": Vector2(1.0, 0.8), "foe": Vector2(1.12, 1.6), "piece": Vector2(1.3, 1.3)}
+## A boss may stick out of its tile, but not so far that it's in the next one's middle.
+const BOSS := Vector2(1.55, 1.6)
 
-## What doesn't stand on the ground: one flies, and the other has sunk into it.
-const FLOATS := ["foe_repair_drone", "prop_far_mech"]
+## What doesn't stand on the ground: most of them fly, and one has sunk into it.
+const FLOATS := ["foe_repair_drone", "foe_depth_charge", "foe_ember_bat", "foe_gasbag", "foe_gull", "foe_inspector", "foe_storm_kite", "prop_far_mech"]
 
+var _bosses: Array[String] = []
 var _wrong: Array[String] = []
 var _seen := {}           ## Model to {solid: its triangles, joints}.
 var _joined := 0
@@ -55,11 +58,23 @@ func _initialize() -> void:
 					_wrong.append("%s has no model" % id)
 				else:
 					_look(Machine.model_of(id))
+	for area: Dictionary in game.catalogue().areas:
+		_bosses.append("foe_" + area.boss.get("id", ""))
+		if not Biome.ALL.has(area.biome):
+			_wrong.append("%s is in a biome that nobody has made: %s" % [area.name, area.biome])
 	for file in DirAccess.get_files_at("res://content/enemies") + DirAccess.get_files_at("res://content/allies"):
 		if not file.get_basename() in MECHS:
 			_needs("foe_" + file.get_basename(), [])
 	for id: String in PROPS:
 		_look(id)
+	# What each biome is planted with, and what stands on the world map.
+	for biome: Dictionary in Biome.ALL.values():
+		for name: String in biome.trees + biome.scrub + biome.walls + biome.trifles.map(func(t: Array) -> String: return t[3]):
+			_look("prop_" + name)
+	for sight: Array in Country.SIGHTS + Country.WOODS.map(func(w: Array) -> Array: return w[0]).reduce(func(a: Array, b: Array) -> Array: return a + b.map(func(n: String) -> Array: return [n]), []):
+		_look("prop_" + sight[0])
+	for name: String in ["map_pylon", "map_lorry", "map_flag", "map_barrier", "map_skull"]:
+		_look("prop_" + name)
 	for id: String in SIGNS:
 		_picture(id)
 	# Each part with each it can meet.
@@ -173,12 +188,14 @@ func _look(name: String) -> Dictionary:
 				_wrong.append("%s moves in a way nobody knows: %s" % [name, what])
 	var kind := name.get_slice("_", 0)
 	if LARGEST.has(kind):
-		var most: Vector2 = LARGEST[kind]
+		var most: Vector2 = BOSS if name in _bosses else LARGEST[kind]
 		var size := model.box.size
 		if maxf(size.x, size.z) > most.x or size.y > most.y:
 			_wrong.append("%s is too big: %.2f long, %.2f wide and %.2f tall" % [name, size.x, size.z, size.y])
-	if kind in ["chassis", "foe", "prop"] and absf(model.box.position.y) > 0.06 and name not in FLOATS:
-		_wrong.append("%s stands at %.2f, not on the ground" % [name, model.box.position.y])
+	# Scenery may be pressed into the ground a little, but nothing hangs over it.
+	var low := model.box.position.y
+	if kind in ["chassis", "foe", "prop"] and (low > 0.06 or low < (-0.1 if kind == "prop" else -0.06)) and name not in FLOATS:
+		_wrong.append("%s stands at %.2f, not on the ground" % [name, low])
 	_seen[name] = {"solid": solid, "joints": joints, "near": {}}
 	model.free()
 	return _seen[name]

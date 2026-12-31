@@ -48,6 +48,7 @@ func _open() -> void:
 	root.add_child(app)
 	app.sound.asked.connect(_asked.append)
 	await process_frame
+	app.play(1)
 	await process_frame
 
 
@@ -107,11 +108,21 @@ func _every_name() -> void:
 
 # ---- Playing them ----
 
-## The loudest that comes out over a while, from 0 to 1.
+## The loudest that comes out over a while, from 0 to 1. The while begins when there's something to
+## hear, because on a busy computer that can take a moment.
 func _loudest(seconds: float) -> float:
 	var ear := AudioServer.get_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1) as AudioEffectCapture
 	ear.clear_buffer()
+	var top := 0.0
+	var until := Time.get_ticks_msec() + 3000
+	while top < 0.01 and Time.get_ticks_msec() < until:
+		await process_frame
+		top = _heard_since(ear)
 	await _wait(seconds)
+	return maxf(top, _heard_since(ear))
+
+
+func _heard_since(ear: AudioEffectCapture) -> float:
 	var top := 0.0
 	for frame in ear.get_buffer(ear.get_frames_available()):
 		top = maxf(top, maxf(absf(frame.x), absf(frame.y)))

@@ -23,6 +23,8 @@ var minis: Array = []
 ## A model to show there instead of a picture, and the coat of paint it's in.
 var model := ""
 var coat := ""
+## Or a whole mech, as the rules give its `rig`.
+var rig := {}
 
 var _thumb := Thumb.new()
 var _stand: Stand
@@ -40,10 +42,13 @@ static func make(area: Vector2, facts: Dictionary) -> Card:
 
 func _ready() -> void:
 	add_child(_thumb)
-	if model != "":
+	if model != "" or not rig.is_empty():
 		_stand = Stand.new()
+		_stand.still = true
 		add_child(_stand)
-		var made := Model.make(model, coat)
+		var made: Node3D = Model.make(model, coat) if model != "" else Machine.new()
+		if made is Machine:
+			made.build({"kind": "mech", "rig": rig}, coat)
 		if made != null:
 			_stand.put(made)
 			_stand.frame(made.box, 1.0)
@@ -76,7 +81,7 @@ func _draw() -> void:
 	var ink := Look.FAINT if disabled else Look.BONE
 	var left := 14.0
 	var top := 32.0
-	if picture != null or model != "":
+	if picture != null or _stand != null:
 		draw_rect(_frame(), Color(0, 0, 0, 0.24))
 		if tall:
 			top = _frame().end.y + 4

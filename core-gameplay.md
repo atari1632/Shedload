@@ -121,7 +121,23 @@ Up to three, on the nose, the back and the belly. Each has a button in battle, a
 | Repair Drone, Carrier, Jammer, Magpie | None of their own | Will you go out of your way to deal with it first? |
 | Rival, Warden | A mech like yours, whose parts can be wrecked | Do you want its weapon, or do you want to live? |
 
-Missions ask for sorts of enemy, such as "any gun", and not for names, so no two runs meet the same ones. The harder ones only turn up on later maps.
+Those are the ones that turn up all over the country. Each area adds four or five of its own, which live nowhere else, for 73 in all:
+
+| Area | Only there | What they have in common |
+|---|---|---|
+| The Long Dry | Dust Buggy, Scorpion, Sand Shark, Sun Mirror | They reach you over and under things |
+| Low Tide | Gunboat, Anchor Crab, Depth Charge, Gull | Water is no protection |
+| Bad Water | Bog Toad, Stinger, Gasbag, Sludge Tanker | What they leave on the ground is worse than the hit |
+| Rush Hour | Riot Van, Street Sweeper, Traffic Light, Parking Warden | They hold the lanes, and fine you for standing in one |
+| Whiteout | Snowplough, Snow Cannon, Frost Hound, Icicle Gun | They slow you down |
+| Cinder Peak | Furnace, Ember Bat, Slag Beetle, Magma Mortar | Everything they do burns |
+| High Wires | Wire Walker, Storm Kite, Substation, Thunder Ram | Lightning, and not moving after it |
+| Lights Out | Drill Mole, Rock Crusher, Mine Cart, Crystal Gun | They're close before you know it |
+| The Works | Arc Welder, Nailer, Stamping Press, Inspector, Assembler | They mend and make each other |
+
+Missions ask for sorts of enemy, such as "any gun", and not for names, so no two runs meet the same ones. They get whichever of that sort live in the area. The harder ones only turn up on later maps.
+
+**Every area ends in a boss.** The first is the Warden, a mech like yours. The other nine have two attacks and use them by turns, one for near and one for far, so there's no one distance that's safe from both. You can always see which is coming.
 
 **Every threat covers ground.** The first version's threats covered a tile or two, and a careful automatic player lost no armour at all, because there was always somewhere to step.
 
@@ -153,9 +169,32 @@ Later: **Outrun** (something huge closes in from behind), **Escort** (a convoy c
 
 **Caches** are off the straight way, on ground that every chassis can get to. Each holds a little scrap, and a map with caches gives you a second pick from the salvage. An arrow points to the nearest one that's out of view.
 
+## The country
+
+There are ten areas on the world map, joined by roads. You start in Overgrown War. Winning a run clears the area, and that opens the roads to the next ones.
+
+| Area | Country | Danger | Open after | Boss | Cores |
+|---|---|---|---|---|---|
+| Overgrown War | Meadow over old battlefields | 1 | | Warden | 15 |
+| The Long Dry | Desert. Hot: the mech cools by 4 less | 2 | Overgrown War | Landship | 19 |
+| Low Tide | Drained harbour | 2 | Overgrown War | Kraken | 19 |
+| Bad Water | Poisoned marsh | 3 | The Long Dry | Toad Queen | 23 |
+| Rush Hour | City with nobody in it | 3 | The Long Dry or Low Tide | Number Nine | 23 |
+| Whiteout | Snow. Cold: the mech cools by 5 more | 3 | Low Tide | Mammoth | 23 |
+| Cinder Peak | Volcano. Hot: the mech cools by 6 less | 4 | Bad Water | Smelter | 28 |
+| High Wires | Moor in a storm. Enemies notice you within 7 tiles, not 9 | 4 | Whiteout or Rush Hour | Conductor | 28 |
+| Lights Out | Mine. Enemies notice you within 6 tiles | 4 | Rush Hour or Bad Water | Excavator | 28 |
+| The Works | Factory where they're made | 5 | Any danger 4 area, and 7 cleared in all | Foreman | 44 |
+
+- **There's always more than one way to go,** after the first win. If one area is too much for the mech you have, try its neighbour, or go back to one you've cleared. It pays the same again.
+- **The Works needs seven others first,** so that most of the country gets seen, but nobody has to finish an area they hate.
+- **Lava, tar, acid and sea are all water in the rules.** A biome changes what the ground looks like and is called, not what it does. What does change is the heat, how far enemies see, and how much water, cover and road there is.
+- **You see who lives there before you go,** on the map, with what's unusual about the place. So you can build for it.
+- **Danger is mostly more armour,** and enemies that ask harder questions. Nothing hits you harder just because it's later.
+
 ## A run
 
-Chapter 1, Overgrown War, is four maps: Cross, Find, Clear, then Clear with the Warden. Damage stays with you from map to map until you pay to repair it.
+Every area is four maps: one to cross, one with caches to find, one to clear, and then the boss. Damage stays with you from map to map until you pay to repair it.
 
 After each of the first three maps:
 
@@ -180,10 +219,10 @@ Every finished map earns **cores**, whether or not the run is won, so no run is 
 - Everything you bring home goes in the bins, for good or until you lose it.
 - Everything in the bins comes along on every run.
 - Blueprints keep a whole mech, with all its components.
-- A test drive takes the mech onto any map, with nothing to win or lose.
+- A test drive takes the mech onto any map of the area the lorry is in, with nothing to win or lose.
 - The mech can be painted in eight colours.
 
-You can stop at any time. The run is saved after every choice, and waits for you.
+You can stop at any time. The run is saved after every choice, and waits for you. There's room for three games, each with its own garage and its own progress across the country.
 
 ## Whom it's balanced for
 
@@ -197,3 +236,20 @@ An automatic player called **ordinary** plays carefully, but every third turn it
 | Clumsy, who never looks at threats | 26% |
 
 All of them build their first mech at random, which no person would. You should do better.
+
+Those are runs in Overgrown War, from an empty garage. Later areas are measured by playing whole games, with the garage carried over from run to run. All of 80 games got to the end, in 17 runs each on average:
+
+| Area | Runs won | Tries before a win |
+|---|---|---|
+| Overgrown War | 76% | 1.3 |
+| Low Tide | 73% | 1.4 |
+| The Long Dry | 73% | 1.4 |
+| Bad Water | 59% | 1.7 |
+| Rush Hour | 61% | 1.6 |
+| Whiteout | 54% | 1.9 |
+| Cinder Peak | 53% | 1.9 |
+| High Wires | 46% | 2.2 |
+| Lights Out | 57% | 1.8 |
+| The Works | 52% | 1.9 |
+
+The first area is won more often here than in the table above, because whatever a lost run brought home is there for the next try. After the first three it gets harder, but slowly, and High Wires is the hardest.

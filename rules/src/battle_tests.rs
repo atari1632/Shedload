@@ -1141,6 +1141,61 @@ fn every_enemy_does_something() {
     }
 }
 
+/// Each area has its own people, and somebody at the end that nobody else has.
+#[test]
+fn every_area_has_its_own_look_enemies_and_boss() {
+    let mut met: Vec<&str> = Vec::new();
+    let mut biomes: Vec<&str> = Vec::new();
+    for area in &REAL.areas {
+        assert_eq!((area.maps.len(), area.maps.iter().map(|m| REAL.missions[*m].goal).collect::<Vec<_>>()), (4, vec![Goal::Cross, Goal::Find, Goal::Clear, Goal::Clear]), "{}", area.name);
+        let new = area.roster.iter().map(|f| REAL.foes[*f].id.as_str()).filter(|f| !met.contains(f)).collect::<Vec<_>>();
+        assert!(new.len() >= 4, "{} has only {new:?} to itself", area.name);
+        met.extend(new);
+        let last = &REAL.missions[*area.maps.last().unwrap()];
+        let boss = last.groups.iter().flatten().filter(|any| any.len() == 1).map(|any| &REAL.foes[any[0]]).find(|f| f.class.is_none());
+        let boss = boss.unwrap_or_else(|| panic!("{} has no boss", area.name));
+        assert!(!met.contains(&boss.id.as_str()) && boss.armour >= 190, "{}", boss.name);
+        met.push(&boss.id);
+        assert!(!biomes.contains(&area.biome.as_str()));
+        biomes.push(&area.biome);
+    }
+    // And everybody turns up somewhere.
+    let nowhere = REAL.foes.iter().filter(|f| f.class.is_some() && !met.contains(&f.id.as_str()) && !f.scavenged);
+    assert_eq!(nowhere.map(|f| f.name.as_str()).collect::<Vec<_>>(), Vec::<&str>::new());
+}
+
+#[test]
+fn a_boss_takes_turns_with_its_two_attacks() {
+    let rows = ["............"; 7];
+    let (mut b, id) = meet(&rows, "landship", at(2, 3), at(7, 3));
+    let mut used = Vec::new();
+    for _ in 0..6 {
+        b.units[0].armour = [500; PARTS];
+        b.act(Action::EndTurn).unwrap();
+        used.extend(b.unit(id).unwrap().threats[0].map(|t| t.source));
+    }
+    assert!(used.windows(2).all(|w| w[0] != w[1]) && used.len() == 6, "{used:?}");
+    // From where only one of them can reach, it uses that one.
+    let (mut b, id) = meet(&rows, "kraken", at(0, 3), at(10, 3));
+    b.units[1].stuck = true;
+    b.turn = 1;
+    b.wake_and_plan();
+    assert_eq!(b.unit(id).unwrap().threats[0].map(|t| t.source), Some(Source::Own), "its arms, because it's too far off for the rest");
+}
+
+#[test]
+fn an_area_can_be_hot_or_cold_or_hard_to_see_in() {
+    let there = |id: &str| {
+        let area = REAL.find_area(id).unwrap();
+        let b = Battle::new(&REAL, &REAL.missions[area.maps[0]], sample::rig(RIG), 5);
+        (b.rig.body.cooling, b.sight())
+    };
+    let usual = there("overgrown_war");
+    assert_eq!(usual, (30, SIGHT));
+    assert!(there("cinder_peak").0 < usual.0 && there("whiteout").0 > usual.0);
+    assert!(there("lights_out").1 < usual.1);
+}
+
 // ---- What bodies and chassis do ----
 
 const RIG: [&str; 4] = ["legs", "hauler", "autocannon", "laser"];

@@ -1,7 +1,10 @@
 //! How things stand, as dictionaries.
 
 use godot::prelude::*;
-use rules::{Attack, Battle, Body, Cell, Chassis, Content, Damage, Ending, GADGETS, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, Session, Side, Stage, Unit, Weapon};
+use rules::{
+    Area, Attack, Battle, Body, Cell, Chassis, Content, Damage, Ending, Foe, GADGETS, Garage, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, SIGHT, Session, Side, Stage,
+    Unit, Weapon,
+};
 
 use crate::bench;
 use crate::{arc_name, damage_name, drive_name, outcome_name, point, points, shape_name};
@@ -50,10 +53,10 @@ pub(crate) fn mission(m: &Mission) -> VarDictionary {
 
 /// A run between battles, or during one.
 pub(crate) fn run(r: &Run) -> VarDictionary {
-    let maps = (0..r.chapter().maps.len()).map(|i| {
+    let maps = (0..r.area().maps.len()).map(|i| {
         let mut shown = mission(r.mission(i));
         shown.set("done", i < r.finished);
-        shown.set("cores", r.chapter().cores[i]);
+        shown.set("cores", r.area().cores[i]);
         shown
     });
     let (mut offers, mut stock, mut picks) = (Array::<VarDictionary>::new(), Array::<VarDictionary>::new(), 0);
@@ -78,7 +81,7 @@ pub(crate) fn run(r: &Run) -> VarDictionary {
         Stage::Over { .. } => "over",
     };
     vdict! {
-        "chapter" => r.chapter().name.as_str(), "map" => r.map as i64, "maps" => &maps.collect::<Array<VarDictionary>>(),
+        "area" => r.area().name.as_str(), "area_id" => r.area().id.as_str(), "map" => r.map as i64, "maps" => &maps.collect::<Array<VarDictionary>>(),
         "finished" => r.finished as i64, "scrap" => r.scrap, "cores" => r.cores(), "stage" => stage, "ending" => r.over().map_or("", ending_name),
         "offers" => &offers, "picks" => picks, "stock" => &stock, "seed" => r.start().seed as i64,
         "found" => &names(&r.found), "fresh" => &counted(&r.brought()),
@@ -111,9 +114,38 @@ pub(crate) fn names(ids: &[String]) -> Array<GString> {
 pub(crate) fn content(c: &Content) -> VarDictionary {
     vdict! {
         "components" => &c.components.iter().map(bench::component).collect::<Array<VarDictionary>>(),
-        "chapters" => &c.chapters.iter().map(|x| vdict! { "id" => x.id.as_str(), "name" => x.name.as_str(), "text" => x.text.as_str() }).collect::<Array<VarDictionary>>(),
+        "areas" => &c.areas.iter().map(|a| area(c, a)).collect::<Array<VarDictionary>>(),
         "missions" => &c.missions.iter().map(mission).collect::<Array<VarDictionary>>(),
     }
+}
+
+fn area(c: &Content, a: &Area) -> VarDictionary {
+    let maps = a.maps.iter().zip(&a.cores).map(|(m, cores)| {
+        let mut shown = mission(&c.missions[*m]);
+        shown.set("cores", *cores);
+        shown
+    });
+    let from: Vec<String> = a.from.iter().map(|f| c.areas[*f].id.clone()).collect();
+    let foe = |f: &Foe| vdict! { "id" => f.id.as_str(), "name" => f.name.as_str(), "text" => f.text.as_str(), "rig" => &f.rig.as_ref().map(rig).unwrap_or_default() };
+    // Whoever waits at the end is asked for by name, and nowhere else.
+    let last = a.maps.last().into_iter().flat_map(|m| c.missions[*m].groups.iter().flatten());
+    let boss = last.filter(|any| any.len() == 1).map(|any| &c.foes[any[0]]).find(|f| f.class.is_none());
+    vdict! {
+        "id" => a.id.as_str(), "name" => a.name.as_str(), "text" => a.text.as_str(), "biome" => a.biome.as_str(), "danger" => a.danger,
+        "at" => Vector2i::new(a.at.0, a.at.1), "from" => &names(&from), "needs" => a.needs as i64, "sight" => a.sight, "usual_sight" => SIGHT,
+        "cooling" => a.cooling, "maps" => &maps.collect::<Array<VarDictionary>>(), "boss" => &boss.map(foe).unwrap_or_default(),
+        "enemies" => &a.roster.iter().map(|f| foe(&c.foes[*f])).collect::<Array<VarDictionary>>(),
+    }
+}
+
+/// How each area stands, by id: how often it's been cleared, whether the lorry can go there,
+/// and how many more areas have to be cleared first.
+pub(crate) fn roads(c: &Content, g: &Garage) -> VarDictionary {
+    let mut all = VarDictionary::new();
+    for a in &c.areas {
+        all.set(a.id.as_str(), &vdict! { "cleared" => g.cleared(&a.id), "open" => g.open(c, a), "left" => g.left_to_clear(c, a) as i64 });
+    }
+    all
 }
 
 /// A mech's sums.
@@ -169,6 +201,8 @@ fn unit(b: &Battle, u: &Unit) -> VarDictionary {
         "target" => target, "hidden" => b.hidden(u), "jams" => foe.map_or(0, |f| f.nature.jams), "shield" => foe.is_some_and(|f| f.nature.shield), "rig" => &rigged.map(rig).unwrap_or_default(),
         "danger" => &danger(&if watched.is_empty() { b.danger(u) } else { Vec::new() }), "watched" => &danger(&watched),
         "attack" => &foe.and_then(|f| f.attack).map(|a| attack(&a)).unwrap_or_default(),
+        "second" => &foe.and_then(|f| f.second).map(|a| attack(&a)).unwrap_or_default(),
+        "hatches" => foe.and_then(|f| b.content().foe(&f.hatches)).map_or("", |f| b.content().foes[f].name.as_str()),
     }
 }
 
@@ -212,7 +246,9 @@ pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
     let hazards = b.hazards.iter().map(|h| vdict! { "cell" => point(h.cell), "what" => h.what.id(), "turns" => h.turns, "ours" => h.ours });
     let loose = b.drops.iter().filter(|d| d.held.is_none());
     let drops = loose.map(|d| vdict! { "cell" => point(d.cell), "piece" => b.content().components[d.piece as usize].id.as_str() });
+    let area = b.content().areas.get(b.area);
     vdict! {
+        "area" => area.map_or("", |a| a.name.as_str()), "biome" => area.map_or("", |a| a.biome.as_str()), "weather" => area.map_or(0, |a| a.cooling),
         "mission" => mission.name.as_str(), "goal_text" => mission.text.as_str(), "goal" => goal, "turn" => b.turn, "alarm" => b.alarm,
         "moves" => b.moves, "full_moves" => b.full_moves, "scrap" => b.scrap, "ended" => b.ended.map_or("", outcome_name),
         "can_undo" => s.can_undo(), "heat" => heat, "heat_limit" => limit, "cooling" => cooling,

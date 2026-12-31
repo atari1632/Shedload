@@ -1,7 +1,8 @@
 use super::*;
 use crate::rng::Rng;
-use crate::sample::FIXED as CONTENT;
-use crate::{Choice, Part, Place, garage_text, read_garage};
+use crate::sample::{FIXED as CONTENT, REAL};
+use crate::save::seal;
+use crate::{Choice, Part, Place, Stage, garage_text, read_garage};
 
 fn fit(g: &mut Garage, part: Part, piece: &str) {
     g.tinker(&CONTENT, &Tinker::Fit { part, piece: piece.into() }).unwrap();
@@ -203,4 +204,63 @@ fn a_garage_with_a_van_gets_its_cores_back() {
     let body = garage_text(&g).split_once('\n').unwrap().1.rsplit_once("check ").unwrap().0.replace("level lathe 0\n", "level van 2\nlevel lathe 0\n") + "spare drum 1\n";
     let back = read_garage(&CONTENT, &crate::save::seal("garage", 3, &body)).unwrap();
     assert_eq!((back.cores, &back.bench), (8, &g.bench));
+}
+
+// ---- The world map ----
+
+/// Everything in the game can be got to, a road at a time.
+#[test]
+fn clearing_areas_opens_the_whole_map() {
+    let mut g = Garage::new(&REAL);
+    let open = |g: &Garage| REAL.areas.iter().filter(|a| g.open(&REAL, a)).map(|a| a.id.clone()).collect::<Vec<_>>();
+    assert_eq!((REAL.areas.len(), open(&g), g.here(&REAL).unwrap().id.as_str()), (10, vec!["overgrown_war".to_string()], "overgrown_war"));
+    assert!(g.travel(&REAL, "the_works").is_err() && g.set_out(&REAL, "the_works", 1).is_err() && g.travel(&REAL, "nowhere").is_err());
+    for left in (0..REAL.areas.len()).rev() {
+        let next = open(&g).into_iter().find(|a| g.cleared(a) == 0).expect("there's always somewhere new to go");
+        g.travel(&REAL, &next).unwrap();
+        assert_eq!(g.here(&REAL).unwrap().id, next);
+        g.cleared.insert(next, 1);
+        assert_eq!(REAL.areas.iter().filter(|a| g.cleared(&a.id) == 0).count(), left);
+    }
+}
+
+#[test]
+fn the_last_area_waits_for_most_of_the_others() {
+    let mut g = Garage::new(&REAL);
+    let last = REAL.areas.last().unwrap();
+    for area in &REAL.areas[..6] {
+        g.cleared.insert(area.id.clone(), 2);
+    }
+    assert!(REAL.areas[..6].iter().all(|a| a.id != "high_wires"));
+    assert_eq!((g.open(&REAL, last), g.left_to_clear(&REAL, last)), (false, 1));
+    g.cleared.insert("high_wires".into(), 1);
+    assert!(g.open(&REAL, last));
+}
+
+#[test]
+fn winning_a_run_clears_its_area_and_says_what_that_opens() {
+    let mut g = Garage::new(&CONTENT);
+    let mut run = g.set_out(&CONTENT, "overgrown_war", 3).unwrap();
+    run.stage = Stage::Over { ending: Ending::Won };
+    let home = g.welcome(&CONTENT, &run);
+    assert_eq!((home.opened.as_slice(), g.cleared("overgrown_war"), g.won), (["low_tide".to_string(), "the_long_dry".to_string()].as_slice(), 1, 1));
+    // The same again opens nothing new, and a run that was lost clears nothing.
+    for (ending, times) in [(Ending::Won, 2), (Ending::Lost, 2)] {
+        let mut run = g.set_out(&CONTENT, "overgrown_war", 4).unwrap();
+        run.stage = Stage::Over { ending };
+        assert!(g.welcome(&CONTENT, &run).opened.is_empty());
+        assert_eq!(g.cleared("overgrown_war"), times);
+    }
+}
+
+#[test]
+fn the_map_is_saved_with_the_garage() {
+    let mut g = Garage::new(&CONTENT);
+    g.cleared.insert("overgrown_war".into(), 3);
+    g.travel(&CONTENT, "low_tide").unwrap();
+    let text = garage_text(&g);
+    assert_eq!(read_garage(&CONTENT, &text).unwrap(), g);
+    // From when there was one area, and every win was there.
+    let old = |won: u32| read_garage(&CONTENT, &seal("garage", 4, &format!("cores 4\nruns 9\nwon {won}\nlevel stores 1\n"))).unwrap();
+    assert_eq!((old(2).cleared("overgrown_war"), old(0).cleared("overgrown_war"), old(2).cores), (2, 0, 4));
 }

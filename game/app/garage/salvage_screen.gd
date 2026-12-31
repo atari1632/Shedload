@@ -33,7 +33,7 @@ func _ready() -> void:
 	var coin := Thumb.new(Thumb.icon("scrap"))
 	coin.position = Vector2(252, 10)
 	route.position = Vector2(450, 6)
-	route.size = Vector2(390, 50)
+	route.size = Vector2(460, 50)
 	_picks.theme_type_variation = "HeadingLabel"
 	_picks.position = Vector2(20, 72)
 	_found.theme_type_variation = "HeadingLabel"

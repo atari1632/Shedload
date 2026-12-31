@@ -23,4 +23,4 @@ func _draw() -> void:
 		var colour := Look.MEND if i < _next else (Look.HAZARD if i == _next else Look.STEEL)
 		draw_circle(at, 10, Look.OUTLINE)
 		draw_circle(at, 8, colour)
-		Look.text(self, at + Vector2(0, 32), _maps[i].name, 14, Look.BONE if i == _next else Look.FAINT, 1, Look.BOLD if i == _next else Look.PLAIN)
+		Look.text(self, at + Vector2(0, 32), _maps[i].name, Look.fit(_maps[i].name, step - 12, 14, 10, Look.BOLD), Look.BONE if i == _next else Look.FAINT, 1, Look.BOLD if i == _next else Look.PLAIN)

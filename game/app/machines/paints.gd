@@ -11,7 +11,6 @@ extends RefCounted
 const ENEMY := "enemy"
 const SCENERY := "scenery"
 const FILE := "res://app/machines/palette.json"
-const LEAVES := {"leaf": 1.0, "leaf_light": 1.0, "leaf_autumn": 1.0, "moss": 0.0}
 
 static var _palette := {}
 static var _made := {}
@@ -59,7 +58,7 @@ static func _make(name: String, livery: String) -> Material:
 		made.set_shader_parameter("under", Color(about.under))
 		made.set_shader_parameter("glow", about.get("glow", 0.0))
 		if livery == SCENERY:
-			made.set_shader_parameter("leafy", LEAVES.get(name, 0.0))
+			made.set_shader_parameter("leafy", 1.0 if name.begins_with("leaf") else 0.0)
 		elif name in ["paint", "paint_dark"]:
 			colour = Coats.colour(colour, livery)
 	made.set_shader_parameter("colour", colour)

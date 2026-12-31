@@ -1,4 +1,4 @@
-//! One run: a chapter's maps in order, with salvage and a workshop between each two.
+//! One run: an area's maps in order, with salvage and a workshop between each two.
 //!
 //! A run is its start and the choices made since, and nothing else. So it's saved as
 //! those, and loaded by making them all again.
@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use crate::battle::{Action, Battle, Event, Outcome};
 use crate::content::Content;
-use crate::parts::{Chapter, Mission, PARTS, Part};
+use crate::parts::{Area, Mission, PARTS, Part};
 use crate::rng::Rng;
 use crate::session::Session;
 use crate::build::{Bench, Tinker};
@@ -29,7 +29,7 @@ const FINDS: usize = 3;
 pub struct Start {
     /// The garage's number for this run, so that it only counts once.
     pub ticket: u32,
-    pub chapter: String,
+    pub area: String,
     pub seed: u64,
     /// What's in its bins comes along.
     pub bench: Bench,
@@ -88,7 +88,7 @@ pub enum Stage {
 
 pub struct Run {
     content: Arc<Content>,
-    chapter: Chapter,
+    area: Area,
     start: Start,
     choices: Vec<Choice>,
     pub bench: Bench,
@@ -100,9 +100,6 @@ pub struct Run {
     pub stage: Stage,
     /// What was picked up on the last map, by id.
     pub found: Vec<String>,
-    /// How many of its choices were made when a mech still walked straight over mines. Playing
-    /// those again has to end where they did.
-    pub(crate) heedless: usize,
 }
 
 /// What each part of a run's luck is for, so that one doesn't change another.
@@ -119,10 +116,10 @@ fn no<T>(words: impl Into<String>) -> Result<T, String> {
 
 impl Run {
     pub fn new(content: &Arc<Content>, start: Start) -> Result<Run, String> {
-        let chapter = content.find_chapter(&start.chapter).cloned().ok_or("There's no such chapter.")?;
+        let area = content.find_area(&start.area).cloned().ok_or("There's no such area.")?;
         let mut run = Run {
             content: content.clone(),
-            chapter,
+            area,
             choices: Vec::new(),
             bench: start.bench.clone(),
             scrap: start.scrap,
@@ -130,7 +127,6 @@ impl Run {
             finished: 0,
             stage: Stage::Over { ending: Ending::Home },
             found: Vec::new(),
-            heedless: 0,
             start,
         };
         run.set_out();
@@ -141,8 +137,8 @@ impl Run {
         &self.content
     }
 
-    pub fn chapter(&self) -> &Chapter {
-        &self.chapter
+    pub fn area(&self) -> &Area {
+        &self.area
     }
 
     pub fn start(&self) -> &Start {
@@ -155,7 +151,7 @@ impl Run {
 
     /// The mission of one of its maps.
     pub fn mission(&self, map: usize) -> &Mission {
-        &self.content.missions[self.chapter.maps[map.min(self.chapter.maps.len() - 1)]]
+        &self.content.missions[self.area.maps[map.min(self.area.maps.len() - 1)]]
     }
 
     pub fn session(&self) -> Option<&Session> {
@@ -179,7 +175,7 @@ impl Run {
 
     /// Cores earned so far.
     pub fn cores(&self) -> i32 {
-        self.chapter.cores.iter().take(self.finished).sum()
+        self.area.cores.iter().take(self.finished).sum()
     }
 
     fn luck(&self, luck: Luck) -> Rng {
@@ -202,7 +198,6 @@ impl Run {
     pub fn choose(&mut self, choice: Choice) -> Result<Vec<Event>, String> {
         let events = self.carry_out(&choice)?;
         self.choices.push(choice);
-        self.heed();
         Ok(events)
     }
 
@@ -212,18 +207,8 @@ impl Run {
         let undone = session.undo();
         if undone {
             self.choices.pop();
-            // Whatever is done instead is done with more care.
-            self.heedless = self.heedless.min(self.choices.len());
-            self.heed();
         }
         undone
-    }
-
-    /// Has the battle treat mines as the next choice should.
-    pub(crate) fn heed(&mut self) {
-        if let Stage::Battle(session) = &mut self.stage {
-            session.heed(self.choices.len() >= self.heedless);
-        }
     }
 
     fn carry_out(&mut self, choice: &Choice) -> Result<Vec<Event>, String> {
@@ -305,7 +290,7 @@ impl Run {
         }
         self.scrap += self.mission(self.map).pay;
         self.finished += 1;
-        if self.finished == self.chapter.maps.len() {
+        if self.finished == self.area.maps.len() {
             self.stage = Stage::Over { ending: Ending::Won };
             return Ok(());
         }

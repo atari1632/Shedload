@@ -15,6 +15,8 @@ extends Node3D
 
 ## Where an arm turns about, from its shoulder: the middle of its box.
 const PIVOT := Vector3(0, 0, 0.155)
+## The layer that only machines are on, for the lamp in `Daylight`.
+const LAMPLIT := 2
 const ARMS: Array[String] = ["left", "right", "roof"]
 
 var models: Array[Model] = []
@@ -87,6 +89,8 @@ func build(unit: Dictionary, livery := "") -> void:
 		_build_mech(rig, livery)
 	box = AABB()
 	for each in models:
+		for mesh in each.meshes:
+			mesh.layers |= LAMPLIT
 		var from := _from_here(each)
 		box = from * each.box if box.size == Vector3.ZERO else box.merge(from * each.box)
 

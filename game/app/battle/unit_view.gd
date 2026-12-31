@@ -197,7 +197,7 @@ static var _arrows := {}
 
 ## A flat arrowhead in front of it, `out` from its middle, with a dark edge.
 static func _arrow(ink: Color, out: float) -> Mesh:
-	var from := snappedf(clampf(out + 0.08, 0.42, 0.62), 0.04)
+	var from := snappedf(clampf(out + 0.08, 0.42, 0.95), 0.04)
 	var key := [ink, from]
 	if not _arrows.has(key):
 		var made := ArrayMesh.new()

@@ -14,6 +14,9 @@ uniform vec3 rock : source_color = vec3(0.27, 0.25, 0.25);
 uniform vec3 seam : source_color = vec3(0.12, 0.11, 0.115);
 uniform vec3 tar : source_color = vec3(0.16, 0.16, 0.16);
 uniform vec3 hardcore : source_color = vec3(0.47, 0.44, 0.38);
+// How far the turf hangs over the edge, and how much the dark seam glows.
+uniform float hang : hint_range(0.0, 3.0) = 1.0;
+uniform float seam_glow = 0.0;
 
 varying vec3 place;
 
@@ -56,8 +59,8 @@ void fragment() {
 	made = mix(made, hardcore * (0.4 + 0.9 * k.r), stones);
 	made = mix(made, tar * (0.6 + 0.6 * fine.r), COLOR.r * smoothstep(0.1, 0.085, shallow));
 	// The turf hangs over the edge by a ragged bit.
-	float hang = 0.06 + 0.12 * texture(grain, vec2(s * 0.9, 0.3)).g * texture(grain, vec2(s * 3.1, 0.7)).r * 2.0;
-	float green = (1.0 - COLOR.r) * (1.0 - COLOR.b) * smoothstep(hang + 0.015, hang - 0.015, under);
+	float over = 0.06 + 0.12 * hang * texture(grain, vec2(s * 0.9, 0.3)).g * texture(grain, vec2(s * 3.1, 0.7)).r * 2.0;
+	float green = (1.0 - COLOR.r) * (1.0 - COLOR.b) * smoothstep(over + 0.015, over - 0.015, under);
 	made = mix(made, turf * (0.55 + 0.9 * fine.r), green);
 	// Wet by the river.
 	made *= mix(1.0, 0.5, COLOR.b);
@@ -75,6 +78,8 @@ void fragment() {
 	vec3 pull = sign(det) * (dFdx(bump) * rx + dFdy(bump) * ry);
 	NORMAL = normalize(abs(det) * nn - pull * 0.9);
 	ALBEDO = made;
+	float vein = smoothstep(2.4, 2.45, down) * smoothstep(2.57, 2.52, down) * COLOR.g;
+	EMISSION = seam * vein * seam_glow * (0.35 + 0.9 * k.r) * (0.85 + 0.15 * sin(TIME * 0.8 + s * 2.0));
 	ROUGHNESS = mix(0.95, 0.4, COLOR.b);
 	SPECULAR = 0.25;
 }

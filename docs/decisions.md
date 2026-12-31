@@ -106,7 +106,7 @@ You asked for a copy of the game with a proper 3D environment and proper models 
 | 62 | Every model is a script that Blender builds. SolidCraft wasn't used | It's made for exact parts to print or machine, and a game needs worn edges, few triangles and moving pieces. See [ADR 0003](adr/0003-models-are-scripts.md) | Hard |
 | 63 | A mech is put together from separate models of its parts, wherever their joints are | Any chassis goes with any body and any weapons, as in the rules. `./check.sh` tries every pair | Hard |
 | 64 | Wheels, tracks and legs move by how far a machine has really gone | Nothing slides over the ground, whatever its speed | Easy |
-| 65 | Only the drawing was replaced. The rules, content, sounds and saves work as they did | Both versions play the same, so whatever you change in one can be copied to the other | |
+| 65 | Only the drawing was replaced. The rules, content, sounds and saves work as they did | Both versions played the same, so whatever changed in one could be copied to the other. See 80 | |
 | 66 | **Check this.** The view starts from the same corner as before, and now turns all the way round. V turns it a quarter, and dragging with the middle button turns and tilts it | Something could always be hiding behind a ledge | Easy, `Compass.QUARTER` |
 | 67 | **Check this.** Trees and ruins turn see-through while they're in front of a machine, or of the tile you're pointing at | In 3D they hide more than they did | Easy, `FADED` in `growth.gd` |
 | 68 | What's marked on tiles is part of the ground, so it runs up ramps and over water | Flat tiles laid on top would have floated over the slopes | Moderate |
@@ -128,3 +128,35 @@ You played it and had five comments: the inventory, the edge of the map, the way
 | 77 | Godot's Mobile renderer, without ambient occlusion | On this laptop, on battery, a frame took half as long and looked the same | Easy, in `project.godot` |
 | 78 | **Check this.** The picture is Automatic, and gives up grass, smooth edges and sharpness, in that order, to stay near 60 frames a second | A laptop on battery is several times slower than one that's plugged in | Easy, `STEPS` in `picture.gd` |
 | 79 | Each map has one funny thing buried in it, out of 28, and it's nearly always along the front. It never sits near a waterfall | With one every few tiles there were too many, and none of them was a surprise | Easy, `_bury` in `cut.gd` |
+
+## The country
+
+You asked for a menu, save slots, and a world map with ten areas to travel between. Each area is the run of four maps you already had, with a biome and enemies of its own. It was made in the pixel version first, by mistake, and then moved here.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 80 | The pixel version is archived, and this is the one that's carried on | You asked for it. Nothing has to work in both any more, so 65 no longer holds. The old one is in this repository's history up to `b038566`. Its very last state is tagged `pixel-final` in the old `MechGame` folder | Easy |
+| 81 | A run is an "area" now, not a "chapter" | That's what you called it, and there's no order to read them in | Easy |
+| 82 | **Check this.** Areas open along roads, with two or three to choose from. The Works needs seven of the others first | Ten in a row would be a corridor, and ten open at once would have no way through. Nobody has to win an area they hate | Easy, `from` and `needs` in each area |
+| 83 | A cleared area can be gone back to, and pays the same again | Being stuck with a weak mech should always have a way out | Easy |
+| 84 | **Check this.** Each area adds four or five enemies and a boss that live nowhere else, and shares the rest | 48 new ones. If everything were new, there'd be nothing to know from the last area | Easy, `enemies` in each area |
+| 85 | Ground works the same everywhere. Lava, tar, acid and sea are water in the rules | Ten sets of rules would be too many to learn. Heat, darkness and the lie of the land make the places play differently | Moderate |
+| 86 | Two areas are hot, one is cold and two are dark | It makes what's in the garage matter to where you go. It's written on the map before you leave | Easy, `cooling` and `sight` |
+| 87 | A boss has two attacks and takes turns with them | One attack can be learnt in a turn. Two, for near and far, can't both be stood away from | Easy |
+| 88 | The Warden is still the first boss | It was there already, and it drops a weapon you'll want | Easy |
+| 89 | **Check this.** Three saves. The garage you had is Save 1 | Enough for a household. Your cores, bins, paint and blueprints are kept | Easy, `SLOTS` in `saves.gd` |
+| 90 | Runs won before there was a map count as wins in Overgrown War | It was the only place there was. You'd won one, so two roads are open already | Easy |
+| 91 | A run that was under way when the areas arrived can't be carried on. Its file is set aside | A run is saved as a seed and every move made since, and the maps have changed under it. The garage loses nothing | Hard |
+| 92 | A save that's thrown away is renamed, and stays on the disk | Nobody should lose a garage to one wrong click | Easy |
+| 93 | Each save has an unlocked garage of its own | It goes with the save, so nothing you try out in one shows up in another | Easy, in `saves.gd` |
+| 94 | "Carry on" goes straight back to an unfinished run | Going through the garage first was a click for nothing | Easy, `App.play` |
+| 95 | A lorry drives along the road to where you click | The van that held your spares is still gone. This one only shows where you are and how the areas join. A second click hurries it | Easy, in `country.gd` |
+| 96 | The world map is a slab of ground too, with its own layers, waterfalls and one thing buried in it | It's the same country, seen from further up | Moderate, in `country.gd` |
+| 97 | The menu stands in the last area you were in, with your own mech | It's a reminder of where you'd got to, and it costs no new models | Easy, `LAND` in `menu_screen.gd` |
+| 98 | A test drive only offers maps from the area the lorry is in | Otherwise the tenth area could be seen on the first day | Easy |
+| 99 | Danger is mostly more armour, and never more damage from the same enemy | A number you've learnt stays true | Easy, `tough` in each mission |
+| 100 | A boss may stick out of its tile, by up to a quarter on each side | It should look like one. It still stands on a single tile, and the marks on the ground say which | Easy, `BOSS` in `fit_parts.gd` |
+| 101 | **Check this.** Every area has its own light and weather | Snow, sand, embers, rain and spores are drawn all at once by the graphics card, so they cost next to nothing | Easy, in `biome.gd` |
+| 102 | The new enemies make the sounds that others like them make | Sounds go by how a thing moves and shoots, so all 48 had them already. There's still no music |  |
+| 103 | In dark country, a light that touches nothing but machines comes from over your shoulder | The bosses of the mine and the volcano are black, and so is the ground there | Easy, `lamp` in `biome.gd` |
+| 104 | The woods on the world map are made of three simple trees of their own | The real ones have 5,000 triangles each. With them the map took 17 ms to draw on the laptop, which is too slow for 60 frames a second. Now it takes 12, about the same as a battle | Easy, `WOODS` in `country.gd` |

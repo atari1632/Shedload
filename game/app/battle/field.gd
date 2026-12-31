@@ -27,6 +27,8 @@ var covered := {}         ## Tiles the current aim covers.
 var path: Array = []
 var hover := Vector2i(-1, -1)
 var far_edge := false     ## Whether the far edge is the goal.
+## The kind of country, as in `Biome`. Set it before `build`.
+var biome := Biome.PLAIN
 
 ## Caches still to be opened.
 var caches := {}
@@ -61,6 +63,7 @@ var _land := Land.new()
 var _litter := Litter.new()
 var _trail := Trail.new()
 var _effects := Effects.new()
+var _weather := Weather.new()
 var _machines := Node3D.new()
 
 
@@ -69,7 +72,7 @@ func _init() -> void:
 	camera.fov = 34.0
 	camera.near = 0.4
 	camera.far = 140.0
-	for each: Node3D in [_daylight, _land, _litter, _trail, _machines, _effects, camera]:
+	for each: Node3D in [_daylight, _land, _litter, _trail, _machines, _effects, _weather, camera]:
 		add_child(each)
 
 
@@ -93,6 +96,9 @@ func build(map_size: Vector2i, tiles: PackedInt32Array) -> void:
 	caches.clear()
 	drops.clear()
 	hazards.clear()
+	var look := Biome.of(biome)
+	_daylight.be(look.get("sky", {}))
+	_weather.kind = look.air
 	_land.build(self)
 	ghost = UnitView.new()
 	ghost.ghost = true
@@ -264,7 +270,8 @@ func _put_camera() -> void:
 	camera.position = looking_at + out * far + shaken
 	camera.basis = Basis.looking_at(-out, Vector3.UP)
 	camera.v_offset = -DROP * far
-	_daylight.seen_from(far)
+	_daylight.seen_from(far, round_by)
+	_weather.middle = looking_at
 	_land.cut.seen_from(camera.position)
 
 

@@ -77,8 +77,8 @@ func _ready() -> void:
 ## Everything on the left has a fixed width, and the bins get the rest of the window.
 func _arrange() -> void:
 	var low := size.y - EDGE
-	_top.position = Vector2(size.x - EDGE - 440, 10)
-	_top.size = Vector2(440, 36)
+	_top.position = Vector2(size.x - EDGE - 640, 10)
+	_top.size = Vector2(640, 36)
 	tinker.position = Vector2(EDGE, TOP)
 	tinker.size = Vector2(TinkerBench.WIDE + 12 + 560, low - TOP)
 	var from := tinker.position.x + tinker.size.x + 12
@@ -168,6 +168,16 @@ func _made_of() -> Array[String]:
 		for place: Dictionary in tinker.bench.parts[part].get("places", []):
 			all.append("%s %s %s" % [part, place.place, place.piece])
 	return all
+
+
+## For when another save is opened.
+static func forget() -> void:
+	_built.clear()
+
+
+## The run's mech starts as the one at home, so there's nothing new to see in the workshop.
+static func same_mech() -> void:
+	_built[false] = _built.get(true, [])
 
 
 func _is_new() -> bool:

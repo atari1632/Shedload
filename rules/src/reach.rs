@@ -40,7 +40,7 @@ impl Reach {
         }
         // The mech goes round a mine, and never over one. It can still be sent onto one.
         let mut mined = vec![false; map.size()];
-        for h in battle.hazards.iter().filter(|h| unit.foe.is_none() && !battle.heedless && h.what == Lying::Mine && h.cell != unit.cell) {
+        for h in battle.hazards.iter().filter(|h| unit.foe.is_none() && h.what == Lying::Mine && h.cell != unit.cell) {
             mined[map.index(h.cell)] = true;
         }
         let start = place(unit.cell, unit.facing);
