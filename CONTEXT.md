@@ -1,8 +1,6 @@
-# MechGame
+# Shedload
 
 A turn-based tinkerer's game in which one home-made mech crosses a strip of hostile country at a time, and is rebuilt between crossings from whatever was found on the way.
-
-"MechGame" is a working title.
 
 ## Language
 

@@ -16,6 +16,10 @@ use crate::grid::{Cell, Dir};
 use crate::parts::{Part, Side};
 use crate::run::{Choice, Run, Start};
 
+/// The first word of every save.
+const GAME: &str = "shedload";
+/// The same, from before the game had a proper name. Those saves still count.
+const WORKING_TITLE: &str = "mechgame";
 /// Change this whenever old saved runs would no longer play out the same way.
 const RUN_VERSION: u32 = 7;
 const GARAGE_VERSION: u32 = 5;
@@ -43,7 +47,7 @@ fn hash(text: &str) -> u64 {
 }
 
 pub(crate) fn seal(title: &str, version: u32, body: &str) -> String {
-    let mut text = format!("mechgame {title} {version}\n{body}");
+    let mut text = format!("{GAME} {title} {version}\n{body}");
     let check = hash(&text);
     let _ = writeln!(text, "check {check:016x}");
     text
@@ -56,7 +60,7 @@ fn unseal<'a>(text: &'a str, title: &str, version: u32) -> Result<Vec<&'a str>, 
     }
     let mut lines: Vec<&str> = text.lines().collect();
     let first = lines.first().copied().unwrap_or_default();
-    let Some(found) = first.strip_prefix(&format!("mechgame {title} ")) else {
+    let Some(found) = [GAME, WORKING_TITLE].iter().find_map(|game| first.strip_prefix(&format!("{game} {title} "))) else {
         return Err(format!("This isn't a saved {title}."));
     };
     match found.parse::<u32>() {

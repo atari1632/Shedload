@@ -3,7 +3,7 @@ extends Screen
 ## The front door: carry on, pick a save, see to the settings, or go. Behind it is a bit of whatever
 ## country the last save is in, with its mech standing about in it.
 
-const NAME := "MECHGAME"
+const NAME := "SHEDLOAD"
 const LINE := "Some assembly required."
 const BRIEFING := "The war ended forty years ago. Nobody told the machines, and at the far end of the country the Works is still making more of them.\n\nYou have a garage, a lorry and a yard full of scrap. Build something, drive out, and bring back whatever still works. Clear an area and the roads beyond it open. The last of them leads to the Works."
 ## The land behind it, a letter for each tile: `.` grass, `=` road, `m` mud, `~` water, `#` a ledge, `/` the

@@ -9,10 +9,10 @@ mod views;
 use godot::prelude::*;
 use rules::{Aim, Arc, Cell, Damage, Dir, Drive, Outcome, Shape, Side};
 
-struct MechGame;
+struct Shedload;
 
 #[gdextension]
-unsafe impl ExtensionLibrary for MechGame {}
+unsafe impl ExtensionLibrary for Shedload {}
 
 pub(crate) fn point(c: Cell) -> Vector2i {
     Vector2i::new(c.x, c.y)

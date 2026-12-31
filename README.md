@@ -1,8 +1,8 @@
-# MechGame_3D
+# Shedload
 
 A turn-based mech game for tinkerers, in 3D. You home-brew a war machine from barrels, engines, armour plate and whatever else you can find, cross a strip of hostile country in it a tile at a time, and take what you beat home to build with.
 
-It's a working title, and an early build. There are ten areas to drive to on the world map, each with its own country, weather and enemies, and something large at the far end of it. An area is a run of four maps, with a workshop between them and a garage to come home to. There are 275 components to build with and 73 enemies to try them on, each with its own model. You can keep three games going at once. It makes all the right noises, but there's no music.
+It's an early build. There are ten areas to drive to on the world map, each with its own country, weather and enemies, and something large at the far end of it. An area is a run of four maps, with a workshop between them and a garage to come home to. There are 275 components to build with and 73 enemies to try them on, each with its own model. You can keep three games going at once. It makes all the right noises, but there's no music.
 
 It began as a pixel-art game, which is finished with. That version is still in this repository's history, up to commit `b038566`. This is the one that's carried on.
 
@@ -31,7 +31,7 @@ To go straight to a practice battle, name any of its parts, each as a list of co
 ./play.sh mission=warden chassis=crawler body=bulwark left=autocannon,twin_barrel,belt right=harpoon seed=4
 ```
 
-The game is saved after everything you do, in `~/.local/share/godot/app_userdata/MechGame_3D`. Save 1 is in `saves`, and the others are in `saves_2` and `saves_3`. Each has its own unlocked garage, in `unlocked` inside it, which you can also open with "Unlock everything" in the garage. A file that can't be read is renamed, never deleted, and so is a save you throw away: take `.thrown-away-` and the number off the end of its name to get it back. The volume, the picture, and which save you last played are in `settings.cfg`. If it runs slowly, choose Low under Settings.
+The game is saved after everything you do, in `~/.local/share/godot/app_userdata/Shedload`. Save 1 is in `saves`, and the others are in `saves_2` and `saves_3`. Each has its own unlocked garage, in `unlocked` inside it, which you can also open with "Unlock everything" in the garage. A file that can't be read is renamed, never deleted, and so is a save you throw away: take `.thrown-away-` and the number off the end of its name to get it back. The volume, the picture, and which save you last played are in `settings.cfg`. If it runs slowly, choose Low under Settings.
 
 ## Find your way around
 

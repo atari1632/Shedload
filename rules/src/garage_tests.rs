@@ -206,6 +206,16 @@ fn a_garage_with_a_van_gets_its_cores_back() {
     assert_eq!((back.cores, &back.bench), (8, &g.bench));
 }
 
+/// Written before the game was called Shedload, so its first word is another one.
+#[test]
+fn a_save_from_before_the_name_still_counts() {
+    let old = "mechgame garage 4\ncores 4\nruns 9\nwon 1\ncheck 80a3d22c34ae7575\n";
+    let g = read_garage(&CONTENT, old).unwrap();
+    assert_eq!((g.cores, g.runs, g.won), (4, 9, 1));
+    assert!(garage_text(&g).starts_with("shedload garage "));
+    assert!(read_garage(&CONTENT, &old.replace("mechgame", "deckgame")).is_err());
+}
+
 // ---- The world map ----
 
 /// Everything in the game can be got to, a road at a time.

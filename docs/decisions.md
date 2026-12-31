@@ -112,7 +112,7 @@ You asked for a copy of the game with a proper 3D environment and proper models 
 | 68 | What's marked on tiles is part of the ground, so it runs up ramps and over water | Flat tiles laid on top would have floated over the slopes | Moderate |
 | 69 | *Replaced by 74.* The country goes on past the map, with hills, woods and wrecks, into the mist | | |
 | 70 | Paint chips, dirt and shade are added by one shader, from what Blender worked out for each corner of a model | Three hundred models with painted textures would have been a hundred times the size | Moderate |
-| 71 | It keeps its own saves, in `MechGame_3D` | You can play both without one spoiling the other | Easy, but don't |
+| 71 | It keeps its own saves, in `Shedload` since 105 | You can play both without one spoiling the other | Easy, but don't |
 
 ## After playing the 3D version
 
@@ -160,3 +160,12 @@ You asked for a menu, save slots, and a world map with ten areas to travel betwe
 | 102 | The new enemies make the sounds that others like them make | Sounds go by how a thing moves and shoots, so all 48 had them already. There's still no music |  |
 | 103 | In dark country, a light that touches nothing but machines comes from over your shoulder | The bosses of the mine and the volcano are black, and so is the ground there | Easy, `lamp` in `biome.gd` |
 | 104 | The woods on the world map are made of three simple trees of their own | The real ones have 5,000 triangles each. With them the map took 17 ms to draw on the laptop, which is too slow for 60 frames a second. Now it takes 12, about the same as a battle | Easy, `WOODS` in `country.gd` |
+
+## The name
+
+MechGame was only ever a working title. You picked Shedload from a list of seven.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 105 | The game is called Shedload, and so are its folder, its GitHub repository and the folder its saves are in | It's British for "an awful lot", which suits 275 components. It also sounds like something built in a shed, and a lorry that spills its cargo has shed its load | Moderate: Godot names the folder after the game, so the saves must be moved by hand |
+| 106 | Saves start with `shedload` now, and ones that start with `mechgame` still load | A new name shouldn't cost anybody their garage | Easy, `WORKING_TITLE` in `save.rs` |

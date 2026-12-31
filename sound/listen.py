@@ -75,7 +75,7 @@ def main(wanted):
             for number, file in sorted(takes[name]))
         rows.append(f'<div class="row"><b>{escape(name)}</b>{cells}</div>')
     PAGE.write_text(
-        f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>MechGame sounds</title><style>{STYLE}</style>'
+        f'<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Shedload sounds</title><style>{STYLE}</style>'
         f"<h1>{sum(map(len, takes.values()))} takes of {len(takes)} sounds</h1><p>Each is as loud here as in the game, beside the others. "
         'Tick any that should be made again. <button id="all">Play them all</button> <button id="stop">Stop</button></p>'
         f'{"".join(rows)}<footer><b>Again:</b><span id="list"></span><button id="copy">Copy</button></footer><script>{SCRIPT}</script></html>')
