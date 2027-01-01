@@ -2,12 +2,30 @@
 
 A turn-based mech game for tinkerers, in 3D. Build a war machine from barrels, engines, armour plate and whatever else you can find, cross hostile country in it a tile at a time, and take what you beat home to build with.
 
+![The title screen: a mech on a grassy road, and a house and a red phone box buried in the side of the map](docs/screenshots/title.jpg)
+
 - **Build your own mech** from 275 components. Legs, wheels, tracks or a hover skirt underneath, and a weapon on each side.
 - **Think before you move.** Enemies show what they're about to hit, no shot ever misses, and damage is never rolled.
 - **Cross ten areas,** each with its own country, weather and enemies, and something large at the far end.
 - **Meet 101 enemies.** Somewhere out there is also a cannon that fires lions.
 
 This is an early build. It has sound effects, but no music yet.
+
+## Screenshots
+
+Every map has something buried in its side.
+
+**The Long Dry.** Red stripes show what will be hit when you end your turn.
+
+![A battle in the desert, with a giant rubber duck buried in the side of the map](docs/screenshots/the-long-dry.jpg)
+
+**Low Tide.** An anchor crab has hold of the mech, and the sea is on its way in.
+
+![A battle on the beach, with the Statue of Liberty buried in the side of the map](docs/screenshots/low-tide.jpg)
+
+**Whiteout.** Snow golems mind a flamethrower more than they mind bullets.
+
+![A battle in the snow, with a flying saucer buried in the side of the map](docs/screenshots/whiteout.jpg)
 
 ## Download and play
 
