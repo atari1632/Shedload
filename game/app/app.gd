@@ -13,6 +13,7 @@ extends Control
 var game := Game.new()
 var saves := Saves.new()
 var sound := SoundBox.new()
+var music := MusicBox.new()
 var picture := Picture.new()
 var screen: Screen
 ## A practice battle asked for on the command line, or by a test.
@@ -26,6 +27,7 @@ func _ready() -> void:
 	get_window().theme = Look.theme()
 	RenderingServer.set_default_clear_color(Look.ABYSS)
 	add_child(sound)
+	add_child(music)
 	if not game.load("res://content"):
 		var words := Label.new()
 		words.text = "The game's scripts can't be read.\n\n" + game.last_problem()
@@ -48,6 +50,8 @@ func _ready() -> void:
 	sound.volume = kept.volume
 	sound.muted = kept.muted
 	sound.changed.connect(func() -> void: saves.keep_sound(sound.volume, sound.muted))
+	music.volume = saves.setting("sound", "music", 0.5)
+	music.changed.connect(func() -> void: saves.keep("sound", {"music": music.volume}))
 	picture.step = saves.setting("picture", "step", 1)
 	picture.choice = saves.setting("picture", "choice", "auto")
 	add_child(picture)
@@ -117,7 +121,18 @@ func go(next: Screen, details := {}) -> void:
 	screen.app = self
 	screen.game = game
 	screen.details = details
+	# Before the screen is added, because the one for the end of a run counts it as finished.
+	music.play(_song(next, details))
 	add_child(screen)
+
+
+## The front door, the garage and the map have the theme, and so does anything tried out from
+## there. Everything out on a run has that run's song, including its test range.
+func _song(next: Screen, details: Dictionary) -> String:
+	var fighting: bool = next is BattleScreen and (details.is_empty() or details.has("range") and not details.home)
+	if fighting or next is SalvageScreen or next is WorkshopScreen or next is ResultScreen:
+		return MusicBox.song(game.garage().runs)
+	return MusicBox.THEME
 
 
 ## Shows whatever the run needs now, or the garage if there's no run.

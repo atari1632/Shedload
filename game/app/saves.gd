@@ -177,7 +177,7 @@ func keep_sound(volume: float, muted: bool) -> void:
 	keep("sound", {"volume": volume, "muted": muted})
 
 
-## One of the settings that isn't about sound, or `otherwise` if it was never set or makes no sense.
+## Any one of the settings, or `otherwise` if it was never set or makes no sense.
 func setting(section: String, key: String, otherwise: Variant) -> Variant:
 	var value: Variant = _settings().get_value(section, key, otherwise)
 	return value if typeof(value) == typeof(otherwise) else otherwise

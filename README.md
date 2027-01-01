@@ -9,7 +9,7 @@ A turn-based mech game for tinkerers, in 3D. Build a war machine from barrels, e
 - **Cross ten areas,** each with its own country, weather and enemies, and something large at the far end.
 - **Meet 101 enemies.** Somewhere out there is also a cannon that fires lions.
 
-This is an early build. It has sound effects, but no music yet.
+This is an early build. The music was made with Suno.
 
 ## Screenshots
 

@@ -69,3 +69,9 @@ The falling piano is sums in the same file: a whistle on the way down, and every
 ## What it costs
 
 A take costs 1 generation up to 1.6 seconds, 2 up to 3.2 and 3 up to 4.8. PixelLab makes ten at a time, in about half a minute. The 216 takes that came with the game took 263 in all, including a few that were made again.
+
+## Music
+
+The songs are in `game/audio/music`, made with Suno. They're all as loud as each other (-18 LUFS). `game/ui/music.gd` says which is the theme, which are the runs' songs, and the second each goes back to when it reaches its end. `_song` in `game/app/app.gd` says which screen has which.
+
+To add a song, put it in that folder, and add it to `SONGS` and `LOOPS`.

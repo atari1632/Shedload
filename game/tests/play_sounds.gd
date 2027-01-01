@@ -1,7 +1,7 @@
 extends SceneTree
 ## Checks that everything that asks for a sound gets one of at least three takes, that many
 ## at once don't clip, that the volume and the mute work and are kept, and that a missing
-## sound does no harm.
+## sound does no harm. Then that the right music plays, and that each run gets the next song.
 ##
 ##     <godot> --headless --path game --script res://tests/play_sounds.gd
 
@@ -25,6 +25,7 @@ func _initialize() -> void:
 	await _the_bench()
 	await _the_montage()
 	await _a_battle()
+	await _music()
 	await _volume()
 	for each in _wrong:
 		printerr(each)
@@ -134,6 +135,7 @@ func _many_at_once() -> void:
 	ear.buffer_length = 1.0
 	AudioServer.add_bus_effect(0, ear)
 	app.sound.volume = 1.0
+	app.music.volume = 0.0      # Only the effects are being measured.
 	SoundBox.cue("shot_gun")
 	var one := await _loudest(0.3)
 	_check(one > 0.05, "one shot can hardly be heard: %.3f." % one)
@@ -147,6 +149,7 @@ func _many_at_once() -> void:
 	SoundBox.cue("click")
 	_check(app.sound._players.size() == SoundBox.VOICES, "another needed a new player.")
 	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
+	app.music.volume = 0.5
 
 
 func _pitch() -> void:
@@ -281,6 +284,61 @@ func _a_battle() -> void:
 	_asked.clear()
 
 
+# ---- The music ----
+
+func _has_music(name: String, where: String) -> void:
+	_check(app.music.playing == name, "%s should have %s, and had %s." % [where, name, app.music.playing])
+
+
+func _music() -> void:
+	Motion.speed = 0.0
+	for name: String in [MusicBox.THEME] + MusicBox.SONGS:
+		var stream := load(MusicBox.FOLDER + name + ".ogg") as AudioStreamOggVorbis
+		_check(stream != null and MusicBox.LOOPS[name] < stream.get_length(), "%s has no file, or goes back to past its end." % name)
+	await _open()
+	_has_music(MusicBox.THEME, "the garage")
+	app.go(MenuScreen.new())
+	_has_music(MusicBox.THEME, "the front door")
+	app.test_drive("cross")
+	_has_music(MusicBox.THEME, "a test drive")
+	app.go(GarageScreen.new())
+	# Four runs, so that it comes round again.
+	var before: int = app.game.garage().runs
+	for i in 4:
+		var song := MusicBox.song(before + i)
+		_check(app.game.set_out(app.game.garage().here, 5 + i), "run %d didn't start." % (i + 1))
+		app.follow()
+		_has_music(song, "run %d" % (i + 1))
+		app.go(GarageScreen.new())
+		_has_music(MusicBox.THEME, "the garage, with a run waiting,")
+		app.follow()
+		_has_music(song, "run %d, gone back to," % (i + 1))
+		app.game.give_up()
+		app.follow()
+		_check(app.screen is ResultScreen, "run %d didn't end." % (i + 1))
+		_has_music(song, "the end of run %d" % (i + 1))
+		app.go(GarageScreen.new())
+		await process_frame
+	_check(range(4).map(MusicBox.song) == ["run_1", "run_2", "run_3", "run_1"], "the songs don't take turns.")
+	# That it can be heard, and that its own volume turns it off.
+	var ear := AudioEffectCapture.new()
+	ear.buffer_length = 1.0
+	AudioServer.add_bus_effect(0, ear)
+	for player in app.sound._players:
+		player.stop()
+	await _wait(2.5)
+	var heard := await _loudest(0.6)
+	_check(heard > 0.02, "the music can hardly be heard: %.3f." % heard)
+	app.music.volume = 0.0
+	await _wait(0.3)
+	ear.clear_buffer()
+	await _wait(0.5)
+	var quiet := _heard_since(ear)
+	_check(quiet < 0.001, "the music went on at no volume: %.3f." % quiet)
+	app.music.volume = 0.5
+	AudioServer.remove_bus_effect(0, AudioServer.get_bus_effect_count(0) - 1)
+
+
 # ---- The volume ----
 
 func _volume() -> void:
@@ -301,15 +359,18 @@ func _volume() -> void:
 	_check(is_equal_approx(app.sound.volume, 0.35) and absf(AudioServer.get_bus_volume_linear(0) - 0.35) < 0.01, "the slider set the volume to %.2f." % app.sound.volume)
 	(row[0] as VolumeRow).mute.button_pressed = true
 	_check(app.sound.muted, "the box didn't mute it.")
+	(app.find_children("*", "SettingsRows", true, false)[0] as SettingsRows).music.value = 0.2
+	_check(is_equal_approx(app.music.volume, 0.2), "the music slider set it to %.2f." % app.music.volume)
 	await _press("Low")
 	_check(app.picture.step == Picture.FIXED.low, "Low didn't change the picture.")
 	await _press("Done")
 	await _open()
 	_check(app.picture.choice == "low" and app.picture.step == Picture.FIXED.low, "the picture came back as %s." % app.picture.choice)
 	_check(is_equal_approx(app.sound.volume, 0.35) and app.sound.muted, "it came back at %.2f, %s." % [app.sound.volume, "muted" if app.sound.muted else "not muted"])
+	_check(is_equal_approx(app.music.volume, 0.2), "the music came back at %.2f." % app.music.volume)
 	# Whatever the file holds, the game must open.
 	var path := app.saves._settings_path()
 	_check(OwnFolder.is_own(path), "a test's settings are in %s." % path)
-	FileAccess.open(path, FileAccess.WRITE).store_string("[sound]\n\nvolume=\"loud\"\nmuted=[1, 2]\n")
+	FileAccess.open(path, FileAccess.WRITE).store_string("[sound]\n\nvolume=\"loud\"\nmuted=[1, 2]\nmusic=\"very\"\n")
 	await _open()
-	_check(is_equal_approx(app.sound.volume, 0.8) and not app.sound.muted, "odd settings weren't put right.")
+	_check(is_equal_approx(app.sound.volume, 0.8) and not app.sound.muted and is_equal_approx(app.music.volume, 0.5), "odd settings weren't put right.")

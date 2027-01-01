@@ -29,7 +29,7 @@ To go straight to a practice battle, name any of its parts, each as a list of co
 ./play.sh mission=warden chassis=crawler body=bulwark left=autocannon,twin_barrel,belt right=harpoon seed=4
 ```
 
-Saves are where the [README](../README.md#saving) says. Each has its own unlocked garage, in `unlocked` inside it. In a debug build, such as `./play.sh`, you can also open it with "Unlock everything" in the garage. A release only has that button if you start it with `unlocked`. A file that can't be read is renamed, never deleted. The volume, the picture, and which save you last played are in `settings.cfg`.
+Saves are where the [README](../README.md#saving) says. Each has its own unlocked garage, in `unlocked` inside it. In a debug build, such as `./play.sh`, you can also open it with "Unlock everything" in the garage. A release only has that button if you start it with `unlocked`. A file that can't be read is renamed, never deleted. The volumes, the picture, and which save you last played are in `settings.cfg`.
 
 ## Make a release
 

@@ -82,7 +82,7 @@ Added after playing: at least 200 components, a proper building screen, drops fr
 
 ## Sound
 
-The sounds are PixelLab's, with at least three versions of each, picked by chance. There's no music.
+The sounds are PixelLab's, with at least three versions of each, picked by chance. For the music, see 139 to 142.
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
@@ -223,3 +223,12 @@ One good mech seemed to walk through everything. Measured, it did: two long rifl
 | 136 | A piano load drops an upright piano out of the sky, whatever weapon it's in, and no shell is seen | The description had promised one | Easy, `_drop_pianos` in `battle_screen.gd` |
 | 137 | The piano is boxes put together by `piano.gd`, and its noise is sums in `blips.py` | It needs neither a model made in Blender nor a recording | Easy, swap in a model or a recording |
 | 138 | The second release is 0.2.0 | The rules of a battle have changed, and runs from 0.1.0 can't be carried on with | |
+
+## Music
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 139 | The music is four Suno tracks. The theme plays at the front door, in the garage and on the map, and the other three are the runs' songs | There are only four, and the garage and the map are between runs | Easy, `_song` in `app.gd` |
+| 140 | A run keeps one song from start to finish, and the runs in each garage take the three in turn | It goes by how many runs have been finished, so there's nothing new to save, and a run carried on with has the song it started with | Easy, `song` in `music.gd` |
+| 141 | A song starts from the beginning each time it comes back, such as after a look in the garage during a run | Simpler than keeping each one's place | Easy, `play` in `music.gd` |
+| 142 | Music has its own volume, at half to begin with. The sound's volume and **M** apply to it too | It should sit under the other sounds, and be easy to turn down without losing them | Easy |
