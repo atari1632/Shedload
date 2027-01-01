@@ -54,11 +54,21 @@ This makes `target/Shedload-<version>-x86_64.AppImage`. The version comes from `
 
 | What | Where it goes |
 |---|---|
-| Godot 4.7.2's export templates, from the same page as Godot. Only `version.txt` and `linux_release.x86_64` are used | `~/.local/share/godot/export_templates/4.7.2.stable/` |
+| Godot 4.7.2's export templates, from the same page as Godot. Only `version.txt` and `linux_release.x86_64` are used, and `windows_release_x86_64.exe` for Windows | `~/.local/share/godot/export_templates/4.7.2.stable/` |
 | [The AppImage runtime](https://github.com/AppImage/type2-runtime/releases/tag/20251108), `runtime-x86_64` | `tools/appimage/` |
 | [appimagetool](https://github.com/AppImage/appimagetool) and Podman | Anywhere your shell finds programs |
 
 The rules are built inside Debian 12, so that the game also runs on systems older than yours.
+
+For Windows, run this:
+
+```bash
+./package-windows.sh
+```
+
+This makes `target/Shedload-<version>-windows-x86_64.zip`, for 64-bit Windows 10 or later. It needs Godot and its templates as above, Podman, and Rust's Windows library, which `rustup target add x86_64-pc-windows-gnu` adds. The first run also fetches the MinGW compiler from Debian into a Podman image of its own.
+
+Whoever gets the zip unpacks it anywhere and starts `Shedload.exe`, with nothing to install. The program isn't signed, so Windows may warn about it the first time: choose "More info", then "Run anyway". Saves are in `%APPDATA%\Godot\app_userdata\Shedload`. The words that `./play.sh` takes go after `--`, as in `Shedload.exe -- unlocked`.
 
 ## Find your way around
 
@@ -71,7 +81,7 @@ The rules are built inside Debian 12, so that the game also runs on systems olde
 | `rules/` | All the rules, in Rust, with automatic players in `rules/examples` |
 | `bridge/` | Connects the rules to Godot |
 | `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
-| `package/` | What goes into the AppImage beside the game, and the script that gathers other people's licences |
+| `package/` | What the two release scripts use beside the game, such as the script that gathers other people's licences |
 | `models/` | Every model, as a short Python script that Blender builds |
 | `sound/` | The sounds as they came from PixelLab, and the scripts that turn them into the game's |
 | `game/content/` | The components, enemies, missions and areas, as Luau scripts |
