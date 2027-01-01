@@ -8,9 +8,9 @@ Choices made while building, with the reason and how hard each is to undo. The o
 |---|---|---|---|
 | 1 | *Replaced by 66.* The strip runs from top left to bottom right | | |
 | 2 | **Check this.** Facing decides which part a hit lands on, and which weapon can answer | It makes where you put your armour matter, and gives every move a second question | Hard |
-| 3 | A wrecked part isn't lost. It stops working until it's repaired. Losing the whole mech is another matter: see 40 | Permanent losses were too stiff in DeckGame's playtest | Easy |
+| 3 | A wrecked part isn't lost. It stops working until it's repaired. Losing the whole mech is another matter: see 40 | Losing parts for good would be too stiff | Easy |
 | 4 | **Check this.** Enemies aim at tiles, not at the mech | Stepping away works, and enemies can be made to hit each other | Hard |
-| 5 | Scripts are read once and become plain data. DeckGame runs its scripts during a fight | Automatic battles run on every core, so balance can be measured in seconds. See [ADR 0002](adr/0002-scripts-are-read-once.md) | Moderate |
+| 5 | Scripts are read once and become plain data. None runs during a fight | Automatic battles run on every core, so balance can be measured in seconds. See [ADR 0002](adr/0002-scripts-are-read-once.md) | Moderate |
 | 6 | Sentry guns cover all four lanes, husk walkers swing at three tiles, and groups have three or four enemies | With smaller threats, a careful automatic player almost never lost any armour | Easy |
 | 7 | A side with no working weapon can ram, for 1 damage and a shove | With both weapons wrecked, a Clear map couldn't be won | Easy |
 | 8 | You can move, fire, then move again with what's left | Tried both ways with automatic players, before 6, and win rates hardly changed. This way allows more plans | Easy |
@@ -25,7 +25,7 @@ Choices made while building, with the reason and how hard each is to undo. The o
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 15 | **Check this.** Runs are balanced so that an "ordinary" automatic player wins 50 to 70%. It now wins 56% | It's a careful player that stops looking every third turn. That's my guess at a person, so your own runs count for more | Easy, in `game/content` |
+| 15 | **Check this.** Runs are balanced so that an "ordinary" automatic player wins 50 to 70%. It now wins 56% | It's a careful player that stops looking every third turn. That's a guess at a person, so real runs count for more | Easy, in `game/content` |
 | 16 | **Check this.** Damage carries over from map to map, and repairs compete with buying | Otherwise scrap would have no hard choices in it | Easy |
 | 17 | Changing anything on the mech is free, in the garage and in workshops | Tinkering is the point of the game, so nothing should discourage it | Easy |
 | 18 | *Replaced by 36.* A dial's step up costs what its step down pays | | |
@@ -54,7 +54,7 @@ Choices made while building, with the reason and how hard each is to undo. The o
 
 ## Building everything yourself
 
-You asked for this after playing: at least 200 components, a proper building screen, drops from enemies and more variety. You chose that only matching sizes fit, that what's fitted is lost with the mech, an exploded drawing, and a gun on the roof.
+Added after playing: at least 200 components, a proper building screen, drops from enemies and more variety. Only matching sizes fit, what's fitted is lost with the mech, building is done on an exploded drawing, and there's a gun on the roof.
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
@@ -62,13 +62,13 @@ You asked for this after playing: at least 200 components, a proper building scr
 | 37 | Damage, armour, heat and weight went up tenfold | An autocannon that did 3 left no room for 20 kinds of barrel to differ | Hard |
 | 38 | There's a third limit, power. Going over it makes heat every turn, and doesn't stop anything working | Lasers and coils needed a cost that guns don't have, and a hard limit would only be in the way | Easy |
 | 39 | Plain components never run out, and a new garage has 46 others | Losing a mech can't leave you stuck, and the first one can already be odd | Easy, in `garage/start.luau` |
-| 40 | **Check this.** Lose the mech and you lose what's fitted. Everything in the bins always gets home, and you can drive home from any workshop | You chose the first. The rest is so that keeping something safe is a choice, and not only luck | Moderate |
+| 40 | **Check this.** Lose the mech and you lose what's fitted. Everything in the bins always gets home, and you can drive home from any workshop | So that keeping something safe is a choice, and not only luck | Moderate |
 | 41 | No component is simply better than another, and a test makes sure | Otherwise a bigger number would replace tinkering | Easy, but don't |
 | 42 | Enemies carry a component about one time in three, and you can see what before you decide to fight | It gives you a reason to go out of your way | Easy, in `battle.rs` |
 | 43 | A beaten mech drops the best component of each part that still worked | How you beat it matters, and not only whether | Easy |
 | 44 | Missions ask for "any gun" and not for names, and rivals are built at random | No two runs should match | Easy |
-| 45 | Seven daft components are never for sale, and turn up about once a run | You asked for comedy, not too much of it, as rare drops | Easy |
-| 46 | Lions with nobody left to bite come after the mech | You asked for it. It's also the only thing that makes a lion a risk | Easy |
+| 45 | Seven daft components are never for sale, and turn up about once a run | Comedy, but not too much of it, so they're rare drops | Easy |
+| 46 | Lions with nobody left to bite come after the mech | It's the only thing that makes a lion a risk | Easy |
 | 47 | *Replaced by 62.* Barrels, nozzles, lenses and heads are drawn by a script | | |
 | 48 | *Replaced by 62.* A weapon's back is made by tilting its side view | | |
 | 49 | Eight coats of paint for the mech are made by changing its yellow in code | More can be added in one line | Easy, in `coats.gd` |
@@ -82,11 +82,11 @@ You asked for this after playing: at least 200 components, a proper building scr
 
 ## Sound
 
-You asked for PixelLab's sounds, and later for at least three versions of each, picked by chance. There's no music, because you haven't asked for any.
+The sounds are PixelLab's, with at least three versions of each, picked by chance. There's no music.
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 52 | Every sound was chosen by its numbers, and then you listened and were happy with them | Claude can't listen. It can tell a silent one, or a noise where there should be a knock, but not a dull one. `python3 sound/listen.py` plays them all, and any can be made again | Easy, one at a time |
+| 52 | Every sound was chosen by its numbers, and then listened to and passed | Claude can't listen. It can tell a silent one, or a noise where there should be a knock, but not a dull one. `python3 sound/listen.py` plays them all, and any can be made again | Easy, one at a time |
 | 53 | Every sound has three takes or more. Chance picks one, but never the one just heard | With pure chance, a third of all shots would sound the same as the last | Easy, in `sound.gd` |
 | 54 | A shot sounds like its shape and its kind of damage, and not like its name | There are 27 weapons and more to come. Thirteen kinds of shot cover them all | Easy, in `noises.gd` |
 | 55 | A machine sounds like the way it gets about, and deeper the more armour it has | You can hear a heavy one coming | Easy |
@@ -95,11 +95,11 @@ You asked for PixelLab's sounds, and later for at least three versions of each, 
 | 58 | A button clicks only if what it did made no sound of its own | Otherwise every clunk on the bench would come with a click | Easy |
 | 59 | The six button sounds are sums in code, and not recordings | They're too small to be worth a recording | Easy |
 | 60 | The volume is kept apart from the garage and the run, and M turns the sound off anywhere | A new garage, or a broken save, shouldn't change how loud the game is | Easy |
-| 61 | Too hot is a boiler's whistle, and losing ends with a wheel that rolls away and falls over | You asked for comedy, not too much of it. The rest is played straight | Easy |
+| 61 | Too hot is a boiler's whistle, and losing ends with a wheel that rolls away and falls over | Comedy, but not too much of it. The rest is played straight | Easy |
 
 ## In 3D
 
-You asked for a copy of the game with a proper 3D environment and proper models of everything, inspired by the pixel art, made with SolidCraft or Blender.
+Next, the game was copied into a proper 3D environment, with proper models of everything, inspired by the pixel art.
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
@@ -116,27 +116,27 @@ You asked for a copy of the game with a proper 3D environment and proper models 
 
 ## After playing the 3D version
 
-You played it and had five comments: the inventory, the edge of the map, the way a move will go, something to unlock everything, and the speed.
+Playing it raised five things: the inventory, the edge of the map, the way a move will go, something to unlock everything, and the speed.
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
 | 72 | The van is gone. Whatever isn't fitted is in the bins, and the bins come on every run. Cores spent on a bigger van are given back | It was a second place to look, with a limit, between what you had and what you'd found | Moderate |
 | 73 | The bins show everything at once. What was found on this run comes first, in amber, and cells shrink until all of it fits | You couldn't tell stock from finds, or see it all | Easy, in `bins.gd` |
-| 74 | The map is a slab cut out of the ground, with its layers showing in the sides, and pipes and rocks sticking out | You asked for it. The edge is now plain to see | Moderate, in `cut.gd` |
-| 75 | An arrow shows the way before a move, and the mech goes round every mine it knows of. It still steps on one if you pick that very tile | You were walked over a mine you'd seen | Easy, in `reach.rs` |
+| 74 | The map is a slab cut out of the ground, with its layers showing in the sides, and pipes and rocks sticking out | The edge is now plain to see | Moderate, in `cut.gd` |
+| 75 | An arrow shows the way before a move, and the mech goes round every mine it knows of. It still steps on one if you pick that very tile | The mech could walk over a mine that was in plain sight | Easy, in `reach.rs` |
 | 76 | "Unlock everything" opens a separate garage, and is only there in a debug build | Trying things out can't spoil the real garage or an unfinished run | Easy, in `saves.gd` |
-| 77 | Godot's Mobile renderer, without ambient occlusion | On this laptop, on battery, a frame took half as long and looked the same | Easy, in `project.godot` |
+| 77 | Godot's Mobile renderer, without ambient occlusion | A frame took half as long and looked the same | Easy, in `project.godot` |
 | 78 | **Check this.** The picture is Automatic, and gives up grass, smooth edges and sharpness, in that order, to stay near 60 frames a second | A laptop on battery is several times slower than one that's plugged in | Easy, `STEPS` in `picture.gd` |
 | 79 | Each map has one funny thing buried in it, out of 28, and it's nearly always along the front. It never sits near a waterfall | With one every few tiles there were too many, and none of them was a surprise | Easy, `_bury` in `cut.gd` |
 
 ## The country
 
-You asked for a menu, save slots, and a world map with ten areas to travel between. Each area is the run of four maps you already had, with a biome and enemies of its own. It was made in the pixel version first, by mistake, and then moved here.
+Then came a menu, save slots, and a world map with ten areas to travel between. Each area is the run of four maps there was before, with a biome and enemies of its own. It was made in the pixel version first, by mistake, and then moved here.
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 80 | The pixel version is archived, and this is the one that's carried on | You asked for it. Nothing has to work in both any more, so 65 no longer holds. The old one is in this repository's history up to `b038566`. Its very last state is tagged `pixel-final` in the old `MechGame` folder | Easy |
-| 81 | A run is an "area" now, not a "chapter" | That's what you called it, and there's no order to read them in | Easy |
+| 80 | The pixel version is archived, and this is the one that's carried on | Nothing has to work in both any more, so 65 no longer holds. The old one is in this repository's history up to `b038566`. Its very last state is tagged `pixel-final` | Easy |
+| 81 | A run is an "area" now, not a "chapter" | There's no order to read them in | Easy |
 | 82 | **Check this.** Areas open along roads, with two or three to choose from. The Works needs seven of the others first | Ten in a row would be a corridor, and ten open at once would have no way through. Nobody has to win an area they hate | Easy, `from` and `needs` in each area |
 | 83 | A cleared area can be gone back to, and pays the same again | Being stuck with a weak mech should always have a way out | Easy |
 | 84 | **Check this.** Each area adds four or five enemies and a boss that live nowhere else, and shares the rest | 48 new ones. If everything were new, there'd be nothing to know from the last area | Easy, `enemies` in each area |
@@ -144,8 +144,8 @@ You asked for a menu, save slots, and a world map with ten areas to travel betwe
 | 86 | Two areas are hot, one is cold and two are dark | It makes what's in the garage matter to where you go. It's written on the map before you leave | Easy, `cooling` and `sight` |
 | 87 | A boss has two attacks and takes turns with them | One attack can be learnt in a turn. Two, for near and far, can't both be stood away from | Easy |
 | 88 | The Warden is still the first boss | It was there already, and it drops a weapon you'll want | Easy |
-| 89 | **Check this.** Three saves. The garage you had is Save 1 | Enough for a household. Your cores, bins, paint and blueprints are kept | Easy, `SLOTS` in `saves.gd` |
-| 90 | Runs won before there was a map count as wins in Overgrown War | It was the only place there was. You'd won one, so two roads are open already | Easy |
+| 89 | **Check this.** Three saves. A garage from before there were three is Save 1 | Enough to share, or to start again without losing one. Its cores, bins, paint and blueprints are kept | Easy, `SLOTS` in `saves.gd` |
+| 90 | Runs won before there was a map count as wins in Overgrown War | It was the only place there was, so one such win already opens two roads | Easy |
 | 91 | A run that was under way when the areas arrived can't be carried on. Its file is set aside | A run is saved as a seed and every move made since, and the maps have changed under it. The garage loses nothing | Hard |
 | 92 | A save that's thrown away is renamed, and stays on the disk | Nobody should lose a garage to one wrong click | Easy |
 | 93 | Each save has an unlocked garage of its own | It goes with the save, so nothing you try out in one shows up in another | Easy, in `saves.gd` |
@@ -159,25 +159,25 @@ You asked for a menu, save slots, and a world map with ten areas to travel betwe
 | 101 | **Check this.** Every area has its own light and weather | Snow, sand, embers, rain and spores are drawn all at once by the graphics card, so they cost next to nothing | Easy, in `biome.gd` |
 | 102 | The new enemies make the sounds that others like them make | Sounds go by how a thing moves and shoots, so all 48 had them already. There's still no music |  |
 | 103 | In dark country, a light that touches nothing but machines comes from over your shoulder | The bosses of the mine and the volcano are black, and so is the ground there | Easy, `lamp` in `biome.gd` |
-| 104 | The woods on the world map are made of three simple trees of their own | The real ones have 5,000 triangles each. With them the map took 17 ms to draw on the laptop, which is too slow for 60 frames a second. Now it takes 12, about the same as a battle | Easy, `WOODS` in `country.gd` |
+| 104 | The woods on the world map are made of three simple trees of their own | The real ones have 5,000 triangles each. With them the map took 17 ms to draw, which is too slow for 60 frames a second. Now it takes 12, about the same as a battle | Easy, `WOODS` in `country.gd` |
 
 ## The name
 
-MechGame was only ever a working title. You picked Shedload from a list of seven.
+MechGame was only ever a working title. Shedload was picked from a list of seven.
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
 | 105 | The game is called Shedload, and so are its folder, its GitHub repository and the folder its saves are in | It's British for "an awful lot", which suits 275 components. It also sounds like something built in a shed, and a lorry that spills its cargo has shed its load | Moderate: Godot names the folder after the game, so the saves must be moved by hand |
 | 106 | Saves start with `shedload` now, and ones that start with `mechgame` still load | A new name shouldn't cost anybody their garage | Easy, `WORKING_TITLE` in `save.rs` |
 
-## Making you change your mech
+## Making players change mech
 
-You found that one good mech walked through everything. Measured, it did: two long rifles won 90 to 100% of battles in every area, and a player who never changed mech won about half to two thirds of its runs in them. So the nine later areas each do something of their own now, and there are 28 new enemies.
+One good mech seemed to walk through everything. Measured, it did: two long rifles won 90 to 100% of battles in every area, and a player who never changed mech won about half to two thirds of its runs in them. So the nine later areas each do something of their own now, and there are 28 new enemies.
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 107 | Harder means enemies that do more, not ones with more armour. The extra armour in later areas is down by about half | It's what you asked for, and more armour only asks for more of the same gun | Easy, `tough` in each mission |
-| 108 | Overgrown War is exactly as it was | You asked for that. The same seven mechs get the same results there, to the digit, apart from those changed since | |
+| 107 | Harder means enemies that do more, not ones with more armour. The extra armour in later areas is down by about half | More armour only asks for more of the same gun | Easy, `tough` in each mission |
+| 108 | Overgrown War is exactly as it was | It was to be left alone. The same seven mechs get the same results there, to the digit, apart from those changed since | |
 | 109 | Each twist can be seen coming, and where you'd be safe is marked in green | It should be a puzzle, not bad luck. What ending the turn would cost already counts it | Easy, `expect` in `field.gd` |
 | 110 | **Check this.** Twists hit you harder than they hit the enemies. The tide and the rain leave them alone, because they live there | Otherwise the weather would win your battles for you. Wires, rocks and wind don't care who you are | Moderate, `twist.rs` |
 | 111 | No mech is ever pushed into a gap, yours or a rival's, but every other enemy that isn't flying can be | Losing a run to one shove wouldn't be fair, and doing it to them is the best thing about a gap | Easy, `shove` in `battle.rs` |
@@ -186,7 +186,7 @@ You found that one good mech walked through everything. Measured, it did: two lo
 | 114 | **Check this.** Bullets do badly against slime, packed snow and shells | Hardly anything resisted them, so there was never a reason to carry anything else | Easy, `resist` in each enemy |
 | 115 | A player who never changes mech now wins 20 to 60% of its runs after the first area, where it was half to two thirds | A person who builds for the place does better. A hovering mech wins 96% of its battles in Low Tide, where the one you start with wins 56% | Easy, `twist` in each area |
 | 116 | Runs that were under way can't be carried on with | They're saved as a list of choices, and the same choices would lead somewhere else now. The garage is kept | |
-| 117 | On ice, every move ends with a slide of one tile, any way at all. It was slow going before, at 3 moves a tile | You said slow ice would only be annoying | Easy, `slides_to` in `twist.rs` |
+| 117 | On ice, every move ends with a slide of one tile, any way at all. It was slow going before, at 3 moves a tile | Slow ice would only be annoying | Easy, `slides_to` in `twist.rs` |
 | 118 | Grip, spikes and hovering stop the slide, and so do a web and the far edge. Turning on the spot isn't a move | There should be something to build for it, and you have to be able to aim | Easy, `slides` in `twist.rs` |
 | 119 | A slide never goes into water, a rock, a machine or off a ledge, but it can set off a mine or put you in the way of a shot | It should upset a plan, not do damage by itself. The screen shows every way it could go, and what the worst of them would cost | Easy, `slides_to` in `twist.rs` |
 | 120 | A slide can't be taken back | Otherwise you could try each move until it slid the right way | Easy, in `session.rs` |
@@ -195,8 +195,8 @@ You found that one good mech walked through everything. Measured, it did: two lo
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 121 | The game is released as an AppImage, for 64-bit Linux only | You asked for one. It's a single file with nothing to install | Easy, `package.sh` |
-| 122 | The rules are built inside Debian 12 for a release | Built on this computer, they'd only run on the very newest systems | Easy, `debian` in `package.sh` |
+| 121 | The game is released as an AppImage, for 64-bit Linux only | It's a single file with nothing to install | Easy, `package.sh` |
+| 122 | The rules are built inside Debian 12 for a release | Built on a newer system, they'd only run on systems at least as new | Easy, `debian` in `package.sh` |
 | 123 | The AppImage shares its saves with `./play.sh` | They're the same game, so you can go from one to the other | Moderate: Godot names the folder after the game |
 | 124 | "Unlock everything" isn't in the garage in a release, unless it's started with `unlocked` | The button was only ever for trying things out | Easy, in `garage_screen.gd` |
 | 125 | The first release is 0.1.0 | It's the number the rules already had, and the README calls it an early build | |
@@ -205,21 +205,21 @@ You found that one good mech walked through everything. Measured, it did: two lo
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 126 | The mech gets three actions a turn. A move, a turn on the spot, a shot and a gadget take one each | You asked for it. With the enemy's moves shown, there was time to dodge everything and shoot as well | Easy, `ACTIONS` in `battle.rs` |
+| 126 | The mech gets three actions a turn. A move, a turn on the spot, a shot and a gadget take one each | With the enemy's moves shown, there was time to dodge everything and shoot as well | Easy, `ACTIONS` in `battle.rs` |
 | 127 | **Check this.** Moves still come out of one pool of speed, so two short moves go no further than one long one | If every move were a full one, a fast mech would be across a map before the storm showed up, and getting out of the way would be easier still | Moderate, `walk` in `battle.rs` |
-| 128 | A storm follows every mech up every map. It shows up on turn 3, and comes 3 squares further every turn after | You asked for it, to force the pace. "Starts on turn 3" is read as showing up then: taking its first squares on turn 3 as well left the ordinary player winning 10%, before anything else was eased | Easy, `CLOUD_FROM` and `CLOUD_PACE` in `cloud.rs` |
-| 129 | It takes a quarter of a whole body's armour, then half, and the third turn running finishes the mech. Plating and domes don't stop it | You asked for a chunk, then a lot, then the end. It can be clipped and lived through | Easy, `BITES` in `cloud.rs` |
+| 128 | A storm follows every mech up every map. It shows up on turn 3, and comes 3 squares further every turn after | It forces the pace. "Starts on turn 3" is read as showing up then: taking its first squares on turn 3 as well left the ordinary player winning 10%, before anything else was eased | Easy, `CLOUD_FROM` and `CLOUD_PACE` in `cloud.rs` |
+| 129 | It takes a quarter of a whole body's armour, then half, and the third turn running finishes the mech. Plating and domes don't stop it | A chunk, then a lot, then the end. It can be clipped and lived through | Easy, `BITES` in `cloud.rs` |
 | 130 | It takes enemies too, on the same count, and one that it finishes off leaves nothing behind | So that something left behind can't stop a map being cleared, and running away doesn't pay out | Easy, `cloud.rs` and `destroy` |
 | 131 | **Check this.** It stops a screen short of the far end only where everything has to be beaten. On maps with caches to open it takes the lot | A fight to clear a map needs somewhere to happen. With cache maps stopping short as well, the ordinary player won 43% of first-area runs, over the target | Easy, `cloud_stops` |
-| 132 | The automatic ordinary player should win 20 to 40% of runs, where it was 50 to 70 | You found 50 to 70 super easy when you played it | |
+| 132 | The automatic ordinary player should win 20 to 40% of runs, where it was 50 to 70 | For a person playing, 50 to 70 was super easy | |
 | 133 | Runs that were under way can't be carried on with | The same choices would lead somewhere else now. The garage is kept | |
-| 134 | **Check this.** Every chassis has one more move than it had, so a strider or a crawler has 3 where it had 2 | The storm takes 3 squares a turn and most chassis had 2, so they could never keep ahead of it. It does make dodging easier, which you wanted less of | Easy, `speed` in `frames_chassis.luau`, but the later areas are near impossible without it |
+| 134 | **Check this.** Every chassis has one more move than it had, so a strider or a crawler has 3 where it had 2 | The storm takes 3 squares a turn and most chassis had 2, so they could never keep ahead of it. It does make dodging easier, though the aim was less of it | Easy, `speed` in `frames_chassis.luau`, but the later areas are near impossible without it |
 | 135 | **Check this.** The nine later areas have up to two fewer enemies in each cluster, and never fewer than two. The first area's maps are as they were | With the storm and three actions, the automatic player won 1 to 10% of runs there | Easy, the `groups` in each mission |
 
 ## The piano
 
 | # | Decision | Reason | To undo |
 |---|---|---|---|
-| 136 | A piano load drops an upright piano out of the sky, whatever weapon it's in, and no shell is seen | You asked for it. The description had promised one | Easy, `_drop_pianos` in `battle_screen.gd` |
-| 137 | The piano is boxes put together by `piano.gd`, and its noise is sums in `blips.py` | There was no Blender here to model one, and no recording of one | Easy, swap in a model or a recording |
+| 136 | A piano load drops an upright piano out of the sky, whatever weapon it's in, and no shell is seen | The description had promised one | Easy, `_drop_pianos` in `battle_screen.gd` |
+| 137 | The piano is boxes put together by `piano.gd`, and its noise is sums in `blips.py` | It needs neither a model made in Blender nor a recording | Easy, swap in a model or a recording |
 | 138 | The second release is 0.2.0 | The rules of a battle have changed, and runs from 0.1.0 can't be carried on with | |

@@ -213,7 +213,7 @@ fn a_save_from_before_the_name_still_counts() {
     let g = read_garage(&CONTENT, old).unwrap();
     assert_eq!((g.cores, g.runs, g.won), (4, 9, 1));
     assert!(garage_text(&g).starts_with("shedload garage "));
-    assert!(read_garage(&CONTENT, &old.replace("mechgame", "deckgame")).is_err());
+    assert!(read_garage(&CONTENT, &old.replace("mechgame", "somegame")).is_err());
 }
 
 // ---- The world map ----
