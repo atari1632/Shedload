@@ -213,7 +213,8 @@ func _look_at_move() -> void:
 	_watch(_hover)
 	for e: Dictionary in there.happens:
 		_preview(e)
-	tags.previews.append({"at": _hover, "words": Words.count(there.cost, "move"), "colour": Look.GUARD})
+	# High enough to be clear of the ghost's arrow, whichever way that points.
+	tags.previews.append({"at": _hover, "words": Words.count(there.cost, "move"), "colour": Look.GUARD, "up": 104})
 
 
 ## Draws a line from each gun that would follow the mech to a tile.

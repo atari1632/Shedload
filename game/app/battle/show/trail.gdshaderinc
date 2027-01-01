@@ -1,5 +1,5 @@
 // The way the mech will go. UV.x is how far along it is, in tiles, and UV.y how far across, from
-// -1 to 1. The arrowhead at the end has a UV.y of its own.
+// -1 to 1.
 
 uniform vec3 colour : source_color = vec3(1.0);
 uniform float much = 1.0;

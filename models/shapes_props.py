@@ -1535,3 +1535,32 @@ def far_cliff(m):
         a = luck.uniform(-2.8, 0.3)
         tuft(p, (math.cos(a) * 1.55, math.sin(a) * 1.35, 0), 6, (0.16, 0.3), luck, 0.03, round_=0.05)
     grow(p, 1)
+
+
+# ---- Marks on the ground ----
+
+@model("prop_heading")
+def heading(m):
+    # The arrow that says which way the mech would face: off-cuts of it, welded, patched and riveted together. It lies
+    # in front of the middle of the tile, which is 0.
+    # A backing plate of bare steel, so that even the darkest coat stands out from the grass, on a black one for the
+    # sake of the lightest and the snow.
+    m.slab([(0.28, -0.195), (0.525, -0.19), (0.51, -0.455), (1.205, 0.0), (0.51, 0.455), (0.525, 0.19), (0.28, 0.195)], 0.022, (0, 0, 0.012), mat="black", bevel=0.005)
+    m.slab([(0.31, -0.165), (0.56, -0.16), (0.55, -0.395), (1.15, 0.0), (0.55, 0.395), (0.56, 0.16), (0.31, 0.165)], 0.028, (0, 0, 0.027), mat="steel", bevel=0.01)
+    # The painted plate, with a bite out of one wing and another out of its tail.
+    m.slab([(0.36, -0.115), (0.62, -0.11), (0.6, -0.315), (1.065, 0.0), (0.6, 0.315), (0.608, 0.235), (0.665, 0.2), (0.606, 0.175), (0.62, 0.11), (0.36, 0.115), (0.405, 0.025)],
+           0.05, (0, 0, 0.055), mat="paint", bevel=0.012)
+    # A chevron near the point, and hazard stripes down the tail.
+    m.slab([(0.975, 0.0), (0.735, 0.165), (0.715, 0.085), (0.845, 0.0), (0.715, -0.085), (0.735, -0.165)], 0.016, (0, 0, 0.083), mat="paint_dark", bevel=0.005)
+    for i in range(3):
+        x = 0.405 + i * 0.066
+        m.slab([(x, -0.09), (x + 0.032, -0.09), (x + 0.07, 0.09), (x + 0.038, 0.09)], 0.012, (0, 0, 0.081), mat="black", bevel=0)
+    # Where the point was welded on.
+    m.pipe([(0.642, -0.112, 0.08), (0.66, -0.06, 0.084), (0.636, -0.005, 0.081), (0.662, 0.05, 0.084), (0.64, 0.112, 0.08)], 0.015, "steel_dark", seg=6, smooth=3)
+    # A patch of something else, on crooked.
+    patch = [(0.628, -0.262), (0.718, -0.222), (0.702, -0.14), (0.622, -0.165)]
+    m.slab(patch, 0.018, (0, 0, 0.082), mat="steel", bevel=0.005)
+    m.rivets([(0.641, -0.244, 0.09), (0.701, -0.217, 0.09), (0.689, -0.155, 0.09), (0.637, -0.17, 0.09)], 0.012, mat="steel_dark")
+    # Big rivets round the edge.
+    m.rivets([(1.095, 0.0, 0.041), (0.575, -0.352, 0.041), (0.575, 0.352, 0.041), (0.34, -0.14, 0.041), (0.34, 0.14, 0.041), (0.845, -0.186, 0.041), (0.845, 0.186, 0.041)],
+             0.022, mat="steel_dark")
