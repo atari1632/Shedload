@@ -480,6 +480,26 @@ impl Bench {
         if content.component(id).is_some_and(|c| c.plain) { None } else { Some(self.bins.iter().filter(|b| *b == id).count()) }
     }
 
+    /// The plain components that go on nothing that's here, fitted or not, even with an adapter
+    /// that's here too. There's no end of those either, but they're no use yet.
+    pub fn no_use<'a>(&self, content: &'a Content) -> Vec<&'a Component> {
+        let fitted = |c: &Component| self.items.iter().flatten().any(|i| i.pieces.contains(&c.id));
+        let here: Vec<&Component> = content.components.iter().filter(|c| c.plain || self.bins.contains(&c.id) || fitted(c)).collect();
+        let held = |tag: &str| here.iter().any(|c| c.tags.iter().any(|t| t == tag));
+        let (sleeve, collar) = (held("sleeve"), held("collar"));
+        let goes = |piece: &Component, main: &Component| {
+            piece.suits(main)
+                && match piece.too_big(main.size()) {
+                    0 => true,
+                    -1 => sleeve,
+                    1 => collar,
+                    _ => false,
+                }
+        };
+        let main = |c: &Component| c.place == Place::main(c.place.kind());
+        here.iter().copied().filter(|c| c.plain && !main(c) && !here.iter().any(|m| goes(c, m))).collect()
+    }
+
     fn take(&mut self, content: &Content, id: &str) -> Done {
         if self.spare(content, id).is_none() {
             return Ok(());

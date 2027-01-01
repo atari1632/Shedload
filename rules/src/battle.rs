@@ -34,7 +34,7 @@ const DUG_IN: i32 = 30;
 /// One enemy in this many has something rare on it: about one in a whole run.
 pub const RARE: usize = 55;
 /// One in this many of the others has an ordinary component on it.
-pub const CARRIES: usize = 3;
+pub const CARRIES: usize = 2;
 /// How close the mech has to pass to pick up what's been dropped.
 pub const GRAB: i32 = 1;
 /// How many of what an enemy lets out there can be at once.

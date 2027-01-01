@@ -170,7 +170,8 @@ pub(crate) fn facts(c: &Content, bench: &Bench) -> VarDictionary {
     groups
 }
 
-/// The whole bench: each part, the sums, and how many of everything are in the bins.
+/// The whole bench: each part, the sums, how many of everything are in the bins, and which plain
+/// components go on nothing that's here.
 pub(crate) fn bench(c: &Content, b: &Bench) -> VarDictionary {
     let mut parts = VarDictionary::new();
     for part in Part::ALL {
@@ -180,7 +181,8 @@ pub(crate) fn bench(c: &Content, b: &Bench) -> VarDictionary {
     for some in b.bins.chunk_by(|x, y| x == y) {
         bins.set(some[0].as_str(), some.len() as i64);
     }
-    vdict! { "parts" => &parts, "facts" => &facts(c, b), "bins" => &bins, "rig" => &crate::views::rig(&b.rig(c)) }
+    let no_use: Array<GString> = b.no_use(c).into_iter().map(|p| GString::from(p.id.as_str())).collect();
+    vdict! { "parts" => &parts, "facts" => &facts(c, b), "bins" => &bins, "no_use" => &no_use, "rig" => &crate::views::rig(&b.rig(c)) }
 }
 
 /// Whether each component of the right kind would go on a part: "" if it would, or why not.

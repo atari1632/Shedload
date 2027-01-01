@@ -200,7 +200,7 @@ func _keep_older(game: Game) -> void:
 		if not FileAccess.file_exists(kept):
 			DirAccess.copy_absolute(_path(GARAGE), kept)
 		if was.ends_with(" 2"):
-			notices.append("Enemies drop their components now, so the bins no longer start full. You keep your cores, your upgrades and everything on your mech, and there's a starter set in the bins.\n\nWhat's fitted to a mech is lost with it. Everything in your bins always gets home.")
+			notices.append("Enemies drop their components now, so the bins no longer start full. You keep your cores, your upgrades and everything on your mech.\n\nWhat's fitted to a mech is lost with it. Everything in your bins always gets home.")
 		elif was.ends_with(" 3"):
 			notices.append("The van is gone. Everything in your bins now comes on every run, and always gets home. Only what's fitted to a lost mech is lost with it.\n\nYou've got back any cores you spent on a bigger van.")
 		elif was.ends_with(" 4"):

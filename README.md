@@ -60,7 +60,7 @@ chmod +x Shedload-*-x86_64.AppImage
 
 ### Build
 
-Your mech is a chassis to move on, a body to carry things, and weapons. Fit what you like from your bins, as often as you like, for nothing. **Test fire** lets you try it on targets that don't shoot back.
+Your mech is a chassis to move on, a body to carry things, and weapons. You start with three guns and a chainsaw, and get the rest by beating enemies: about half of them are carrying something. Fit what you like from your bins, as often as you like, for nothing. **Test fire** lets you try it on targets that don't shoot back.
 
 ### Fight
 

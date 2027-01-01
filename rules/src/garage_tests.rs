@@ -22,14 +22,36 @@ fn building_costs_cores() {
 }
 
 #[test]
-fn a_new_garage_has_a_few_things_to_play_with() {
-    let mut g = Garage::new(&CONTENT);
-    assert!((30..60).contains(&g.bench.bins.len()));
-    // Something for every place that has more than what's plain.
-    let places: std::collections::HashSet<Place> = g.bench.bins.iter().map(|id| CONTENT.component(id).unwrap().place).collect();
-    assert!(places.len() >= 20, "{places:?}");
-    g.stock_up(&CONTENT);
-    assert!(CONTENT.components.iter().filter(|c| !c.plain).all(|c| g.bench.spare(&CONTENT, &c.id) == Some(EACH)));
+fn a_new_garage_has_four_weapons_and_something_to_carry_them() {
+    let g = Garage::new(&REAL);
+    assert!(g.bench.bins.is_empty() && g.bench.everything(&REAL).is_empty());
+    let plain = |place| REAL.parts(place).filter(|c| c.plain).map(|c| c.id.as_str()).collect::<Vec<_>>();
+    assert_eq!(plain(Place::Type), ["autocannon", "scattergun", "chainsaw", "laser"]);
+    assert_eq!((plain(Place::Chassis), plain(Place::Body)), (vec!["strider"], vec!["hauler"]));
+}
+
+/// There's always another hollow bit, but it's no use to anybody without a drill.
+#[test]
+fn plain_components_wait_for_something_to_go_on() {
+    let mut g = Garage::new(&REAL);
+    let waits = |g: &Garage, id: &str| g.bench.no_use(&REAL).iter().any(|c| c.id == id);
+    for id in ["hollow_bit", "tank", "solid_tyres", "20_mm", "105_mm"] {
+        assert!(waits(&g, id), "{id}");
+    }
+    for id in ["standard_barrel", "40_mm", "ball", "red_crystal", "carbide_chain", "motor", "pads", "radiator", "strider", "laser"] {
+        assert!(!waits(&g, id), "{id}");
+    }
+    for (found, id) in [("drill", "hollow_bit"), ("crawler", "steel_links"), ("sleeve_adapter", "20_mm"), ("collar_adapter", "105_mm")] {
+        assert!(waits(&g, id), "{id} before {found}");
+        g.bench.give(&REAL, found);
+        assert!(!waits(&g, id), "{id} after {found}");
+    }
+    // It makes no difference whether it's fitted.
+    g.tinker(&REAL, &Tinker::Fit { part: Part::Chassis, piece: "crawler".into() }).unwrap();
+    assert!(!waits(&g, "steel_links"));
+    g.stock_up(&REAL);
+    assert!(g.bench.no_use(&REAL).is_empty());
+    assert!(REAL.components.iter().filter(|c| !c.plain).all(|c| g.bench.everything(&REAL).iter().filter(|id| **id == c.id).count() == EACH));
 }
 
 #[test]

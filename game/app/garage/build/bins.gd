@@ -34,6 +34,7 @@ var everything := false    ## What's for other parts of the mech as well.
 var _bins := {}
 var _fresh := {}
 var _fits := {}
+var _no_use := []
 var _kind := "weapon"
 var _pointed := ""
 var _which := HBoxContainer.new()
@@ -76,11 +77,12 @@ func _arrange() -> void:
 
 
 ## `bins` is id to how many, `fresh` how many of those are new, and `fits` is id to why it won't
-## go on the part, or "".
-func show_bins(bins: Dictionary, fresh: Dictionary, fits: Dictionary, kind: String) -> void:
+## go on the part, or "". `no_use` are the plain ones to leave out, because nothing here takes them.
+func show_bins(bins: Dictionary, fresh: Dictionary, fits: Dictionary, no_use: Array, kind: String) -> void:
 	_bins = bins
 	_fresh = fresh
 	_fits = fits
+	_no_use = no_use
 	if kind != _kind:
 		_kind = kind
 		place = ""
@@ -133,7 +135,7 @@ func _fill() -> void:
 		for id in Kit.order:
 			var part := Kit.one(id)
 			var left: int = _bins.get(id, 0) - new_here.get(id, 0)
-			if part.kind != kind or left <= 0 and not part.plain or place != "" and part.place != place:
+			if part.kind != kind or left <= 0 and (not part.plain or _no_use.has(id)) or place != "" and part.place != place:
 				continue
 			if not by_place.has(part.place):
 				by_place[part.place] = {"title": part.place_name, "fresh": false, "good": [], "rest": []}

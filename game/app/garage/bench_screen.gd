@@ -122,7 +122,7 @@ func refresh() -> void:
 	bins.visible = tab == BINS
 	_room.visible = tab != BINS
 	var item: Dictionary = tinker.bench.parts[tinker.part]
-	bins.show_bins(tinker.bench.bins, _fresh(), tinker.fits, item.get("kind", "weapon"))
+	bins.show_bins(tinker.bench.bins, _fresh(), tinker.fits, tinker.bench.no_use, item.get("kind", "weapon"))
 	for place: String in tinker.drawing.sockets:
 		tinker.drawing.sockets[place].open = tab == BINS and bins.place == place
 	tinker.drawing.queue_redraw()

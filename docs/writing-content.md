@@ -27,7 +27,7 @@ How to add or change components, enemies, missions and areas. They're Luau scrip
 
 - **Each number is added** to those of everything else on the same part. An autocannon has a `reach` of 7, so a barrel with `reach = 2` makes it 9.
 - **`sizes`** and **`fits`** say what it goes on. `fits` names tags, which the main components list in `tags`. Leave either out, and it goes on anything.
-- **`plain`** means it never runs out. Every place that must be filled needs a plain component in every size, or some weapon couldn't be built.
+- **`plain`** means it never runs out. Every place that must be filled needs a plain component in every size, or some weapon couldn't be built. Of the main ones, only four weapons, a chassis and a body are plain, because that's all a new game starts with.
 - **`rare`** means it's never for sale.
 - **`price`** is what it costs in a workshop. It sells for half, and the lathe's price goes by it as well.
 - **`word`** is what it adds to a weapon's name, such as "Twin" or "Belt-Fed".

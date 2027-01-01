@@ -20,6 +20,8 @@ pub(crate) static FIXED: LazyLock<Arc<Content>> = LazyLock::new(|| {
         (x.armour, x.scrap, x.plating, x.resist) = (n[0], n[2], 0, [0; 4]);
         x.attack.as_mut().expect("not a mech").damage = n[1];
     }
+    // A few things in the bins of a new garage.
+    c.starters = ["crawler", "drum", "swivel_mount", "trike"].map(String::from).to_vec();
     Arc::new(c)
 });
 

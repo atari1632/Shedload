@@ -41,7 +41,7 @@ These work on the mech at home if `home` is true, and on the one in the run if n
 
 | Call | Gives or does |
 |---|---|
-| `bench(home)` | The mech in pieces: its `parts` and their places, the `bins`, the `rig` for drawing, and `facts`, which are all its numbers |
+| `bench(home)` | The mech in pieces: its `parts` and their places, the `bins`, the plain components that are of `no_use` yet, the `rig` for drawing, and `facts`, which are all its numbers |
 | `fits(home, part)` | For every component, `""` if it would go on that part, or why not |
 | `tinker(home, change)` | Makes a change |
 | `try_out(home, change)` | What `bench(home).facts` would be after a change, without making it. The component needn't be yours |

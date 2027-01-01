@@ -291,7 +291,7 @@ impl Game {
 
     // ---- Tinkering, at home or in a workshop ----
 
-    /// The mech in pieces: `parts`, `facts`, `bins` and `rig`.
+    /// The mech in pieces: `parts`, `facts`, `bins`, `no_use` and `rig`.
     #[func]
     fn bench(&mut self, home: bool) -> VarDictionary {
         let seen = self.content().and_then(|c| self.mech(home).map(|b| bench::bench(&c, b)));

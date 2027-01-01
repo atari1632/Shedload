@@ -21,6 +21,8 @@ There are 275 components. Each part starts with a main one, and that decides wha
 - **Only matching sizes fit.** A weapon is light, medium or heavy, and so are most of the things that go on it. An adapter gets round that once, but fills the place for an extra.
 - **Nothing is simply better.** Every component gives something up, and `./check.sh` fails if one is as good as another in every way and better in one.
 - **Plain components never run out,** so losing a mech can't leave you with nothing to drive.
+- **You start with four weapons:** an Autocannon, a Scattergun, a Laser and, for getting up close, a Chainsaw. They go on a Strider with a Hauler on top. Those and the simplest thing for each place on them are plain. Everything else has to be found, mostly on enemies, so every fight can give you something new to build with.
+- **What you can't use yet isn't shown.** There's always another bit for a drill, but it only turns up in the bins once you have a drill.
 - **Every change shows before and after,** for the whole mech, before you make it. The comparison comes from making the change on a copy, so it can't be wrong.
 - **You can try it first,** on the test range, in the garage or in a workshop. Straw men don't shoot back.
 
@@ -147,7 +149,7 @@ Missions ask for sorts of enemy, such as "any gun", and not for names, so no two
 
 ## Drops
 
-About one enemy in three is carrying a component. Point at it to see which. Beat it, and what it carried lies where it fell until you pass within a tile, or until a Magpie takes it. If you beat everybody on a map, you get the lot.
+About every other enemy is carrying a component. An automatic player picks up three on the first map, and brings about 16 new ones home from a run, with what it salvages and buys. Point at an enemy to see what it has. Beat it, and what it carried lies where it fell until you pass within a tile, or until a Magpie takes it. If you beat everybody on a map, you get the lot.
 
 A beaten mech drops the best component of each part that still worked. So the way you beat it decides what you get: wreck its left arm to save yourself, and there's nothing left of it to take.
 
@@ -246,30 +248,32 @@ You can stop at any time. The run is saved after every choice, and waits for you
 
 ## Whom it's balanced for
 
-An automatic player called **ordinary** plays carefully, but every third turn it stops looking at the threats. That's a guess at a person. The target is that it wins 20 to 40% of runs, starting with a random mech made only of plain components. The target was 50 to 70%, and that played as super easy, so take these players as a rough guide and no more.
+An automatic player called **ordinary** plays carefully, but every third turn it stops looking at the threats. That's a guess at a person. The target is that it wins 20 to 40% of runs, starting with any two of the four plain weapons. The target was 50 to 70%, and that played as super easy, so take these players as a rough guide and no more.
 
 | Player | Runs won, of 600 |
 |---|---|
-| Ordinary | 36% |
-| Careful, every turn | 47% |
-| Expert, who also works out what the enemies will do next | 48% |
-| Clumsy, who never looks at threats | 14% |
+| Ordinary | 38% |
+| Careful, every turn | 48% |
+| Expert, who also works out what the enemies will do next | 54% |
+| Clumsy, who never looks at threats | 19% |
 
-All of them build their first mech at random, which no person would. You should do better.
+All of them pick their first weapons at random, which no person would. You should do better.
 
-Those are runs in Overgrown War, from an empty garage. Later areas are measured by playing whole games, with the garage carried over from run to run. 76 of 80 games got to the end, in 35 runs each on average:
+Those are runs in Overgrown War, from an empty garage. Later areas are measured by playing whole games, with the garage carried over from run to run. 145 of 160 games got to the end, in 40 runs each on average:
 
 | Area | Runs won | Tries before a win |
 |---|---|---|
-| Overgrown War | 48% | 2.1 |
-| Low Tide | 25% | 4.0 |
-| The Long Dry | 26% | 3.8 |
-| Bad Water | 16% | 5.9 |
-| Rush Hour | 21% | 4.6 |
-| Whiteout | 31% | 3.2 |
-| Cinder Peak | 35% | 2.8 |
-| High Wires | 33% | 2.9 |
-| Lights Out | 36% | 2.7 |
-| The Works | 32% | 3.0 |
+| Overgrown War | 41% | 2.4 |
+| Low Tide | 20% | 4.9 |
+| The Long Dry | 29% | 3.4 |
+| Bad Water | 13% | 7.1 |
+| Rush Hour | 16% | 5.5 |
+| Whiteout | 24% | 3.9 |
+| Cinder Peak | 39% | 2.5 |
+| High Wires | 33% | 3.1 |
+| Lights Out | 32% | 3.0 |
+| The Works | 27% | 3.5 |
 
-The first area is won more often here than in the table above, because whatever a lost run brought home is there for the next try. The rest are harder than the first, and Bad Water is the hardest.
+The first area is won a little more often here than in the table above, because whatever a lost run brought home is there for the next try. The rest are harder than the first, and Bad Water is the hardest.
+
+The automatic player starts each of these games with a Scattergun and a Laser, and only ever changes to something it has found. So it never picks up the Chainsaw it starts with, and a person who does may find them easier than this.

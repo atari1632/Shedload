@@ -26,7 +26,6 @@ return rules.components({
 			sizes = { "medium" },
 			tags = { "contact", "hook" },
 			takes = { "head", "feed", "mount", "extra" },
-			plain = true,
 			price = 14,
 			shape = "line",
 			kind = "ballistic",

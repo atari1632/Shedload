@@ -61,10 +61,10 @@ Added after playing: at least 200 components, a proper building screen, drops fr
 | 36 | Dials, points, honing and mods are gone. Everything is built from 275 components | Nudging a number wasn't tinkering | Hard |
 | 37 | Damage, armour, heat and weight went up tenfold | An autocannon that did 3 left no room for 20 kinds of barrel to differ | Hard |
 | 38 | There's a third limit, power. Going over it makes heat every turn, and doesn't stop anything working | Lasers and coils needed a cost that guns don't have, and a hard limit would only be in the way | Easy |
-| 39 | Plain components never run out, and a new garage has 46 others | Losing a mech can't leave you stuck, and the first one can already be odd | Easy, in `garage/start.luau` |
+| 39 | Plain components never run out. *Replaced by 139:* a new garage has 46 others | Losing a mech can't leave you stuck, and the first one can already be odd | Easy, in `garage/start.luau` |
 | 40 | **Check this.** Lose the mech and you lose what's fitted. Everything in the bins always gets home, and you can drive home from any workshop | So that keeping something safe is a choice, and not only luck | Moderate |
 | 41 | No component is simply better than another, and a test makes sure | Otherwise a bigger number would replace tinkering | Easy, but don't |
-| 42 | Enemies carry a component about one time in three, and you can see what before you decide to fight | It gives you a reason to go out of your way | Easy, in `battle.rs` |
+| 42 | *How often is replaced by 141.* Enemies carry a component about one time in three, and you can see what before you decide to fight | It gives you a reason to go out of your way | Easy, in `battle.rs` |
 | 43 | A beaten mech drops the best component of each part that still worked | How you beat it matters, and not only whether | Easy |
 | 44 | Missions ask for "any gun" and not for names, and rivals are built at random | No two runs should match | Easy |
 | 45 | Seven daft components are never for sale, and turn up about once a run | Comedy, but not too much of it, so they're rare drops | Easy |
@@ -223,3 +223,15 @@ One good mech seemed to walk through everything. Measured, it did: two long rifl
 | 136 | A piano load drops an upright piano out of the sky, whatever weapon it's in, and no shell is seen | The description had promised one | Easy, `_drop_pianos` in `battle_screen.gd` |
 | 137 | The piano is boxes put together by `piano.gd`, and its noise is sums in `blips.py` | It needs neither a model made in Blender nor a recording | Easy, swap in a model or a recording |
 | 138 | The second release is 0.2.0 | The rules of a battle have changed, and runs from 0.1.0 can't be carried on with | |
+
+## Starting with less
+
+Added after playing: there was too much to choose from at the very start, and beating enemies is meant to be how you get more.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 139 | A new garage has an Autocannon, a Scattergun, a Laser and a Chainsaw, and nothing in the bins. The Harpoon and the Mortar now have to be found | Everything else is something to go and get. The Chainsaw is there so that fighting up close is a choice from the start | Easy, `plain` on a component, and `garage/start.luau` |
+| 140 | **Check this.** There's one plain chassis, the Strider, and one plain body, the Hauler. The Four-Wheeler, Crawler, Scout and Bulwark have to be found | A mech has to stand on something, and these are what a new game always started with | Easy, `plain` in `frames_chassis.luau` and `frames_body.luau` |
+| 141 | Every other enemy carries a component, where it was one in three | To make up for the empty bins. An automatic player finds 3 on the first map, where it found 2, and wins about as often as before | Easy, `CARRIES` in `battle.rs` |
+| 142 | The bins leave out plain components that go on nothing you have | A drill bit isn't a choice until there's a drill | Easy, `no_use` in `build.rs` |
+| 143 | Garages from before this keep everything in their bins. Runs that were under way can't be carried on with | Nobody should lose what they've found | |

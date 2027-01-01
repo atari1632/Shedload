@@ -10,7 +10,6 @@ return rules.components({
 			sizes = { "medium" },
 			tags = { "shells", "tube", "lob", "fed" },
 			takes = { "barrel", "calibre", "feed", "load", "mount", "extra" },
-			plain = true,
 			price = 16,
 			shape = "lob",
 			kind = "explosive",

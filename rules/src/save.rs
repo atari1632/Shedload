@@ -21,7 +21,7 @@ const GAME: &str = "shedload";
 /// The same, from before the game had a proper name. Those saves still count.
 const WORKING_TITLE: &str = "mechgame";
 /// Change this whenever old saved runs would no longer play out the same way.
-const RUN_VERSION: u32 = 10;
+const RUN_VERSION: u32 = 11;
 const GARAGE_VERSION: u32 = 5;
 /// The last garage from when there was only one area. It's the same but for the world map.
 const ONE_AREA: u32 = 4;

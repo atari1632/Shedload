@@ -93,7 +93,7 @@ fn a_roof_gun_needs_a_roof_and_has_to_be_light() {
     let light = &CONTENT.parts(Place::Type).find(|c| c.size() == Size::Light).unwrap().id;
     assert!(Bench::new(&CONTENT, &["strider"], &["hauler"], [&[], &[], &[light]]).is_err());
     let mut b = Bench::new(&CONTENT, &["strider"], &["gunship"], [&["autocannon"], &["laser"], &[]]).unwrap();
-    for id in ["mortar", light] {
+    for id in ["mortar", light, "scout"] {
         b.give(&CONTENT, id);
         b.give(&CONTENT, id);
     }

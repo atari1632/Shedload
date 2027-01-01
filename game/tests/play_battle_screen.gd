@@ -42,6 +42,8 @@ func _initialize() -> void:
 	else:
 		wrong.append_array(await _use_mouse_and_keys(app))
 		await _come_and_go(app.screen)
+		# A new garage has next to nothing to build a mech out of.
+		app.game.stock_up()
 		var catalogue := app.game.catalogue()
 		for i in battles:
 			_rng.seed = first + i
