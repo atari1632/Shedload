@@ -1,13 +1,14 @@
 class_name Trail
 extends Node3D
 ## The way the mech would go, as a ribbon of arrows over the ground. It's red if something on the
-## way would hurt.
+## way would hurt. It has no head, so that the only arrow where the mech would end up is the one
+## for which way it'd face.
 ##
 ##     trail.lay(cells, land.lie, false)      ## `lie` says how high the ground is at a place
 ##     trail.clear()
 
 const WIDE := 0.15
-## How far it starts from the middle of the first tile, so that it isn't under the mech.
+## How far it starts and stops from the middles of the end tiles, so that it isn't under the mech.
 const CLEAR := 0.34
 const OVER := 0.055
 
@@ -41,15 +42,11 @@ func lay(cells: Array, lie: Callable, harmful: bool) -> void:
 	var across := PackedVector2Array()
 	var far := 0.0
 	var last := way.size() - 1
-	# The arrowhead takes the place of the last bit.
-	var head := way[last]
-	var ahead := (Vector2(cells[-1]) - Vector2(cells[-2])).normalized()
-	var neck := head - ahead * 0.34
 	for i in way.size():
 		var p := way[i]
 		if i > 0:
 			far += p.distance_to(way[i - 1])
-		if p.distance_to(way[0]) < CLEAR or (p - neck).dot(ahead) > 0.0 and p.distance_to(head) < 0.4:
+		if p.distance_to(way[0]) < CLEAR or p.distance_to(way[last]) < CLEAR:
 			continue
 		var along := (way[mini(i + 1, last)] - way[maxi(i - 1, 0)]).normalized()
 		var side := along.orthogonal() * WIDE
@@ -60,13 +57,6 @@ func lay(cells: Array, lie: Callable, harmful: bool) -> void:
 	var indices := PackedInt32Array()
 	for i in range(0, points.size() - 2, 2):
 		indices.append_array([i, i + 1, i + 2, i + 2, i + 1, i + 3])
-	var first := points.size()
-	var wing := ahead.orthogonal() * WIDE * 2.1
-	var top := maxf(maxf(lie.call(head), lie.call(neck)), Compass.WET) + OVER
-	for each: Array in [[neck + wing, 1.0], [neck - wing, -1.0], [head + ahead * 0.06, 0.0], [neck, 0.0]]:
-		points.append(Compass.at(each[0], top))
-		across.append(Vector2(far, each[1]))
-	indices.append_array([first, first + 3, first + 2, first + 3, first + 1, first + 2])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = points

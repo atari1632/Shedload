@@ -4,7 +4,7 @@ extends Control
 ## enemy's armour, what a shot would do, and numbers that float up as things are hit.
 
 var field: Field
-## What the choice being looked at would do: {at (a tile), words, colour}.
+## What the choice being looked at would do: {at (a tile), words, colour, and maybe up, in pixels}.
 var previews: Array[Dictionary] = []
 ## Arrows from one tile to another, for shoves. A `loose` one only might happen, and is short, so
 ## that several from one tile don't make a cross.
@@ -77,7 +77,7 @@ func _draw() -> void:
 	for each in previews:
 		var row: int = rows.get(each.at, 0)
 		rows[each.at] = row + 1
-		Look.text_edged(self, _over(each.at, 62) - Vector2(0, row * 22), each.words, 20, each.colour, 1, Look.BOLD, 7)
+		Look.text_edged(self, _over(each.at, each.get("up", 62)) - Vector2(0, row * 22), each.words, 20, each.colour, 1, Look.BOLD, 7)
 	for each in _floats:
 		var t: float = each.age / each.life
 		var at := _over(each.cell, 44) + Vector2(0, each.down - 46 * (1 - pow(1 - t, 3)))

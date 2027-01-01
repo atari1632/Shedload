@@ -15,7 +15,7 @@ const MECHS := ["rival", "warden"]
 ## The kinds of place whose components show on a weapon.
 const ENDS := ["barrel", "lens", "nozzle", "head"]
 const SIGNS := ["bins", "blueprint", "core", "ground_acid", "fx_foam", "fx_mark", "fx_shock", "kind_ballistic", "kind_chemical", "kind_energy", "kind_explosive", "lathe", "scrap", "ui_tag", "ui_weld"]
-const PROPS := ["prop_cache", "prop_mine", "prop_tuft_a", "prop_tuft_b", "prop_tuft_c", "mount_roof", "foe_mound"]
+const PROPS := ["prop_cache", "prop_heading", "prop_mine", "prop_tuft_a", "prop_tuft_b", "prop_tuft_c", "mount_roof", "foe_mound"]
 ## The most each may measure, along and across, and up.
 const LARGEST := {"chassis": Vector2(1.05, 0.8), "body": Vector2(0.95, 0.85), "arm": Vector2(1.0, 0.8), "foe": Vector2(1.12, 1.6), "piece": Vector2(1.3, 1.3)}
 ## A boss may stick out of its tile, but not so far that it's in the next one's middle.

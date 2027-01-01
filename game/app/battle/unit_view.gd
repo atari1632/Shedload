@@ -25,7 +25,7 @@ var flash := 0.0:
 	set(value):
 		flash = value
 		_tint()
-## A see-through one shows where the mech would end up.
+## A see-through one shows where the mech would end up, with a big metal arrow for the way it'd face.
 var ghost := false
 ## One that's only on show has nothing on the ground to say where it faces.
 var posed := false
@@ -110,8 +110,11 @@ func rebuild() -> void:
 	else:
 		machine.wreck(_broken())
 		_show_smoke()
-	_pointer.visible = not posed and not _is_target() and not ghost
-	if _pointer.visible:
+	_pointer.visible = not posed and not _is_target()
+	if ghost:
+		_pointer.mesh = _heading(Coats.on)
+		_pointer.layers |= Machine.LAMPLIT
+	elif _pointer.visible:
 		_pointer.mesh = _arrow(Look.HAZARD if unit.get("ours", id == 0) else Look.HARM, machine.box.end.x)
 	_show_dome()
 	_tint()
@@ -147,6 +150,10 @@ func _process(delta: float) -> void:
 	machine.position.y = 0.0 if still or _walking else maxf(sin(_bob), 0.0) * 0.008
 	machine.go(_gone, _walking, 0.0 if still and not _walking else delta)
 	_gone = 0.0
+	# The ghost's arrow nudges forwards, so that the eye goes to it.
+	if ghost:
+		var nudge := (sin(Time.get_ticks_msec() * 0.007) + 1.0) * 0.035 if Motion.idles() else 0.0
+		_pointer.position = Compass.forwards(facing) * nudge
 
 
 ## What's mixed into all of it: white when it's hit, and dark while it's asleep.
@@ -231,5 +238,23 @@ static func _arrow(ink: Color, out: float) -> Mesh:
 	return _arrows[key]
 
 
+static var _headings := {}
+
+## The ghost's arrow: `prop_heading`, in the mech's own coat of paint, and drawn over
+## everything, so that neither the ghost nor a tree can hide it.
+static func _heading(coat: String) -> Mesh:
+	if not _headings.has(coat):
+		var made: Mesh = Model.mesh("prop_heading", coat).duplicate()
+		for i in made.get_surface_count():
+			var paint: ShaderMaterial = made.surface_get_material(i).duplicate()
+			paint.shader = preload("res://app/battle/show/heading.gdshader")
+			# After the ghost and the way there.
+			paint.render_priority = 5
+			made.surface_set_material(i, paint)
+		_headings[coat] = made
+	return _headings[coat]
+
+
 static func forget() -> void:
 	_arrows.clear()
+	_headings.clear()
