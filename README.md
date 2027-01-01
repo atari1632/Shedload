@@ -1,113 +1,107 @@
 # Shedload
 
-A turn-based mech game for tinkerers, in 3D. You home-brew a war machine from barrels, engines, armour plate and whatever else you can find, cross a strip of hostile country in it a tile at a time, and take what you beat home to build with.
+A turn-based mech game for tinkerers, in 3D. Build a war machine from barrels, engines, armour plate and whatever else you can find, cross hostile country in it a tile at a time, and take what you beat home to build with.
 
-It's an early build. There are ten areas to drive to on the world map, each with its own country, weather and enemies, and something large at the far end of it. All but the first also do something to you that calls for a different mech, such as a tide, a road with a hole in it, or pitch darkness. An area is a run of four maps, with a workshop between them and a garage to come home to. A turn is three actions, and from the third turn a storm comes up behind you, so there's no standing still. There are 275 components to build with and 101 enemies to try them on, each with its own model. You can keep three games going at once. It makes all the right noises, but there's no music.
+- **Build your own mech** from 275 components. Legs, wheels, tracks or a hover skirt underneath, and a weapon on each side.
+- **Think before you move.** Enemies show what they're about to hit, no shot ever misses, and damage is never rolled.
+- **Cross ten areas,** each with its own country, weather and enemies, and something large at the far end.
+- **Meet 101 enemies.** Somewhere out there is also a cannon that fires lions.
 
-It began as a pixel-art game, which is finished with. That version is still in this repository's history, up to commit `b038566`. This is the one that's carried on.
+This is an early build. It has sound effects, but no music yet.
 
-## Play it
+## Download and play
 
-The quickest way is to download it from the [latest release](https://github.com/atari1632/Shedload/releases/latest). There's nothing to install.
+Get it from the [latest release](https://github.com/atari1632/Shedload/releases/latest). There's nothing to install. You need a mouse, a keyboard and a graphics card that supports Vulkan.
 
-On Linux, get the AppImage. It's one file, and runs on 64-bit Linux from about 2022 onwards, such as Ubuntu 22.04. Allow it to run, then open it:
+### Windows
+
+For 64-bit Windows 10 or later.
+
+1. Download the file ending `windows-x86_64.zip`.
+2. Unpack it anywhere.
+3. Start `Shedload.exe`.
+
+The program isn't signed, so Windows may warn you the first time. Choose **More info**, then **Run anyway**.
+
+### Linux
+
+For 64-bit Linux from about 2022 onwards, such as Ubuntu 22.04.
+
+1. Download the file ending `.AppImage`.
+2. Allow it to run: in most file managers, this is in the file's **Properties**.
+3. Open it.
+
+Or do the same from a terminal, in the folder you downloaded it to:
 
 ```bash
 chmod +x Shedload-*-x86_64.AppImage
 ./Shedload-*-x86_64.AppImage
 ```
 
-It takes the same words after its name as `./play.sh` does below, and uses the same saves.
+## How to play
 
-On Windows, get the zip. It runs on 64-bit Windows 10 or later: unpack it anywhere and start `Shedload.exe`. The program isn't signed, so Windows may warn about it the first time: choose "More info", then "Run anyway". The words that `./play.sh` takes go after `--`, as in `Shedload.exe -- unlocked`. Saves are in `%APPDATA%\Godot\app_userdata\Shedload`.
+### Build
 
-## Build it yourself
+Your mech is a chassis to move on, a body to carry things, and weapons. Fit what you like from your bins, as often as you like, for nothing. **Test fire** lets you try it on targets that don't shoot back.
 
-This needs 64-bit Linux. You need [Rust](https://rustup.rs) 1.95 or later, a C++ compiler, and two downloads that aren't in the repository:
+### Fight
 
-| Download | Put it in | Needed for |
-|---|---|---|
-| [Godot 4.7.2](https://godotengine.org/download/archive/), the standard Linux x86_64 version | `tools/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64` | Everything |
-| [Luau 0.751](https://github.com/luau-lang/luau/releases/tag/0.751), the Linux tools | `tools/luau-0.751/luau-analyze` | `./check.sh` only |
+You get three actions a turn. A move, a turn on the spot, a shot and a gadget take one each.
 
-Both files must be executable. The models come ready-made, so you don't need Blender to play. Then run one of these:
+- **Red stripes** show what will be hit when you end your turn. Step off them, and enemies may hit each other.
+- **Which way you face matters.** A hit from the front strikes your body, from either side the weapon on that side, and from behind your chassis.
+- **Don't hang about.** On turn 3 a storm arrives behind you, and it gains on you every turn after.
 
-```bash
-./play.sh          # the game
-./play.sh unlocked # the same, in a separate garage with three of every component and every road open
-./check.sh         # every test, in under a minute
-```
+### Bring it home
 
-The first start takes a few minutes, because it builds the rules and reads in the models.
+A run is four maps across one area, with a boss on the last. Between maps you salvage something useful, then repair and rebuild in a workshop.
 
-To go straight to a practice battle, name any of its parts, each as a list of components. Something plain goes wherever you name nothing. The same seed always gives the same map:
+If your mech is destroyed, you lose what was fitted to it, apart from the plain components that never run out. Everything in your bins is safe. You can drive home early from any workshop and keep the lot.
 
-```bash
-./play.sh mission=warden chassis=crawler body=bulwark left=autocannon,twin_barrel,belt right=harpoon seed=4
-```
+Every map you finish earns cores to spend in your garage, even if the run goes wrong. Clear an area to open the roads beyond it.
 
-The game is saved after everything you do, in `~/.local/share/godot/app_userdata/Shedload`. Save 1 is in `saves`, and the others are in `saves_2` and `saves_3`. Each has its own unlocked garage, in `unlocked` inside it, which you can also open with "Unlock everything" in the garage. The AppImage only has that button if you start it with `unlocked`. A file that can't be read is renamed, never deleted, and so is a save you throw away: take `.thrown-away-` and the number off the end of its name to get it back. The volume, the picture, and which save you last played are in `settings.cfg`. If it runs slowly, choose Low under Settings.
+## Controls
 
-## Make a release
+In battle, **H** shows these in the game.
 
-```bash
-./package.sh
-```
-
-This makes `target/Shedload-<version>-x86_64.AppImage`. The version comes from `bridge/Cargo.toml`. It takes about two minutes the first time and ten seconds after that, and needs a few more things:
-
-| What | Where it goes |
+| To | Do this |
 |---|---|
-| Godot 4.7.2's export templates, from the same page as Godot. Only `version.txt` and `linux_release.x86_64` are used, and `windows_release_x86_64.exe` for Windows | `~/.local/share/godot/export_templates/4.7.2.stable/` |
-| [The AppImage runtime](https://github.com/AppImage/type2-runtime/releases/tag/20251108), `runtime-x86_64` | `tools/appimage/` |
-| [appimagetool](https://github.com/AppImage/appimagetool) and Podman | Anywhere your shell finds programs |
+| Move | Click a lit tile |
+| Choose which way to face | Hold and drag from the tile, or press **Q** and **E** |
+| Aim a weapon | **1**, **2** or **3** |
+| Use a gadget | **4**, **5** or **6** |
+| Fire | Click |
+| Stop aiming | Right-click or **Esc** |
+| Take back a move | **Z** |
+| End your turn | **Space** or **Enter** |
+| Look around | Drag with the right button, or use the arrow keys or **WASD** |
+| Zoom | Mouse wheel |
+| Turn the view | Drag with the middle button, or press **V** |
+| Go back to your mech | **C** |
+| Sound off and on | **M** |
 
-The rules are built inside Debian 12, so that the game also runs on systems older than yours.
+## Saving
 
-For Windows, run this:
+The game saves after everything you do, so you can stop at any time. There's room for three games.
 
-```bash
-./package-windows.sh
-```
+Your saves are here:
 
-This makes `target/Shedload-<version>-windows-x86_64.zip`, for 64-bit Windows 10 or later. It needs Godot and its templates as above, Podman, and Rust's Windows library, which `rustup target add x86_64-pc-windows-gnu` adds. The first run also fetches the MinGW compiler from Debian into a Podman image of its own.
+- **Windows:** `%APPDATA%\Godot\app_userdata\Shedload`
+- **Linux:** `~/.local/share/godot/app_userdata/Shedload`
 
-## Find your way around
+A save you throw away isn't deleted. To get it back, find its files in the `saves`, `saves_2` or `saves_3` folder and remove `.thrown-away-` and the number from the end of each name.
 
-| Path | What it is |
-|---|---|
-| [core-gameplay.md](core-gameplay.md) | The design, and the reasons for it |
-| [CONTEXT.md](CONTEXT.md) | What each term means |
-| [docs/decisions.md](docs/decisions.md) | Choices made along the way, and how hard each is to undo |
-| [docs/adr](docs/adr) | Technical decisions |
-| `rules/` | All the rules, in Rust, with automatic players in `rules/examples` |
-| `bridge/` | Connects the rules to Godot |
-| `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
-| `package/` | What the two release scripts use beside the game, such as the script that gathers other people's licences |
-| `models/` | Every model, as a short Python script that Blender builds |
-| `sound/` | The sounds as they came from PixelLab, and the scripts that turn them into the game's |
-| `game/content/` | The components, enemies, missions and areas, as Luau scripts |
-| [docs/writing-content.md](docs/writing-content.md) | How to write them |
-| [docs/making-models.md](docs/making-models.md) | How to make a model, the ground and the icons |
-| [docs/adding-sound.md](docs/adding-sound.md) | How to make a sound, and where it's played |
-| [docs/bridge.md](docs/bridge.md) | Everything a screen can ask the rules |
+## Help
 
-## Try things out
+**It runs slowly.** Open **Settings** and choose **Low** under Picture.
 
-These play automatic battles and print what happened. Keep `--release`, or they're slow.
+**I want to try everything.** There's a separate garage with every road open and three of every component, and your own game isn't touched. To open it:
 
-```bash
-cargo run --release --example runs -- 400                   # whole runs, by an ordinary player
-cargo run --release --example runs -- 400 clumsy            # the same, by one who ignores threats
-cargo run --release --example runs -- 400 area=whiteout     # the same, somewhere else
-cargo run --release --example campaign -- 100               # whole games, from the first area to the last
-cargo run --release --example strong -- 12                  # seven good mechs in every area: who walks through, and who can't
-cargo run --release --example battles -- 2000 plain         # single battles: how each frame and weapon does
-cargo run --release --example builds -- 4000                # what each component is worth
-cargo run --release --example list -- barrel                # every component for one place
-cargo run --release --example list -- autocannon,twin_barrel,belt         # what a weapon comes to
-cargo run --release --example hand -- cross 4 strider hauler scattergun laser "m3,6e end"   # play one yourself, in text
-cargo run --release --example show -- cross 3 strider hauler scattergun laser   # one battle, turn by turn
-```
+- **Windows:** make a shortcut to `Shedload.exe`, open its **Properties**, and add ` -- unlocked` to the end of **Target**.
+- **Linux:** in a terminal, run `./Shedload-*-x86_64.AppImage unlocked`.
 
-To save pictures without opening a window, use `game/tests/shoot.gd` for the screens and `game/tests/parade.gd` for machines side by side. The command is at the top of each file.
+**Something's broken.** [Report it here](https://github.com/atari1632/Shedload/issues), and say which file you downloaded.
+
+---
+
+Want to build the game or change it? See [docs/developing.md](docs/developing.md).
