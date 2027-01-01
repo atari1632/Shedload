@@ -8,7 +8,9 @@ It began as a pixel-art game, which is finished with. That version is still in t
 
 ## Play it
 
-The quickest way is to download the AppImage from the [latest release](https://github.com/atari1632/Shedload/releases/latest). It's one file, with nothing to install, and runs on 64-bit Linux from about 2022 onwards, such as Ubuntu 22.04. Allow it to run, then open it:
+The quickest way is to download it from the [latest release](https://github.com/atari1632/Shedload/releases/latest). There's nothing to install.
+
+On Linux, get the AppImage. It's one file, and runs on 64-bit Linux from about 2022 onwards, such as Ubuntu 22.04. Allow it to run, then open it:
 
 ```bash
 chmod +x Shedload-*-x86_64.AppImage
@@ -17,9 +19,11 @@ chmod +x Shedload-*-x86_64.AppImage
 
 It takes the same words after its name as `./play.sh` does below, and uses the same saves.
 
+On Windows, get the zip. It runs on 64-bit Windows 10 or later: unpack it anywhere and start `Shedload.exe`. The program isn't signed, so Windows may warn about it the first time: choose "More info", then "Run anyway". The words that `./play.sh` takes go after `--`, as in `Shedload.exe -- unlocked`. Saves are in `%APPDATA%\Godot\app_userdata\Shedload`.
+
 ## Build it yourself
 
-This needs 64-bit Linux too. You need [Rust](https://rustup.rs) 1.95 or later, a C++ compiler, and two downloads that aren't in the repository:
+This needs 64-bit Linux. You need [Rust](https://rustup.rs) 1.95 or later, a C++ compiler, and two downloads that aren't in the repository:
 
 | Download | Put it in | Needed for |
 |---|---|---|
@@ -67,8 +71,6 @@ For Windows, run this:
 ```
 
 This makes `target/Shedload-<version>-windows-x86_64.zip`, for 64-bit Windows 10 or later. It needs Godot and its templates as above, Podman, and Rust's Windows library, which `rustup target add x86_64-pc-windows-gnu` adds. The first run also fetches the MinGW compiler from Debian into a Podman image of its own.
-
-Whoever gets the zip unpacks it anywhere and starts `Shedload.exe`, with nothing to install. The program isn't signed, so Windows may warn about it the first time: choose "More info", then "Run anyway". Saves are in `%APPDATA%\Godot\app_userdata\Shedload`. The words that `./play.sh` takes go after `--`, as in `Shedload.exe -- unlocked`.
 
 ## Find your way around
 
