@@ -244,3 +244,4 @@ Added after playing: there was too much to choose from at the very start, and be
 | 145 | Every other enemy carries a component, where it was one in three | To make up for the empty bins. An automatic player finds 3 on the first map, where it found 2, and wins about as often as before | Easy, `CARRIES` in `battle.rs` |
 | 146 | The bins leave out plain components that go on nothing you have | A drill bit isn't a choice until there's a drill | Easy, `no_use` in `build.rs` |
 | 147 | Garages from before this keep everything in their bins. Runs that were under way can't be carried on with | Nobody should lose what they've found | |
+| 148 | The third release is 0.3.0 | A new game starts with less, and runs from 0.2.0 can't be carried on with | |
