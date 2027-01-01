@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "find",
 	length = 32,
 	groups = {
-		{ "any light", "any gun", "Arc Welder", "any gun" },
-		{ "any fixed", "any gun", "any light", "any helper", "any light" },
-		{ "any heavy", "any gun", "any fixed", "Arc Welder", "any light" },
+		{ "any light", "any gun", "Flat Pack", "any gun" },
+		{ "any fixed", "any gun", "Prototype", "Safety Officer", "any light" },
+		{ "any heavy", "any gun", "any fixed", "Prototype", "any light" },
 	},
 	caches = 3,
 	tier = 3,
@@ -17,5 +17,5 @@ return rules.mission({
 	hunters = { "Arc Welder", "any light" },
 	pay = 8,
 	picks = 2,
-	tough = 25,
+	tough = 10,
 })

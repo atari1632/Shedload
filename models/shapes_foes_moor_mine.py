@@ -5,7 +5,8 @@ import random
 from kit import both, model, ring_of, stride
 from mathutils import Euler, Vector
 from shapes_foes_a import _closed, _rows, bead, crawler, grille, screw, shell, studs, sweep
-from shapes_foes_b import scuttle
+from shapes_foes_b import Spine, scuttle
+from shapes_foes_snow_ash import crust, packed, shingle, spread
 
 
 # ---- Shapes that only these need ----
@@ -1084,3 +1085,280 @@ def the_excavator(m):
         top.rod((x, 0.205, 0.06), (x, 0.205, 0.33), 0.0085, "steel_dark", seg=5)
     for i in range(5):
         top.rod((-0.185, 0.205, 0.09 + i * 0.05), (-0.105, 0.205, 0.09 + i * 0.05), 0.0065, "steel_dark", seg=5)
+
+
+# ---- More of the High Wires ----
+
+@model("foe_cable_spider")
+def cable_spider(m):
+    # It carries its own reel, and it's always a bit short.
+    body = m.part("body", (0.06, 0, 0.3))
+    body.bobs(0.01)
+    body.hull([(x, y * s, z) for s in (-1, 1) for x, y, z in ((-0.15, 0.07, -0.04), (0.12, 0.08, -0.045), (-0.16, 0.1, 0.02), (0.14, 0.105, 0.015), (-0.12, 0.07, 0.07), (0.1, 0.075, 0.075))], mat="rust", bevel=0.01)
+    body.box((0.24, 0.15, 0.03), (-0.01, 0, -0.052), mat="gunmetal", bevel=0.006)
+    studs(body, [(x, s * 0.055, 0.074) for x in (-0.09, 0.0, 0.08) for s in (-1, 1)], 0.011, "z", "steel")
+    # The head, which is nearly all eyes.
+    head = body.part("head", (0.15, 0, 0.02))
+    head.sways("z", 5, 2.7)
+    head.hull([(x, y * s, z) for s in (-1, 1) for x, y, z in ((-0.02, 0.085, -0.045), (-0.03, 0.095, 0.03), (-0.02, 0.065, 0.085), (0.09, 0.075, -0.035), (0.105, 0.08, 0.02), (0.07, 0.055, 0.075))], mat="rust_dark", bevel=0.01)
+    for s in (-1, 1):
+        for x, y, z, r, turn in ((0.104, 0.034, 0.022, 0.031, 0.1), (0.083, 0.074, 0.032, 0.019, 0.8), (0.083, 0.028, 0.066, 0.016, 0.1), (0.066, 0.06, 0.066, 0.013, 0.6)):
+            lamp(head, (x, s * y, z), r, (1, s * turn, 0.25 if z > 0.05 else 0), "steel_dark")
+        # Jaws that were wire cutters.
+        jaw = head.part("jaw_" + ("left" if s > 0 else "right"), (0.085, s * 0.035, -0.035))
+        jaw.sways("z", 11 * s, 0.9)
+        jaw.hull([(0, -0.016, 0.01), (0, 0.016, 0.01), (0, -0.016, -0.02), (0, 0.016, -0.02), (0.06, s * 0.03, 0.006), (0.06, s * 0.006, -0.016), (0.062, s * 0.028, -0.014)], mat="red", bevel=0.003)
+        jaw.hull([(0.055, s * 0.032, 0.004), (0.055, s * 0.004, 0.0), (0.055, s * 0.018, -0.016), (0.105, s * -0.012, -0.004), (0.1, s * 0.0, -0.014)], mat="steel", bevel=0)
+    # The reel, off the back of a lorry.
+    for s in (-1, 1):
+        body.beam((-0.1, s * 0.06, 0.03), (-0.235, s * 0.168, 0.17), (0.035, 0.045), "gunmetal", 0.005)
+        body.cyl(0.034, 0.03, (-0.24, s * 0.168, 0.175), axis="y", mat="steel_dark", seg=12)
+    reel = body.part("reel", (-0.24, 0, 0.175))
+    reel.spins("y", -0.08)
+    line, turns, r = [(0, -0.115)], 9, 0.155
+    for i in range(turns):
+        y = -0.112 + 0.224 * i / turns
+        line += [(r - 0.012, y + 0.001), (r, y + 0.007), (r, y + 0.018), (r - 0.012, y + 0.024)]
+    reel.lathe(line + [(0, 0.115)], axis="y", mat="copper", seg=18)
+    for s in (-1, 1):
+        reel.lathe([(0, 0), (0.2, 0), (0.205, 0.006), (0.205, 0.02), (0.2, 0.026), (0, 0.026)], (0, s * 0.112, 0), axis="y" if s > 0 else "-y", mat="wood", seg=20)
+        reel.cyl(0.06, 0.008, (0, s * 0.141, 0), axis="y", mat="rust", seg=12, bevel=0)
+        for i, a in enumerate((20, 80, 140)):      # Planks, seen from the end.
+            reel.box((0.395, 0.006, 0.01), (0, s * 0.1385, 0), (0, a, 0), "wood_dark", 0)
+        studs(reel, [(x, s * 0.143, z) for (x, z, _), _a in ring_of(5, 0.042)], 0.011, "y" if s > 0 else "-y", "steel")
+        reel.cyl(0.02, 0.05, (0, s * 0.15, 0), axis="y", mat="steel", seg=8, bevel=0)
+    # The cable goes over its head and out of a nozzle, ready to throw.
+    for s in (-1, 1):
+        body.rod((-0.02, s * 0.045, 0.06), (0.03, s * 0.022, 0.27), 0.011, "gunmetal", seg=6)
+    body.cyl(0.03, 0.05, (0.03, 0, 0.275), axis="y", mat="steel_dark", seg=12)
+    body.pipe([(-0.24, 0.0, 0.33), (-0.12, 0.0, 0.335), (0.0, 0, 0.315), (0.06, 0, 0.305)], 0.0135, "copper", 7, 3)
+    body.tube(0.026, 0.09, 0.008, (0.085, 0, 0.3), axis=(1, 0, 0.12), mat="rust", r2=0.034, seg=12)
+    m.joint("muzzle", (0.135, 0, 0.306), on=body)
+    body.pipe([(-0.36, -0.06, 0.07), (-0.41, -0.05, -0.05), (-0.4, 0.0, -0.18), (-0.43, 0.04, -0.28)], 0.0125, "copper", 6, 3)
+
+    def leg(s):
+        for i, a in enumerate((28, 66, 108, 146)):
+            name = "%d%s" % (i, "l" if s > 0 else "r")
+            t = math.radians(a)
+            long = (0.2, 0.16, 0.16, 0.2)[i]
+            hip = body.part("hip_" + name, (0.05 - 0.055 * i, s * 0.085, -0.01), (0, 0, s * a))
+            bead(hip, 0.03, (0, 0, 0), "steel_dark", seg=8)
+            up = Vector((long, 0, 0.16))
+            strut(hip, Vector((0, 0.014, 0)), up + Vector((0, 0.01, 0)), 0.018, "storm")
+            strut(hip, Vector((0, -0.014, 0)), up + Vector((0, -0.01, 0)), 0.018, "storm")
+            strut(hip, Vector((0.0, 0, 0.035)), up + Vector((-0.02, 0, 0.0)), 0.014, "gunmetal")
+            hip.beam(up * 0.35, up * 0.75, (0.045, 0.04), "rust", 0.004)
+            knee = hip.part("knee_" + name, up)
+            knee.cyl(0.026, 0.05, axis="y", mat="rust_dark", seg=10, bevel=0)
+            knee.cyl(0.011, 0.06, axis="y", mat="copper", seg=6, bevel=0)
+            foot = Vector((0.1, 0, -0.42))
+            knee.beam((0, 0, 0), foot * 0.55, (0.034, 0.034), "storm", 0.004, (0.8, 0.8))
+            knee.beam(foot * 0.5, foot * 0.97, (0.022, 0.022), "gunmetal", 0, (0.5, 0.5))
+            china(knee, foot * 0.8, foot * 1.06, 0.024, 2, "white", 8, 0.017, None)
+            scuttle(hip, knee, s * a, 0.5 * ((i + (s > 0)) % 2), 12, 13)
+    both(leg)
+
+
+@model("foe_insulator")
+def insulator(m):
+    # The biggest insulator on the moor. Everybody wants to stand under it.
+    body = m.part("body", (0, 0, 0.36))
+    body.bobs(0.012)
+    body.lathe([(0, -0.1), (0.08, -0.1), (0.13, -0.07), (0.15, -0.02), (0.15, 0.07), (0.125, 0.1), (0, 0.1)], mat="rust", seg=18, bevel=0.006)
+    body.lathe([(0.14, -0.012), (0.162, -0.008), (0.162, 0.014), (0.14, 0.018)], (0, 0, -0.03), mat="rust_dark", seg=18)
+    studs(body, [p for p, _a in ring_of(10, 0.135, 18, 0.083)], 0.012, "z", "steel")
+    for y in (-0.055, 0.055):
+        lamp(body, (0.142, y, 0.03), 0.034, (1, y * 4, 0))
+    warning(body, (-0.157, 0, 0.03), 0.055, (0, 0, 180))
+    # China skirts, each one wider than the last.
+    for z, r, high, mat in ((0.1, 0.17, 0.05, "white"), (0.165, 0.25, 0.06, "white"), (0.24, 0.34, 0.07, "white")):
+        body.lathe([(0, 0.01), (r * 0.5, 0.016), (r * 0.72, 0.012), (r * 0.78, -0.006), (r * 0.84, 0.01), (r * 0.94, -0.012), (r, -0.014), (r * 1.01, 0.0), (r * 0.86, high * 0.42), (r * 0.55, high * 0.78), (r * 0.36, high), (0, high)], (0, 0, z), mat=mat, seg=26)
+    # And the big one, like an umbrella.
+    r = 0.455
+    body.lathe([(0, 0.05), (r * 0.3, 0.05), (r * 0.6, 0.028), (r * 0.66, 0.006), (r * 0.72, 0.02), (r * 0.84, -0.004), (r * 0.89, -0.026), (r * 0.93, -0.01), (r * 0.985, -0.034), (r, -0.032), (r * 1.005, -0.014), (r * 0.93, 0.034), (r * 0.78, 0.078), (r * 0.56, 0.116), (r * 0.34, 0.142), (r * 0.25, 0.165), (0, 0.168)], (0, 0, 0.345), mat="white", seg=32)
+    for far, up, thick in ((0.9, 0.395, 0.012), (0.66, 0.445, 0.01), (0.42, 0.479, 0.009)):      # The glaze has run in rings.
+        body.ring(r * far, thick, (0, 0, up), mat="brick", seg=32, sides=5)
+    # Somebody has shot at it before.
+    for a, far, up, wide in ((35, 0.37, 0.424, 0.03), (200, 0.3, 0.455, 0.022), (290, 0.4, 0.404, 0.026)):
+        t = math.radians(a)
+        way = Vector((math.cos(t) * 0.45, math.sin(t) * 0.45, 1)).normalized()
+        body.cyl(wide, 0.01, (math.cos(t) * far, math.sin(t) * far, up), axis=way, mat="rust_dark", seg=7, bevel=0)
+        body.cyl(wide * 0.5, 0.014, (math.cos(t) * far, math.sin(t) * far, up), axis=way, mat="dark", seg=6, bevel=0)
+    # The cap, with a bit of the line still in its clamp.
+    body.lathe([(0, 0), (0.12, 0), (0.125, 0.02), (0.095, 0.045), (0.06, 0.06), (0, 0.06)], (0, 0, 0.505), mat="rust", seg=16, bevel=0.004)
+    both(lambda s: body.box((0.06, 0.016, 0.07), (0, s * 0.03, 0.59), mat="steel_dark", bevel=0.005))
+    body.pipe([(0.03, -0.2, 0.55), (0.0, -0.1, 0.6), (0, 0, 0.605), (0, 0.1, 0.6), (-0.02, 0.19, 0.57), (-0.04, 0.24, 0.5)], 0.014, "copper", 7, 3)
+    luck = random.Random(8)
+    for end in ((0.03, -0.2, 0.55), (-0.04, 0.24, 0.5)):
+        tip = body.part("spark_%d" % (end[1] > 0), end)
+        tip.sways("x", 60, 0.23)
+        spark(tip, 0.05, 6, luck)
+    for i, a in enumerate((45, 135, -135, -45)):
+        t = math.radians(a)
+        hip = body.part("hip_%d" % i, (math.cos(t) * 0.11, math.sin(t) * 0.11, -0.05), (0, 0, a))
+        hip.cyl(0.04, 0.08, axis="y", mat="gunmetal", seg=12)
+        hip.cyl(0.018, 0.095, axis="y", mat="copper", seg=6, bevel=0)
+        lattice(hip, (0.02, 0, 0.0), (0.175, 0, 0.01), 0.065, 0.05, 2, 0.014)
+        knee = hip.part("knee_%d" % i, (0.185, 0, 0.01))
+        knee.cyl(0.034, 0.07, axis="y", mat="rust_dark", seg=12)
+        knee.cyl(0.015, 0.084, axis="y", mat="copper", seg=6, bevel=0)
+        lattice(knee, (0, 0, -0.01), (0.03, 0, -0.245), 0.055, 0.036, 3, 0.013)
+        china(knee, (0.03, 0, -0.235), (0.034, 0, -0.3), 0.038, 2, "white", 10)
+        knee.cyl(0.05, 0.022, (0.034, 0, -0.309), mat="storm", seg=12, r2=0.04, bevel=0.003)
+        scuttle(hip, knee, a, 0.5 * (i % 2), 13, 13)
+
+
+# ---- More of Lights Out ----
+
+@model("foe_geode")
+def geode(m):
+    # Plain rock, with something better in the middle.
+    luck = random.Random(4)
+    body = m.part("body", (-0.02, 0, 0.47))
+    body.bobs(0.01)
+    size = Vector((0.275, 0.3, 0.27))
+    body._shaped([(math.sin(math.pi * i / 9), -math.cos(math.pi * i / 9)) for i in range(10)], 16, (0, 0, 0), (0, 0, 0), "crystal_violet", size * 0.96)
+
+    def out(way, up):
+        return Vector((way.x * (size.x + up), way.y * (size.y + up), way.z * (size.z + up)))
+    ways = spread(30, -1, luck, 0.1)
+    # Where it has started to come open.
+    face = Vector((0.86, 0.3, 0.42)).normalized()
+    gone = [i for i, w in enumerate(ways) if w.normalized().dot(face) > 0.84]
+    crust(body, ways, out, 0.02, ("mine_rock", "mine_rock", "rock_dark"), luck, -0.05, 0.03, {i: luck.uniform(0.02, 0.05) for i in range(0, 30, 4)}, (), 0.006, gone)
+    side = face.cross(Vector((0, 0, 1))).normalized()
+    top = side.cross(face)
+    for i in range(11):
+        a, far = 2.4 * i, 0.03 + 0.033 * math.sqrt(i) * 1.15
+        way = (face + (side * math.cos(a) + top * math.sin(a)) * far * 4.2).normalized()
+        gem(body, out(way, -0.06), way, luck.uniform(0.026, 0.042), luck.uniform(0.11, 0.17), "crystal" if i % 4 == 1 else "crystal_violet", turn=a, bevel=0)
+    for s in (-1, 1):      # Who's in there?
+        way = (face + side * s * 0.19 - top * 0.3).normalized()
+        lamp(body, out(way, 0.045), 0.03, (1, 0.12, 0.1), "rust_dark")
+
+    def limb(s):
+        name = "left" if s > 0 else "right"
+        arm = body.part("arm_" + name, (0.02, s * 0.3, 0.06))
+        arm.swings("y", 12, 0.5 if s > 0 else 0.0)
+        bead(arm, 0.06, (0, 0, 0), "rust_dark", seg=10)
+        elbow = Vector((0.0, s * 0.075, -0.14))
+        arm.beam((0, 0, 0), elbow, (0.08, 0.08), "rust_dark", 0.008)
+        lump(arm, elbow * 0.45 + Vector((0, s * 0.02, 0)), 0.08, "mine_rock", luck, 1.0)
+        fore = arm.part("fore_" + name, elbow)
+        fore.sways("y", 4, 2.3, 0.0 if s > 0 else 0.4)
+        fore.cyl(0.045, 0.1, axis="y", mat="rust", seg=12)
+        fore.beam((0, 0, 0), (0.11, 0, -0.07), (0.065, 0.065), "rust_dark", 0.006)
+        lump(fore, (0.14, 0, -0.085), 0.12, "mine_rock", luck, 0.9)
+        lump(fore, (0.2, s * 0.03, -0.12), 0.065, "rock_dark", luck, 0.9)
+        gem(fore, (0.15, s * 0.02, -0.02), (0.5, s * 0.4, 1), 0.02, 0.11, "crystal_violet", bevel=0)
+        hip = body.part("hip_" + name, (0.0, s * 0.14, -0.2))
+        hip.cyl(0.06, 0.11, axis="y", mat="rust_dark", seg=12)
+        hip.beam((0, 0, 0), (0.025, 0, -0.1), (0.1, 0.1), "rust_dark", 0.008)
+        knee = hip.part("knee_" + name, (0.025, 0, -0.11))
+        knee.cyl(0.048, 0.11, axis="y", mat="rust", seg=12)
+        knee.cyl(0.02, 0.125, axis="y", mat="steel", seg=6, bevel=0)
+        knee.beam((0, 0, 0), (-0.02, 0, -0.1), (0.085, 0.085), "rust_dark", 0.006)
+        foot = knee.part("foot_" + name, (-0.02, 0, -0.1))
+        packed(foot, (0.025, s * 0.01, 0.0), (0.145, 0.115, 0.09), luck, "mine_rock", 9, 0.2, -0.06)
+        stride(hip, knee, foot, 0.0 if s > 0 else 0.5, by=17, lift=28)
+    both(limb)
+    m.joint("muzzle", (0.32, 0, 0.0), on=body)
+
+
+@model("foe_crystal_shard")
+def crystal_shard(m):
+    # Its front is as flat as a mirror, and it keeps turning it towards you.
+    body = m.part("body", (-0.01, 0, 0.2))
+    body.bobs(0.008)
+    body.sways("y", 2, 1.9)
+    line = ((-0.15, -0.03), (-0.19, 0.12), (-0.08, 0.35), (0.06, 0.385), (0.17, 0.2), (0.155, 0.0), (0.03, -0.085))
+
+    def outline(grow, x):
+        return [(x + z * 0.06, y * grow, 0.15 + (z - 0.15) * grow) for y, z in line]
+    body.hull(outline(0.84, 0.115) + outline(1.0, 0.085) + outline(0.9, 0.045), mat="crystal_violet", bevel=0.003)
+    # The light it throws back at you.
+    for at, long, wide in (((0.13, 0.03, 0.21), 0.2, 0.02), ((0.127, -0.012, 0.175), 0.23, 0.008)):
+        body.box((0.006, wide, long), at, (-38, 3, 0), "glow_pale", 0)
+    for y, z, way, r, long, mat in ((0.0, 0.06, (-0.75, 0.0, 0.8), 0.075, 0.33, "crystal_violet"), (0.07, 0.04, (-0.9, 0.5, 0.45), 0.055, 0.24, "crystal"), (-0.07, 0.05, (-0.8, -0.5, 0.6), 0.055, 0.26, "crystal_violet"), (0.03, 0.01, (-1, -0.05, 0.05), 0.05, 0.19, "crystal_violet"), (-0.05, 0.0, (-0.7, -0.6, 0.05), 0.04, 0.16, "crystal")):
+        gem(body, (0.07, y, z), way, r, long, mat, bevel=0.003)
+    lump(body, (0.01, 0, 0.0), 0.105, "mine_rock", random.Random(3), 0.6)
+    for y, z in ((0.05, 0.365), (-0.03, 0.39)):      # Two eyes, looking over the top.
+        body.rod((0.05, y, z - 0.09), (0.09, y, z + 0.02), 0.012, "rust_dark", seg=6)
+        lamp(body, (0.105, y, z + 0.025), 0.022, rim="rust")
+    m.joint("muzzle", (0.17, 0, 0.16), on=body)
+    for i, a in enumerate((50, 130, -130, -50)):
+        t = math.radians(a)
+        hip = body.part("hip_%d" % i, (math.cos(t) * 0.07, math.sin(t) * 0.08, -0.005), (0, 0, a))
+        bead(hip, 0.028, (0, 0, 0), "rust_dark", seg=8)
+        hip.beam((0, 0, 0), (0.1, 0, 0.045), (0.034, 0.034), "rust", 0.004)
+        knee = hip.part("knee_%d" % i, (0.105, 0, 0.047))
+        bead(knee, 0.026, (0, 0, 0), "rust_dark", seg=8)
+        gem(knee, (-0.002, 0, 0.02), (0.17, 0, -1), 0.027, 0.264, "crystal_violet", tip=0.55, bevel=0)
+        scuttle(hip, knee, a, 0.5 * (i % 2), 18, 20)
+
+
+@model("foe_cave_moth")
+def cave_moth(m):
+    # As big as a door, and quite as soft. It eats cable insulation, and light.
+    luck = random.Random(6)
+    body = m.part("body", (-0.02, 0, 0.5), (0, -20, 0))
+    body.sways("y", 5, 1.1)
+    skin = Spine([(-0.26, -0.02, 0.012, 0.012), (-0.2, -0.015, 0.05, 0.05), (-0.1, -0.005, 0.07, 0.07), (-0.02, 0.0, 0.065, 0.066), (0.06, 0.01, 0.088, 0.09), (0.13, 0.015, 0.06, 0.062), (0.15, 0.016, 0.03, 0.03)])
+    skin.fill(body, "rust_dark", 12, 2)
+    for t in (0.9, 1.5, 2.1, 2.7):
+        skin.strap(body, t, 0.01, "bone", 0.001, count=12)
+    # A ruff like an old fur collar.
+    for t, count, long, lean in ((5.0, 13, 0.1, 0.35), (4.5, 13, 0.11, 0.55), (4.0, 12, 0.11, 0.45)):
+        for i in range(count):
+            a = 360 * (i + 0.5 * (t == 4.5)) / count
+            out = (skin.spot(t, a, 0.1) - skin.spot(t, a, 0)).normalized()
+            shingle(body, skin.spot(t, a, 0.0), Vector((-1, 0, 0)) + out * lean, out, 0.055, long * luck.uniform(0.85, 1.15), 0.014, "bone" if (i + int(t * 2)) % 3 else "driftwood")
+
+    head = body.part("head", (0.155, 0, 0.02), (0, 20, 0))
+    head.sways("z", 6, 2.1)
+    head.ball(0.055, (0, 0, 0), mat="driftwood", squash=(0.9, 1.05, 0.95), seg=12)
+    for s in (-1, 1):
+        lamp(head, (0.022, s * 0.045, 0.012), 0.034, (0.72, s * 0.7, 0.1), "rust")
+        # Feelers like television aerials.
+        feeler = head.part("feeler_" + ("left" if s > 0 else "right"), (0.01, s * 0.022, 0.045), (s * -24, 18, s * 14))
+        feeler.sways("y", 9, 0.8, 0.0 if s > 0 else 0.3)
+        feeler.pipe([(0, 0, 0), (0.05, s * 0.02, 0.1), (0.12, s * 0.03, 0.17)], 0.006, "brass", 5, 2, r2=0.003)
+        for i in range(6):
+            t = 0.3 + i * 0.13
+            at = Vector((0.12 * t * t + 0.03 * t, s * 0.03 * t, 0.19 * t - 0.02 * t * t))
+            w = 0.05 * math.sin(math.pi * (0.25 + 0.65 * i / 6))
+            feeler.rod(at + Vector((0.008, -w, 0.016)), at, 0.0035, "brass", seg=4)
+            feeler.rod(at, at + Vector((0.008, w, 0.016)), 0.0035, "brass", seg=4)
+    # A tongue like a watch spring.
+    line = []
+    for i in range(15):
+        a, r = math.radians(90 - i * 42), 0.038 - 0.0022 * i
+        line.append((0.06 + math.cos(a) * r, 0, -0.06 + math.sin(a) * r))
+    head.pipe([(0.03, 0, -0.01)] + line, 0.007, "copper", 5, 1, r2=0.004)
+    m.joint("muzzle", (0.1, 0, -0.06), on=head)
+
+    def wing(s):
+        side = "left" if s > 0 else "right"
+
+        def panel(p, outline, eye_at, eye_r, ribs, z):
+            # Old canvas on wire, with a pair of eyes painted on to frighten bats.
+            edge = [(x, s * y) for x, y in outline]
+            cx, cy = sum(x for x, _ in edge) / len(edge), sum(y for _, y in edge) / len(edge)
+            p.slab(edge, 0.009, (0, 0, z), mat="wood_dark", bevel=0)
+            p.slab([(cx + (x - cx) * 0.86, cy + (y - cy) * 0.86) for x, y in edge], 0.0125, (0, 0, z), mat="canvas", bevel=0)
+            p.slab([(cx + (x - cx) * 0.62, cy + (y - cy) * 0.62) for x, y in edge], 0.016, (0, 0, z), mat="bone", bevel=0)
+            for r, mat, thick in ((1.0, "rust_dark", 0.02), (0.72, "glow_amber", 0.024), (0.36, "black", 0.028)):
+                p.cyl(eye_r * r, thick, (eye_at[0], s * eye_at[1], z), mat=mat, seg=12, bevel=0)
+            for x, y in ribs:
+                p.rod((0, 0, z), (x, s * y, z), 0.0095, "rust_dark", r2=0.005, seg=5)
+        fore = body.part("wing_" + side, (0.07, s * 0.05, 0.06), (s * 20, 10, 0))
+        fore.sways("x", 22 * s, 0.5)
+        panel(fore, [(0.02, 0.0), (0.09, 0.14), (0.13, 0.3), (0.13, 0.42), (0.08, 0.475), (0.0, 0.45), (-0.05, 0.38), (-0.11, 0.3), (-0.13, 0.18), (-0.1, 0.04), (-0.05, 0.0)], (0.02, 0.3), 0.062, ((0.12, 0.41), (0.0, 0.43), (-0.1, 0.27)), 0.0)
+        hind = body.part("hind_" + side, (-0.01, s * 0.045, 0.045), (s * 13, 6, 0))
+        hind.sways("x", 20 * s, 0.5, 0.1)
+        panel(hind, [(0.02, 0.0), (0.03, 0.12), (0.0, 0.24), (-0.06, 0.32), (-0.14, 0.33), (-0.2, 0.28), (-0.26, 0.3), (-0.27, 0.2), (-0.22, 0.09), (-0.12, 0.01)], (-0.11, 0.2), 0.045, ((-0.08, 0.3), (-0.24, 0.26)), -0.012)
+        for i, (x, back) in enumerate(((0.1, 0.05), (0.05, -0.01), (0.0, -0.06))):
+            leg = body.part("leg_%d_%s" % (i, side), (x, s * 0.035, -0.06), (0, 20, 0))
+            leg.sways("y", 9, 0.9, 0.2 * i + (0.1 if s > 0 else 0))
+            leg.pipe([(0, 0, 0.01), (back * 0.4 + 0.02, s * 0.05, -0.05), (back, s * 0.045, -0.12), (back + 0.03, s * 0.05, -0.16)], 0.009, "rust_dark", 5, 2, r2=0.004)
+    both(wing)

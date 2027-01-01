@@ -18,14 +18,16 @@ const SHOTS := {
 ## By what did it.
 const HITS := {
 	"ballistic": "hit_metal", "explosive": "blast", "energy": "hit_energy", "chemical": "hit_acid",
-	"acid": "hit_acid", "burnt": "hit_acid", "bumped": "hit_bump", "overheated": "too_hot",
+	"acid": "hit_acid", "burnt": "hit_acid", "bumped": "hit_bump", "overheated": "too_hot", "soaked": "splash",
 }
-const LAID := {"fire": "lay_fire", "acid": "lay_acid", "smoke": "lay_smoke", "oil": "lay_oil", "mine": "lay_mine"}
+const LAID := {"fire": "lay_fire", "acid": "lay_acid", "smoke": "lay_smoke", "oil": "lay_oil", "mine": "lay_mine", "web": "shot_gloop"}
 ## Oil has no sound here, because laying it makes one.
 const TRICKS := {
 	"smoke": "shot_mortar", "mine": "shot_mortar", "decoy": "shot_mortar", "winch": "winch", "pulse": "shot_zap", "oil": "", "dome": "dome",
 	"flush": "flush", "turbo": "jets", "jump": "jets", "anchor": "anchor", "ram": "jets", "overdrive": "overdrive", "mend": "repair",
 }
+## What an area does, when it comes round.
+const ROUND := {"tide": "splash", "storm": "jets", "rain": "shot_spray", "eruption": "blast", "wires": "shot_zap"}
 const DRIVES := {"legs": "step_legs", "wheels": "step_wheels", "tracks": "step_tracks", "hover": "step_hover", "air": "step_air"}
 ## Those that are heard once a tile. The others run until the machine stops.
 const STEPS: Array[String] = ["step_legs", "step_lads"]
@@ -33,6 +35,7 @@ const STEPS: Array[String] = ["step_legs", "step_lads"]
 const EVENTS := {
 	"blocked": "hit_blocked", "wrecked": "wrecked", "overheated": "too_hot", "crushed": "tree_falls", "felled": "tree_falls", "jumped": "shot_zap",
 	"collided": "hit_bump", "drowned": "splash", "burst": "blast", "opened": "cache", "woke": "wakes", "arrived": "arrives", "hatched": "wakes",
+	"fell": "wrecked", "grew": "wakes", "popped": "hit_energy", "bubbled": "dome", "dodged": "step_air", "slid": "step_air", "returned": "shot_zap", "freed": "hit_metal", "learnt": "wakes",
 	"turned": "hungry", "took": "picked_up", "stole": "stolen", "mended": "repair", "survived": "dome",
 }
 
@@ -47,6 +50,7 @@ static func event(e: Dictionary) -> String:
 		"fired": return shot(e.shape, e.kind)
 		"hit": return HITS.get(e.how, "hit_metal") if e.amount > 0 else "hit_blocked"
 		"laid": return LAID.get(e.what, "")
+		"came_round": return ROUND.get(e.what, "")
 		"used": return TRICKS.get(e.trick, "")
 		"dropped": return "drop_rare" if Kit.one(e.piece).get("rare", false) else "drop"
 	return EVENTS.get(e.type, "")

@@ -7,13 +7,13 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Arc Welder", "any gun" },
+		{ "any light", "Prototype", "Flat Pack" },
 		{ "any heavy", "any light", "any gun", "any fixed" },
-		{ "The Foreman", "any fixed", "any gun", "any helper" },
+		{ "The Foreman", "any fixed", "Prototype", "Safety Officer" },
 	},
 	tier = 3,
 	alarm = 18,
 	hunters = { "Arc Welder", "any light" },
 	pay = 0,
-	tough = 20,
+	tough = 10,
 })

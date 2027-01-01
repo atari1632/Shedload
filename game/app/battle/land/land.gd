@@ -18,7 +18,9 @@ const ROUND := 2
 ## Where the lines of the grid are in a tile.
 const LINES: Array[float] = [0.0, 0.06, 0.14, 0.3, 0.5, 0.7, 0.86, 0.94]
 ## The marks, as `marks.gdshaderinc` has them.
-enum { REACH = 1, DANGER = 2, PICKED = 4, AIMS = 8, COVERED = 16, PATH = 32, HOVER = 64, FAR_EDGE = 128 }
+enum { REACH = 1, DANGER = 2, PICKED = 4, AIMS = 8, COVERED = 16, PATH = 32, HOVER = 64, FAR_EDGE = 128, SAFE = 256 }
+## How far down a gap goes, in ledges.
+const GAP := -4.4
 
 var growth := Growth.new()
 var cut := Cut.new()
@@ -77,7 +79,7 @@ func build(field: Field) -> void:
 	_ground.mesh = skin(_size, lie)
 	_water.mesh = _sheet()
 	_water.visible = _water.mesh != null
-	var picture := Image.create_empty(_size.x, _size.y, false, Image.FORMAT_R8)
+	var picture := Image.create_empty(_size.x, _size.y, false, Image.FORMAT_RG8)
 	_marked = ImageTexture.create_from_image(picture)
 	for material: ShaderMaterial in [_earth, _river]:
 		material.set_shader_parameter("marked", _marked)
@@ -102,7 +104,12 @@ func kind(cell: Vector2i) -> int:
 	return _kinds[_index(cell)] if _on_it(cell) else 0
 
 
-## 1 on a ledge, 0 below one, and -1 on a ramp.
+## What the water here is painted with.
+func water_paint() -> Material:
+	return _river
+
+
+## 1 on a ledge, 0 below one, and -1 on a ramp. A gap is a long way below either.
 func top_of(cell: Vector2i) -> float:
 	return -1.0 if _ramps.has(cell) else (_tops[_index(cell)] if _on_it(cell) else 0.0)
 
@@ -124,7 +131,7 @@ func _survey() -> void:
 			var at := _index(cell)
 			var near := cell.clamp(Vector2i.ZERO, _size - Vector2i.ONE)
 			var ground := _field.ground(near)
-			var top := 1.0 if _field.high(near) else 0.0
+			var top := 1.0 if _field.high(near) else GAP if _field.gap(near) else 0.0
 			if cell == near and _field.ramp(cell):
 				for way in 4:
 					if _field.high(cell + Compass.ahead(way)):
@@ -150,7 +157,7 @@ func _survey() -> void:
 	_earth.set_shader_parameter("corner", Vector2(-ROUND, -ROUND))
 
 
-## How high one tile is at some place on it: 0 or 1, or on the way up a ramp.
+## How high one tile is at some place on it, in ledges, or on the way up a ramp.
 func _top(cell: Vector2i, p: Vector2) -> float:
 	if _ramps.has(cell):
 		return clampf((p - Vector2(cell) - Vector2(0.5, 0.5)).dot(_ramps[cell]) + 0.5, 0.0, 1.0)
@@ -236,6 +243,13 @@ static func skin(size: Vector2i, height: Callable) -> ArrayMesh:
 	return _sheet_of(points, normals, indices)
 
 
+## A flat sheet over all of it, with the map's own tiles under it.
+static func flat(size: Vector2i) -> ArrayMesh:
+	var points := PackedVector3Array([Vector3(-RIM, 0, -RIM), Vector3(size.x + RIM, 0, -RIM), Vector3(size.x + RIM, 0, size.y + RIM), Vector3(-RIM, 0, size.y + RIM)])
+	var normals := PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP])
+	return _sheet_of(points, normals, PackedInt32Array([0, 1, 2, 0, 2, 3]))
+
+
 static func _sheet_of(points: PackedVector3Array, normals: PackedVector3Array, indices: PackedInt32Array) -> ArrayMesh:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -279,9 +293,9 @@ func _sheet() -> ArrayMesh:
 # ---- What's marked on it ----
 
 func mark(field: Field) -> void:
-	var dots := PackedByteArray()
+	var dots := PackedInt32Array()
 	dots.resize(_size.x * _size.y)
-	for each: Array in [[field.reach, REACH], [field.danger, DANGER], [field.picked_out, PICKED], [field.aims, AIMS], [field.covered, COVERED]]:
+	for each: Array in [[field.reach, REACH], [field.danger, DANGER], [field.picked_out, PICKED], [field.aims, AIMS], [field.covered, COVERED], [field.safe, SAFE]]:
 		for cell: Vector2i in each[0]:
 			if field.has(cell):
 				dots[cell.y * _size.x + cell.x] |= each[1]
@@ -297,4 +311,9 @@ func mark(field: Field) -> void:
 		for x in _size.x:
 			if dots[y * _size.x + x] != 0 and field.feature(Vector2i(x, y)) == 3:
 				dots[y * _size.x + x] = 0
-	_marked.update(Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_R8, dots))
+	var halves := PackedByteArray()
+	halves.resize(dots.size() * 2)
+	for i in dots.size():
+		halves[i * 2] = dots[i] & 255
+		halves[i * 2 + 1] = dots[i] >> 8
+	_marked.update(Image.create_from_data(_size.x, _size.y, false, Image.FORMAT_RG8, halves))

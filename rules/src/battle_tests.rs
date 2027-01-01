@@ -365,7 +365,8 @@ fn enemies_do_exactly_what_they_showed() {
     let mut looked = 0;
     many(60, |b, action, events| {
         if action == Action::EndTurn {
-            if let Some(b) = before.take() {
+            // The last battle may have been left unfinished, and this one started by waiting.
+            if let Some(b) = before.take().filter(|last| last.turn <= b.turn) {
                 let (_, shown) = b.forecast();
                 assert_eq!(events[..shown.len()], shown[..]);
                 looked += usize::from(!shown.is_empty());
@@ -1136,7 +1137,7 @@ fn every_enemy_does_something() {
             }
             lost += full - b.mech().map_or(0, |m| m.armour.iter().sum::<i32>());
         }
-        let helps = foe.attack.is_none() && foe.rig.is_none() && !foe.scavenged && foe.hatches.is_empty();
+        let helps = foe.attack.is_none() && foe.rig.is_none() && !foe.scavenged && foe.hatches.is_empty() && foe.grows.is_empty();
         assert_eq!(lost > 0, !helps, "{}", foe.name);
     }
 }
@@ -1205,7 +1206,7 @@ fn armour_can_favour_a_side_or_a_kind_of_damage() {
     let hurt = |change: &dyn Fn(&mut Rig), from: Option<Dir>, kind: Damage| {
         let mut b = changed(&OPEN, RIG, at(4, 2), &[], |r| change(r));
         let full = b.rig.armour();
-        b.hurt(MECH, Blow { amount: 40, how: How::Shot(kind), pierce: 0, quiet: false }, from);
+        b.hurt(MECH, Blow::plain(40, How::Shot(kind)), from);
         full.iter().sum::<i32>() - b.mech().unwrap().armour.iter().sum::<i32>()
     };
     let (ahead, behind, left) = (Some(Dir::East), Some(Dir::West), Some(Dir::North));
@@ -1333,7 +1334,7 @@ fn a_pulse_switches_off_whoever_is_close() {
 
 #[test]
 fn a_dome_an_anchor_and_a_repair_arm_keep_it_standing() {
-    let blow = Blow { amount: 50, how: How::Shot(Damage::Ballistic), pierce: 0, quiet: false };
+    let blow = Blow::plain(50, How::Shot(Damage::Ballistic));
     let mut b = with(Trick::Dome, 40, 0, &OPEN, at(4, 2), &[]);
     let full = b.mech().unwrap().armour[0];
     press(&mut b, way(Dir::East));
@@ -1421,3 +1422,6 @@ fn the_mech_goes_round_a_mine() {
     let reach = b.reach().unwrap();
     assert!(reach.cost(at(3, 1), Dir::East).is_some() && reach.cost(at(4, 1), Dir::East).is_none());
 }
+
+#[path = "twist_tests.rs"]
+mod twists;

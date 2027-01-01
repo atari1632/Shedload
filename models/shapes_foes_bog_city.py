@@ -1258,3 +1258,552 @@ def number_nine(m):
     bead(pole, 0.0125, (-0.578, 0, 0.104), "glow_cyan", seg=7, rows=5)
     pole.pipe([(-0.55, 0, 0.06), (-0.57, 0.02, -0.02), (-0.56, 0.03, -0.14), (-0.545, 0.03, -0.2)], 0.004, "rope", 4, 3)
     m.joint("muzzle", (face + 0.15, 0, 0.4), on=tram)
+
+
+# ---- They come apart, grow up or hold on ----
+
+@model("foe_frogspawn")
+def frogspawn(m):
+    # A bathful. One of them is a lot further on than the others.
+    for s in (-1, 1):
+        for x in (-0.2, 0.2):
+            m.pipe([(x, s * 0.15, 0.09), (x * 1.12, s * 0.2, 0.06), (x * 1.2, s * 0.21, 0.015)], 0.017, "iron", 6, 3)
+            bead(m, 0.026, (x * 1.2, s * 0.212, 0.02), "iron", (1.2, 1, 0.75), seg=7, rows=4)
+    tub = [(0, 0.045), (0.2, 0.045), (0.255, 0.075), (0.285, 0.15), (0.3, 0.225), (0.285, 0.225), (0.268, 0.155), (0.0, 0.15)]
+    m._shaped(tub, 24, (0, 0, 0), (0, 0, 0), "rust", (1.28, 0.95, 1))
+    m._shaped([(0.302, 0.205), (0.322, 0.215), (0.322, 0.236), (0.3, 0.244), (0.283, 0.236), (0.283, 0.215)], 24, (0, 0, 0), (0, 0, 0), "rust_dark", (1.28, 0.95, 1))
+    m._shaped([(0.29, 0.13), (0.299, 0.135), (0.301, 0.158), (0.294, 0.163)], 24, (0, 0, 0), (0, 0, 0), "rust_dark", (1.28, 0.95, 1))
+    m._shaped([(0, 0.19), (0.288, 0.19), (0.28, 0.2), (0, 0.203)], 24, (0, 0, 0), (0, 0, 0), "acid", (1.28, 0.95, 1))
+    m.pipe([(0.36, 0.0, 0.2), (0.42, 0.0, 0.19), (0.425, 0.0, 0.235), (0.385, 0.0, 0.245)], 0.013, "brass", 6, 3)
+    m.pipe([(-0.24, -0.2, 0.235), (-0.27, -0.25, 0.2), (-0.262, -0.255, 0.12)], 0.016, "acid", 6, 3, r2=0.01)
+    luck = random.Random(6)
+    spots = [(0.24, 0.06, 0.245, 0.075), (0.2, -0.13, 0.245, 0.08), (0.05, 0.19, 0.245, 0.078), (0.02, -0.2, 0.245, 0.07), (-0.16, 0.16, 0.25, 0.085),
+             (-0.17, -0.15, 0.25, 0.085), (-0.29, 0.01, 0.245, 0.08), (-0.18, 0.02, 0.345, 0.08), (0.13, 0.13, 0.33, 0.068), (0.16, -0.03, 0.3, 0.062)]
+    for i, (x, y, z, r) in enumerate(spots):
+        egg = m.part("egg_%d" % i, (x, y, z))
+        egg.sways("xy"[i % 2], 6, 1.5 + 0.13 * i, i * 0.17)
+        bead(egg, r, (0, 0, 0), "glass_clear", seg=12, rows=8)
+        # A tadpole, curled up, with one eye open.
+        turn = luck.uniform(-50, 50) if x > -0.1 else luck.uniform(-120, 120)
+
+        def young(p, r=r):
+            sweep(p, [(r * 0.42, 0, 0, r * 0.14), (r * 0.2, 0, r * 0.1, r * 0.4, r * 0.36), (-r * 0.22, r * 0.12, r * 0.05, r * 0.26), (-r * 0.4, r * 0.34, -r * 0.1, r * 0.13), (-r * 0.16, r * 0.56, -r * 0.18, r * 0.05)], "toad_dark", 7, 2)
+            for s in (-1, 1):
+                bead(p, r * 0.16, (r * 0.44, s * r * 0.26, r * 0.28), "glow_red", seg=7, rows=5)
+        spare(egg, young, (0, 0, 0), (0, 0, turn))
+    # The big one, which is a toad with its knees up.
+    big = m.part("big", (0.01, 0.0, 0.335))
+    big.sways("y", 5, 2.1)
+    big.ball(0.155, mat="glass_clear", squash=(1, 1, 0.97), seg=20)
+    bead(big, 0.1, (-0.015, 0, -0.02), "toad", (1.05, 1.1, 0.88), seg=14, rows=8)
+    for s in (-1, 1):
+        bead(big, 0.034, (0.05, s * 0.05, 0.065), "toad_dark", seg=9, rows=6)
+        bead(big, 0.027, (0.066, s * 0.056, 0.072), "glow_red", seg=9, rows=6)
+        bead(big, 0.045, (-0.03, s * 0.09, -0.04), "toad_dark", (1.4, 0.7, 1), (0, 30, 0), 9, 6)
+        bead(big, 0.022, (0.06, s * 0.07, -0.075), "toad_dark", (1.5, 1, 0.8), seg=7, rows=5)
+    big.pipe([(0.06, -0.06, 0.005), (0.09, 0, -0.012), (0.06, 0.06, 0.005)], 0.0075, "acid", 5, 3)
+
+
+def goo(p, r, high, seed, seg=26):
+    """A heap of slime, `r` across the middle and `high` tall, whose foot runs out over the ground. There's acid running
+    down it, and more round its foot."""
+    luck = random.Random(seed)
+    a1, a2 = luck.uniform(0, 6), luck.uniform(0, 6)
+    rows = [(1.5, 0.0, 0.16), (1.48, 0.045, 0.15), (1.2, 0.11, 0.1), (1.05, 0.26, 0.05), (1.0, 0.45, 0.03), (0.9, 0.64, 0.03), (0.68, 0.84, 0.02), (0.36, 0.965, 0.0)]
+
+    def spot(a, z, grow=0.0):
+        """A point on it: which way, and how far up, from 0 to 1."""
+        k = next(k for k in range(len(rows) - 1) if z <= rows[k + 1][1] or k == len(rows) - 2)
+        (w0, z0, n0), (w1, z1, n1) = rows[k], rows[k + 1]
+        f = (z - z0) / (z1 - z0)
+        w = (w0 + (w1 - w0) * f) * (1 + (n0 + (n1 - n0) * f) * (0.6 * math.sin(3 * a + a1) + 0.5 * math.sin(5 * a + a2)))
+        return Vector((math.cos(a) * (r * w + grow), math.sin(a) * (r * w + grow), z * high + grow * z))
+
+    def skin(heights, mat, grow, top, low):
+        """What's between some heights, which can change as it goes round."""
+        points = [Vector((0, 0, low))]
+        for z in heights:
+            points += [spot(math.tau * k / seg, z(math.tau * k / seg) if callable(z) else z, grow) for k in range(seg)]
+        points.append(Vector((0, 0, top)))
+        faces = [(0, 1 + (k + 1) % seg, 1 + k) for k in range(seg)]
+        for i in range(len(heights) - 1):
+            faces += [(1 + i * seg + k, 1 + i * seg + (k + 1) % seg, 1 + (i + 1) * seg + (k + 1) % seg, 1 + (i + 1) * seg + k) for k in range(seg)]
+        last = 1 + (len(heights) - 1) * seg
+        faces += [(len(points) - 1, last + k, last + (k + 1) % seg) for k in range(seg)]
+        p._solid(points, faces, (0, 0, 0), (0, 0, 0), mat, 0)
+    skin([0.0, 0.045, 0.1], "acid", 0.0, high * 0.1, 0.0)
+    skin([0.06, 0.13, 0.26, 0.45, 0.64, 0.84, 0.965], "green", 0.0, high, high * 0.05)
+
+    def hem(a):
+        # It runs further down in some places than others, but not over its face.
+        front = max(0.0, math.cos(a)) ** 2
+        return 0.72 - 0.2 * (0.5 + 0.5 * math.sin(4 * a + a2)) ** 2 - 0.12 * (0.5 + 0.5 * math.sin(7 * a + a1)) + 0.12 * front
+    skin([hem, lambda a: hem(a) + 0.03, lambda a: (hem(a) + 0.9) / 2, 0.9, 0.97], "acid", r * 0.06, high * 1.03, high * 0.6)
+
+
+def face(p, r, high, turn=0, grin=1.0):
+    """An eye with a heavy lid, and a mouth full of slime, on the front of a heap of it."""
+    def put(q):
+        eye = Vector((r * 0.86, 0, high * 0.64))
+        lamp(q, eye, r * 0.32, (0.95, 0, 0.3), "rust_dark")
+        q._shaped([(r * 0.47, -r * 0.04), (r * 0.46, r * 0.16), (r * 0.3, r * 0.33), (0, r * 0.4)], 12, eye + Vector((-r * 0.1, 0, r * 0.1)), (0, -22, 0), "toad", (0.9, 1, 1))
+        bead(q, r * 0.56 * grin, (r * 0.84, 0, high * 0.31), "black", (0.5, 1.0, 0.46), seg=12, rows=7)
+        for i in (-1, 0, 1):      # Teeth, or the last thing it ate.
+            q.rod((r * 1.08 - abs(i) * r * 0.1, i * r * 0.22 * grin, high * 0.33 + r * 0.19 * grin), (r * 1.1 - abs(i) * r * 0.1, i * r * 0.22 * grin, high * 0.33 - r * 0.06), r * 0.075, "bone", r2=r * 0.02, seg=5)
+    spare(p, put, (0, 0, 0), (0, 0, turn))
+
+
+def two_halves(m, k, seed, junk):
+    """Two heaps of slime that are already on their way apart. `k` is how big, beside a Slime."""
+    body = m.part("body")
+    body.bobs(0.008 * k)
+    halves = []
+    for i, (s, r, high) in enumerate(((1, 0.158, 0.44), (-1, 0.15, 0.37))):
+        half = body.part("half_%d" % i, (-0.01 * k + 0.03 * k * i, s * 0.185 * k, 0))
+        half.sways("x", -5 * s, 1.9)
+        half.swings("y", 9, 0.5 * i)
+        goo(half, r * k, high * k, seed + i)
+        face(half, r * k, high * k, -s * 6, 1.1 - 0.15 * i)
+        halves.append(half)
+        for j in range(4):      # Drops that have come up like warts.
+            a, z = math.radians(100 + 62 * j + 25 * i), (0.35, 0.62, 0.5, 0.72)[j]
+            out = r * k * (1.02 - max(0, z - 0.5) * 0.9)
+            bead(half, r * k * (0.2, 0.14, 0.17, 0.12)[j], (math.cos(a) * out, math.sin(a) * out, high * k * z), "acid", seg=8, rows=6)
+    # What's still holding them together. It's stretching.
+    for x, z, r in ((0.05, 0.05, 0.034), (-0.06, 0.1, 0.03), (0.02, 0.19, 0.022), (-0.03, 0.27, 0.014)):
+        sweep(body, [(x * k, 0.13 * k, (z + 0.015) * k, r * 1.9 * k), (x * k, 0.05 * k, (z - 0.004) * k, r * 0.95 * k), (x * k, -0.05 * k, (z - 0.008) * k, r * 0.9 * k), (x * k, -0.13 * k, (z + 0.01) * k, r * 1.9 * k)], "acid", 8, 2)
+    if junk:
+        a, b = halves
+        plate = [(-0.07, -0.055), (0.07, -0.05), (0.06, 0.055), (-0.02, 0.06), (-0.075, 0.03)]
+        a.slab(plate, 0.018, (-0.11, 0.1, 0.22), (70, 0, 38), mat="rust", bevel=0.004)
+        studs(a, [(-0.145, 0.115, 0.255), (-0.1, 0.145, 0.25)], 0.012, (-0.5, 0.8, 0.3), "steel")
+        a.cyl(0.055, 0.03, (0.02, 0.03, 0.43), (24, 18, 0), mat="rust_dark", seg=8, bevel=0.004)
+        a.cyl(0.022, 0.042, (0.02, 0.03, 0.43), (24, 18, 0), mat="dark", seg=8, bevel=0)
+        a.gear(0.07, 0.024, 9, (-0.03, 0.155, 0.1), (78, 0, 10), mat="iron")
+        b.cyl(0.042, 0.11, (-0.09, -0.06, 0.28), (20, -60, 20), mat="rust", seg=12, bevel=0.004)
+        b.cyl(0.044, 0.016, (-0.118, -0.069, 0.297), (20, -60, 20), mat="steel", seg=12, bevel=0)
+        b.limb((0.0, -0.16, 0.1), (0.05, -0.2, 0.19), 0.013, "bone", seg=7)
+        for d in (-0.012, 0.012):
+            bead(b, 0.018, (0.05 + d, -0.2, 0.196), "bone", seg=7, rows=5)
+        b.pipe([(-0.03, 0.02, 0.35), (-0.05, 0.03, 0.42), (-0.02, 0.05, 0.46), (0.02, 0.06, 0.44)], 0.011, "rubber", 6, 3)
+    m.joint("muzzle", (0.28 * k, 0, 0.15 * k), on=body)
+
+
+@model("foe_slime")
+def slime(m):
+    # What came out of the overflow. There are bits of its dinner in it.
+    two_halves(m, 1.0, 3, True)
+
+
+@model("foe_slimelet")
+def slimelet(m):
+    two_halves(m, 0.62, 12, False)
+
+
+@model("foe_drip")
+def last_drip(m):
+    # One heap, drawn up into a point, because it's trying to look bigger.
+    body = m.part("body")
+    body.bobs(0.006)
+    body.swings("y", 10)
+    goo(body, 0.088, 0.19, 5, 20)
+    face(body, 0.092, 0.17, 0, 1.0)
+    tip = body.part("tip", (0, 0, 0.15))
+    tip.sways("y", 12, 1.1)
+    sweep(tip, [(0, 0, 0, 0.05), (-0.006, 0, 0.05, 0.032), (-0.02, 0, 0.09, 0.016), (-0.045, 0, 0.112, 0.005)], "acid", 9, 2)
+    m.joint("muzzle", (0.13, 0, 0.07), on=body)
+
+
+@model("foe_leech")
+def leech(m):
+    # A hose with a mouth. The hooks are so that it needn't keep introducing itself.
+    line = [(-0.45, 0.045, 0.022), (-0.37, 0.062, 0.046), (-0.27, 0.082, 0.068), (-0.16, 0.1, 0.086), (-0.05, 0.118, 0.098), (0.055, 0.158, 0.102), (0.135, 0.235, 0.1), (0.195, 0.325, 0.097), (0.27, 0.39, 0.096), (0.355, 0.395, 0.098)]
+    spots = [Vector((x, 0, z)) for x, z, _ in line]
+    piece, pivot = m, Vector((0, 0, 0))
+    # It's made from the middle outwards, so that both ends can wriggle.
+    middle = m.part("middle", spots[4])
+    for name, order in (("back", range(3, -1, -1)), ("front", range(4, 9))):
+        piece, pivot = middle, spots[4]
+        for step, i in enumerate(order):
+            a, b = spots[i], spots[i + 1]
+            r0, r1 = line[i][2], line[i + 1][2]
+            if step and step % 2 == (0 if name == "back" else 1):
+                turn = b if name == "back" else a
+                piece = piece.part("%s_%d" % (name, step), turn - pivot)
+                piece.sways("z", 9 if name == "back" else 7, 1.5, 0.2 * step if name == "back" else -0.15 * step)
+                pivot = turn
+            way, long = (b - a).normalized(), (b - a).length
+            for h in (0, 1):      # Two rings to each step.
+                c = a.lerp(b, 0.25 + 0.5 * h) - pivot
+                r = r0 + (r1 - r0) * (0.25 + 0.5 * h)
+                piece.lathe([(0, -long * 0.32), (r * 0.8, -long * 0.32), (r * 1.02, -long * 0.1), (r * 1.02, long * 0.1), (r * 0.8, long * 0.32), (0, long * 0.32)], c, axis=way, mat="bog_purple" if h else "rust_dark", seg=14)
+            up = Vector((-way.z, 0, way.x))
+            for s in (-1, 1):      # Sores down its back.
+                bead(piece, r0 * 0.16, a.lerp(b, 0.75) - pivot + up * r1 * 0.9 + Vector((0, s * r1 * 0.42, 0)), "orange", (1, 1, 0.8), seg=6, rows=4)
+    bead(middle, 0.1, (0, 0, 0), "bog_purple", seg=14, rows=8)
+    # Somebody else's oil, in a jar.
+    middle.cyl(0.05, 0.025, (-0.02, 0, 0.095), mat="iron", seg=12, bevel=0)
+    middle.lathe([(0.041, 0.105), (0.041, 0.165), (0.03, 0.19), (0, 0.192)], (-0.02, 0, 0), mat="glass_clear", seg=14)
+    middle.cyl(0.032, 0.06, (-0.02, 0, 0.133), mat="red", seg=12, bevel=0)
+    middle.cyl(0.026, 0.02, (-0.02, 0, 0.196), mat="iron", seg=10, bevel=0)
+    # The front end.
+    head = piece.part("head", spots[9] - pivot, (0, 6, 0))
+    head.sways("y", 7, 1.3)
+    head.lathe([(0.09, -0.03), (0.108, 0.0), (0.135, 0.045), (0.142, 0.07), (0.128, 0.085), (0.11, 0.07), (0.085, 0.03), (0, 0.01)], axis="x", mat="rust", seg=20)
+    head.ring(0.133, 0.019, (0.075, 0, 0), axis="x", mat="pink", seg=20, sides=6)
+    head.lathe([(0.108, 0.045), (0.07, 0.025), (0, 0.02)], axis="x", mat="dark", seg=16)
+    bead(head, 0.042, (0.018, 0, 0), "glow_red", (0.6, 1, 1), seg=10, rows=6)
+    for count, r, long, base in ((12, 0.108, 0.05, 0.072), (8, 0.076, 0.042, 0.04)):
+        for (y, z, _), a in ring_of(count, r, 15):
+            inward = Vector((0.6, -math.cos(math.radians(a)), -math.sin(math.radians(a)))).normalized()
+            head.rod((base - 0.008, y, z), Vector((base, y, z)) + inward * long, 0.0125, "bone", r2=0.002, seg=5)
+    for a in (35, 145, 215, 325):      # The hooks.
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        head.pipe([(x, c * r, s * r) for x, r in ((-0.02, 0.1), (0.01, 0.15), (0.075, 0.192), (0.15, 0.19), (0.195, 0.15), (0.185, 0.118))], 0.0145, "iron", 6, 3, r2=0.004)
+        bead(head, 0.024, (0.005, c * 0.135, s * 0.135), "steel_dark", seg=7, rows=5)
+    for s in (-1, 1):
+        lamp(head, (-0.02, s * 0.052, 0.11), 0.025, (0.75, s * 0.3, 0.6), "iron")
+    m.joint("muzzle", (0.17, 0, 0), on=head)
+
+
+# ---- Rush Hour, off the main road ----
+
+def commuter_head(p, at, k=1.0, hat="black", turn=0, plain=False):
+    """Somebody on the way to work: a tin face, two tired eyes and a bowler hat. `at` is the bottom of the neck. A `plain`
+    one is for when there's a crowd."""
+    def put(q):
+        q.cyl(0.02, 0.03, (0, 0, 0.01), mat="iron", seg=7, bevel=0)
+        q.box((0.085, 0.082, 0.082), (0, 0, 0.06), mat="rust", taper=(0.95, 0.92), bevel=0 if plain else 0.012)
+        for s in (-1, 1):
+            bead(q, 0.0165, (0.042, s * 0.021, 0.072), "glow_red", (0.6, 1, 0.8), seg=6 if plain else 8, rows=4 if plain else 5)
+        if plain:
+            q.lathe([(0.068, 0.096), (0.071, 0.104), (0.05, 0.106), (0.044, 0.148), (0, 0.166)], mat=hat, seg=10)
+            return
+        for s in (-1, 1):
+            q.cyl(0.016, 0.014, (0, s * 0.044, 0.065), axis="y", mat="rust_dark", seg=7, bevel=0)
+        q.box((0.008, 0.04, 0.008), (0.044, 0, 0.038), mat="dark", bevel=0)
+        q.lathe([(0, 0.096), (0.068, 0.096), (0.073, 0.104), (0.05, 0.106), (0.049, 0.14), (0.036, 0.16), (0, 0.166)], mat=hat, seg=14)
+        q.lathe([(0.051, 0.106), (0.052, 0.12), (0.049, 0.12)], mat="rust_dark", seg=14)
+    p._placed(put, Matrix.Translation(Vector(at)) @ Matrix.Rotation(math.radians(turn), 4, "Z") @ Matrix.Scale(k, 4))
+
+
+def suit(p, at, wide, high, mat="cloth_blue"):
+    """A jacket, a shirt and a tie. `at` is the middle of its bottom."""
+    x, y, z = at
+    p.box((wide * 0.62, wide, high), (x, y, z + high / 2), mat=mat, taper=(0.9, 1.06), bevel=0.009)
+    p.hull([(x + wide * 0.3, y + b * wide, z + high * c) for b, c in ((-0.16, 1.0), (0.16, 1.0), (0, 0.42))] + [(x + wide * 0.335, y + b * wide, z + high * c) for b, c in ((-0.13, 0.98), (0.13, 0.98), (0, 0.48))], mat="white", bevel=0)
+    p.slab([(-0.012, 0), (0.012, 0), (0.018, -high * 0.36), (0, -high * 0.46), (-0.018, -high * 0.36)], 0.008, (x + wide * 0.325, y, z + high * 0.95), (0, -4, 0), "yz", "red", 0)
+
+
+def case(p, at, long, high, thick, mat="leather", turn=(0, 0, 0)):
+    """A briefcase, hanging from its handle at `at`, pointing along X."""
+    def put(q):
+        q.box((long, thick, high), (0, 0, -high / 2 - 0.022), mat=mat, bevel=0.008)
+        q.box((long * 1.01, thick * 1.06, 0.01), (0, 0, -high * 0.36 - 0.022), mat="dark", bevel=0)
+        for s in (-1, 1):
+            q.box((0.018, thick * 1.12, 0.026), (s * long * 0.27, 0, -high * 0.36 - 0.022), mat="brass", bevel=0)
+        q.pipe([(-0.03, 0, -0.024), (-0.024, 0, 0), (0.024, 0, 0), (0.03, 0, -0.024)], 0.006, "dark", 5, 2)
+    spare(p, put, at, turn)
+
+
+@model("foe_commuter")
+def commuter(m):
+    # It has a meeting, and you're in the way of it.
+    body = m.part("body", (0, 0, 0.175))
+    body.bobs(0.01)
+    body.box((0.075, 0.115, 0.04), (0, 0, 0.0), mat="char", bevel=0.008)
+    suit(body, (0, 0, 0.005), 0.135, 0.135)
+    head = body.part("head", (0.004, 0, 0.14))
+    head.sways("z", 14, 2.3)
+    commuter_head(head, (0, 0, 0), 1.08)
+    for s in (-1, 1):
+        name = "left" if s > 0 else "right"
+        hip = m.part("hip_" + name, (0, s * 0.036, 0.17))
+        knee = hip.part("knee_" + name, (0.008, 0, -0.072))
+        foot = knee.part("foot_" + name, (-0.006, 0, -0.07))
+        hip.limb((0, 0, 0), (0.008, 0, -0.072), 0.026, "char", r2=0.021, seg=8)
+        knee.limb((0, 0, 0), (-0.006, 0, -0.065), 0.021, "char", r2=0.018, seg=8)
+        foot.box((0.075, 0.042, 0.026), (0.016, 0, -0.014), mat="black", taper=(0.85, 0.85), bevel=0.007)
+        stride(hip, knee, foot, 0.0 if s > 0 else 0.5, by=30, lift=42)
+    # A case to hit you with, swung back.
+    arm = body.part("arm_right", (0, -0.082, 0.118), (0, -52, 0))
+    arm.swings("y", 20, 0.0)
+    bead(arm, 0.03, (0, 0, 0), "cloth_blue", seg=9, rows=5)
+    arm.limb((0, 0, 0), (0.012, -0.012, -0.066), 0.024, "cloth_blue", r2=0.02, seg=8)
+    arm.limb((0.012, -0.012, -0.066), (0.05, -0.012, -0.11), 0.02, "cloth_blue", r2=0.017, seg=8)
+    bead(arm, 0.021, (0.058, -0.012, -0.12), "rust", seg=8, rows=5)
+    case(arm, (0.062, -0.012, -0.128), 0.15, 0.1, 0.045, turn=(0, -28, 0))
+    # An umbrella under the other arm, and the time.
+    other = body.part("arm_left", (0, 0.082, 0.118))
+    other.swings("y", 16, 0.5)
+    bead(other, 0.03, (0, 0, 0), "cloth_blue", seg=9, rows=5)
+    other.limb((0, 0, 0), (-0.012, 0.014, -0.066), 0.024, "cloth_blue", r2=0.02, seg=8)
+    other.limb((-0.012, 0.014, -0.066), (0.045, 0.02, -0.07), 0.02, "cloth_blue", r2=0.017, seg=8)
+    bead(other, 0.021, (0.058, 0.02, -0.07), "rust", seg=8, rows=5)
+    other.cyl(0.02, 0.008, (0.03, 0.034, -0.068), axis="y", mat="brass", seg=10, bevel=0)
+    other.lathe([(0.003, -0.16), (0.022, -0.1), (0.026, 0.02), (0.012, 0.075), (0.006, 0.09)], (0.0, -0.004, -0.058), axis=(0.95, 0, 0.14), mat="black", seg=8)
+    other.pipe([(0.08, -0.004, -0.046), (0.135, -0.004, -0.038), (0.155, -0.004, -0.058), (0.14, -0.004, -0.076)], 0.0065, "wood", 5, 3)
+    m.joint("muzzle", (0.17, -0.09, 0.02), on=body)
+
+
+@model("foe_minibus")
+def minibus(m):
+    # Room for eight, so there are ten in it. It's only the rope that's holding it shut.
+    for i, x in enumerate((0.27, -0.265)):
+        def pair(s, x=x, i=i):
+            w = m.part("wheel_%d%s" % (i, "l" if s > 0 else "r"), (x, s * 0.19, 0.105))
+            w.rolls(0.105)
+            tyre(w, 0.105, 0.085, s, "rust_dark", 10)
+        both(pair)
+        m.cyl(0.018, 0.34, (x, 0, 0.105), axis="y", mat="iron", seg=8, bevel=0)
+    bus = m.part("bus", (0, 0, 0.1))
+    bus.bobs(0.008)
+    bus.sways("x", 1.5, 0.8)
+    bus.box((0.8, 0.3, 0.06), (-0.01, 0, 0.065), mat="dark", bevel=0)
+    bus.box((0.8, 0.4, 0.016), (-0.02, 0, 0.1), mat="dark", bevel=0)
+
+    def side(s):
+        out = "y" if s > 0 else "-y"
+        # The lower half, in pieces round the wheels, with a cream stripe along it.
+        for a, b in ((-0.44, -0.37), (-0.16, 0.165), (0.375, 0.42)):
+            bus.box((b - a, 0.03, 0.15), ((a + b) / 2, s * 0.2, 0.125), mat="rust", bevel=0.005)
+        bus.box((0.86, 0.03, 0.055), (-0.01, s * 0.2, 0.222), mat="rust", bevel=0.006)
+        for x in (0.27, -0.265):
+            arc(bus, [(0.128, -0.05), (0.128, 0.05)], -80, 80, 0.018, (x, s * 0.19, 0.005), "rust_dark", 6, 0.003, "y")
+        bus.box((0.84, 0.012, 0.028), (-0.01, s * 0.2155, 0.226), mat="cream", bevel=0.002)
+        bus.box((0.3, 0.012, 0.03), (0.0, s * 0.2155, 0.11), mat="rust_dark", bevel=0.002)
+        # Pillars, with nothing between them but faces.
+        for x in (-0.43, -0.255, -0.08, 0.095, 0.27):
+            bus.beam((x, s * 0.2, 0.24), (x, s * 0.188, 0.42), (0.026, 0.024), mat="cream", bevel=0)
+        bus.box((0.72, 0.026, 0.022), (-0.08, s * 0.188, 0.415), mat="cream", bevel=0.003)
+        studs(bus, [(x, s * 0.2155, 0.19) for x in (-0.42, -0.12, 0.0, 0.12, 0.4)], 0.011, out, "steel")
+        bus.rod((0.33, s * 0.19, 0.33), (0.355, s * 0.25, 0.35), 0.006, "iron", seg=5)
+        bus.box((0.014, 0.036, 0.06), (0.358, s * 0.255, 0.35), mat="black", bevel=0.004)
+    both(side)
+    # The roof, with their cases on it.
+    bus.box((0.82, 0.4, 0.045), (-0.045, 0, 0.445), mat="cream", taper=(0.97, 0.9), bevel=0.014)
+    for x in (-0.3, 0.14):
+        bus.box((0.03, 0.34, 0.012), (x, 0, 0.471), mat="cream", bevel=0.003)
+    for x, y, long, wide, high, turn, mat in ((-0.33, 0.06, 0.13, 0.17, 0.07, 8, "leather"), (-0.34, -0.1, 0.12, 0.1, 0.1, -6, "works_red"), (0.17, 0.08, 0.15, 0.11, 0.06, 14, "olive")):
+        bus.box((long, wide, high), (x, y, 0.468 + high / 2), (0, 0, turn), mat, 0.008)
+        bus.box((0.02, wide + 0.006, high + 0.006), (x + 0.025, y, 0.468 + high / 2), (0, 0, turn), "dark", 0)
+        bus.box((0.02, wide + 0.006, high + 0.006), (x - 0.025, y, 0.468 + high / 2), (0, 0, turn), "dark", 0)
+    # Two turns of rope, right round.
+    for x in (-0.17, 0.05):
+        bus.pipe([(x, 0, 0.475), (x + 0.01, 0.17, 0.472), (x, 0.212, 0.41), (x - 0.01, 0.224, 0.23), (x, 0.222, 0.07), (x, 0.0, 0.025), (x, -0.222, 0.07), (x + 0.01, -0.224, 0.23), (x, -0.212, 0.41), (x - 0.01, -0.17, 0.472)], 0.0085, "rope", 5, 2, closed=True)
+    bead(bus, 0.022, (0.05, 0.02, 0.48), "rope", (1.2, 0.9, 0.8), seg=7, rows=5)
+    # Front: a cab like a loaf, a blind, lamps for eyes, and a bumper that means it.
+    bus.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((0.4, 0.2, 0.05), (0.4, 0.2, 0.25), (0.47, 0.17, 0.05), (0.47, 0.17, 0.215), (0.44, 0.18, 0.25))], mat="rust", bevel=0.01)
+    bus.hull([(x + d, s * y, z) for d in (-0.008, 0.008) for s in (-1, 1) for x, y, z in ((0.43, 0.165, 0.255), (0.375, 0.155, 0.375))], mat="glass_dark", bevel=0.002)
+    for s in (-1, 1):
+        bus.beam((0.432, s * 0.18, 0.245), (0.36, s * 0.172, 0.425), (0.026, 0.026), mat="cream", bevel=0)
+        lamp(bus, (0.472, s * 0.118, 0.172), 0.036, deep=0.03)
+        bus.box((0.012, 0.01, 0.1), (0.411, s * 0.05 + 0.03, 0.305), (0, -25, 24), mat="iron", bevel=0)
+    bus.box((0.06, 0.32, 0.06), (0.372, 0, 0.402), mat="rust", bevel=0.008)
+    bus.box((0.01, 0.24, 0.038), (0.402, 0, 0.402), mat="black", bevel=0.002)
+    for i, wide in enumerate((0.03, 0.03, 0.014, 0.03, 0.03)):      # NOT IN SERVICE, mostly.
+        bus.box((0.006, wide, 0.022), (0.4075, 0.086 - i * 0.042, 0.402), mat="glow_amber", bevel=0)
+    grille(bus, (0.14, 0.06), 3, (0.472, 0, 0.165), frame="steel_dark", slat="steel_dark")
+    bus.box((0.05, 0.44, 0.07), (0.49, 0, 0.065), mat="iron", bevel=0.01)
+    for i in range(5):
+        bus.slab([(-0.03, -0.028), (0.0, -0.028), (0.03, 0.028), (0.0, 0.028)], 0.006, (0.517, -0.16 + i * 0.08, 0.065), plane="yz", mat="yellow", bevel=0)
+    for y in (-0.15, 0.15):
+        bus.box((0.07, 0.05, 0.04), (0.45, y, 0.05), mat="steel_dark", bevel=0)
+    # The doors at the back, which won't quite meet.
+    for s in (-1, 1):
+        bus.box((0.022, 0.19, 0.19), (-0.45, s * 0.105, 0.15), (0, 0, s * 7), mat="rust", bevel=0.005)
+        bus.box((0.02, 0.022, 0.18), (-0.44, s * 0.185, 0.33), mat="cream", bevel=0.003)
+        bus.box((0.01, 0.13, 0.02), (-0.463, s * 0.1, 0.2), (0, 0, s * 7), mat="cream", bevel=0)
+        tail_lamp(bus, (-0.462, s * 0.165, 0.11), 0.019)
+    bus.box((0.022, 0.38, 0.024), (-0.44, 0, 0.415), mat="cream", bevel=0.003)
+    bus.tube(0.02, 0.09, 0.006, (-0.45, -0.13, 0.035), axis="-x", mat="steel_dark", seg=9, bevel=0)
+    # Everybody, looking out.
+    coats = ("cloth_blue", "char", "olive", "cloth_blue", "bog_purple", "char", "cloth_blue", "slate")
+    for i, (x, y, turn) in enumerate(((0.185, 0.095, 50), (0.185, -0.095, -42), (0.01, 0.1, 78), (0.015, -0.1, -84), (-0.165, 0.1, 62), (-0.17, -0.1, -95), (-0.345, 0.08, 120), (-0.345, -0.085, -140))):
+        one = bus.part("rider_%d" % i, (x, y, 0.1))
+        one.sways("x", 5, 0.8, 0.12 * (i % 3))
+        one.box((0.075, 0.1, 0.13), (0, 0, 0.065), (0, 0, turn), coats[i], 0)
+        commuter_head(one, (0, 0, 0.128), 0.98, "black" if i % 3 else "leather", turn, True)
+    # One got a seat on top, and is hitting the roof with an umbrella.
+    bus.ring(0.075, 0.012, (-0.06, 0, 0.47), mat="steel_dark", seg=16, sides=5)
+    top = bus.part("rider_top", (-0.06, 0, 0.45))
+    top.sways("y", 6, 0.8)
+    suit(top, (0, 0, 0), 0.12, 0.1)
+    commuter_head(top, (0.004, 0, 0.1), 1.02, "black", 0)
+    wave = top.part("umbrella", (0.01, -0.072, 0.085), (0, 28, 0))
+    wave.sways("y", 22, 0.8)
+    wave.limb((0, 0, 0), (0.02, -0.018, 0.075), 0.018, "cloth_blue", seg=8)
+    bead(wave, 0.019, (0.022, -0.02, 0.088), "rust", seg=7, rows=5)
+    wave.rod((0.022, -0.02, 0.05), (0.022, -0.02, 0.12), 0.007, "wood", seg=6)
+    wave.lathe([(0.01, 0.0), (0.021, 0.02), (0.019, 0.11), (0.005, 0.15), (0, 0.17)], (0.022, -0.02, 0.11), mat="black", seg=8)
+    m.joint("muzzle", (0.53, 0, 0.08), on=bus)
+
+
+@model("foe_tow_truck")
+def tow_truck(m):
+    # It doesn't need you to have broken down.
+    for i, x in enumerate((0.235, -0.255)):
+        def pair(s, x=x, i=i):
+            w = m.part("wheel_%d%s" % (i, "l" if s > 0 else "r"), (x, s * 0.205, 0.12))
+            w.rolls(0.12)
+            tyre(w, 0.12, 0.1, s, "rust_dark", 11)
+        both(pair)
+        m.cyl(0.02, 0.36, (x, 0, 0.12), axis="y", mat="iron", seg=8, bevel=0)
+    lorry = m.part("lorry")
+    lorry.bobs(0.007)
+    lorry.box((0.86, 0.2, 0.06), (-0.02, 0, 0.17), mat="dark", bevel=0)
+    # The cab, and a bonnet with a grin.
+    lorry.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((-0.06, 0.185, 0.19), (-0.06, 0.185, 0.37), (-0.045, 0.16, 0.515), (0.075, 0.16, 0.515), (0.15, 0.185, 0.37), (0.15, 0.185, 0.19))], mat="rust", bevel=0.012)
+    lorry.box((0.15, 0.35, 0.02), (0.015, 0, 0.522), mat="rust_dark", bevel=0.006)
+    lorry.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((0.14, 0.14, 0.19), (0.14, 0.14, 0.33), (0.14, 0.1, 0.365), (0.4, 0.125, 0.19), (0.4, 0.125, 0.29), (0.385, 0.09, 0.325))], mat="rust", bevel=0.012)
+    lorry.box((0.2, 0.05, 0.012), (0.27, 0, 0.35), (0, 9, 0), "yellow", 0.003)
+    lorry.hull([(x + d, s * y, z) for d in (-0.008, 0.008) for s in (-1, 1) for x, y, z in ((0.146, 0.15, 0.385), (0.082, 0.135, 0.495))], mat="glass_dark", bevel=0.002)
+    lorry.box((0.012, 0.02, 0.13), (0.118, 0, 0.44), (0, -30, 0), "rust_dark", 0)
+    grille(lorry, (0.16, 0.09), 4, (0.405, 0, 0.245), frame="steel_dark", slat="steel")
+    for s in (-1, 1):
+        lamp(lorry, (0.39, s * 0.16, 0.265), 0.037, deep=0.05)
+        lorry.rod((0.35, s * 0.1, 0.245), (0.385, s * 0.16, 0.262), 0.014, "iron", seg=6)
+        # Mudguards, a door, a step and a striped skirt.
+        for x in (0.235, -0.255):
+            arc(lorry, [(0.145, -0.055), (0.145, 0.055)], -82, 82, 0.02, (x, s * 0.205, 0.12), "rust_dark", 6, 0.004, "y")
+        lorry.hull([(x, s * (y + d), z) for d in (-0.008, 0.007) for x, y, z in ((-0.03, 0.183, 0.385), (-0.022, 0.1665, 0.485), (0.062, 0.1665, 0.485), (0.112, 0.183, 0.385))], mat="glass_dark", bevel=0.002)
+        lorry.box((0.13, 0.008, 0.11), (0.02, s * 0.187, 0.3), mat="rust_dark", bevel=0.002)
+        lorry.box((0.03, 0.014, 0.01), (-0.02, s * 0.194, 0.335), mat="steel", bevel=0.002)
+        lorry.box((0.17, 0.05, 0.022), (-0.01, s * 0.2, 0.15), mat="steel_dark", bevel=0.004)
+        lorry.box((0.4, 0.016, 0.06), (-0.275, s * 0.187, 0.295), mat="yellow", bevel=0.003)
+        for i in range(6):
+            lorry.slab([(-0.032, -0.029), (-0.004, -0.029), (0.028, 0.029), (0.0, 0.029)], 0.005, (-0.44 + i * 0.066, s * 0.1965, 0.295), plane="xz", mat="black", bevel=0)
+        lorry.rod((0.1, s * 0.18, 0.38), (0.13, s * 0.245, 0.4), 0.0065, "iron", seg=5)
+        lorry.box((0.014, 0.042, 0.07), (0.133, s * 0.25, 0.405), mat="rust_dark", bevel=0.004)
+        tail_lamp(lorry, (-0.478, s * 0.16, 0.225), 0.021)
+        beacon(lorry, "beacon_" + ("left" if s > 0 else "right"), (0.0, s * 0.115, 0.53), 0.038, 0.066, "glow_orange", 0.9 * s)
+    lorry.box((0.055, 0.44, 0.065), (0.43, 0, 0.16), mat="iron", bevel=0.01)
+    for y in (-0.12, 0.12):
+        lorry.box((0.03, 0.03, 0.12), (0.452, y, 0.19), mat="rubber", bevel=0.005)
+    # The deck, and the drum the chain comes off.
+    lorry.box((0.42, 0.37, 0.05), (-0.275, 0, 0.245), mat="rust_dark", bevel=0.006)
+    lorry.box((0.03, 0.37, 0.06), (-0.478, 0, 0.215), mat="iron", bevel=0.005)
+    for s in (-1, 1):
+        lorry.slab([(-0.06, 0), (0.06, 0), (0.03, 0.11), (-0.03, 0.11)], 0.018, (-0.14, s * 0.088, 0.265), plane="xz", mat="iron", bevel=0.003)
+    drum = lorry.part("drum", (-0.14, 0, 0.345))
+    drum.spins("y", 0.12)
+    drum.cyl(0.03, 0.2, axis="y", mat="steel_dark", seg=10, bevel=0)
+    for s in (-1, 1):
+        drum.cyl(0.062, 0.014, (0, s * 0.072, 0), axis="y", mat="iron", seg=14, bevel=0)
+    for i in range(5):
+        drum.ring(0.042, 0.0135, (0, -0.052 + i * 0.026, 0), axis="y", mat="steel", seg=12, sides=5)
+    # The boom goes up from the back, over the cab, and out in front.
+    boom = lorry.part("boom", (-0.37, 0, 0.27))
+    boom.sways("z", 3, 2.6)
+    boom.cyl(0.085, 0.04, (0, 0, 0.01), mat="iron", seg=14)
+    boom.box((0.09, 0.11, 0.12), (0, 0, 0.08), mat="yellow", bevel=0.01)
+    low, high = Vector((0, 0, 0.11)), Vector((0.775, 0, 0.49))
+    way = (high - low).normalized()
+    boom.beam(low, high, (0.064, 0.072), mat="yellow", taper=(0.72, 0.62))
+    up = Vector((-way.z, 0, way.x))
+    for i in range(6):      # Black stripes, so that low bridges can see it coming.
+        c = low + (high - low) * (0.16 + i * 0.145)
+        thin = 1 - 0.3 * (0.16 + i * 0.145)
+        boom.beam(c - way * 0.022, c + way * 0.022, (0.066 * thin + 0.001, 0.074 * thin), mat="black", bevel=0)
+    boom.rod((-0.02, 0, 0.13), low.lerp(high, 0.36) + up * 0.055, 0.017, "iron", seg=8)
+    boom.rod((0.1, 0, 0.06), low.lerp(high, 0.42) - up * 0.03, 0.021, "steel_dark", seg=9)
+    boom.rod((0.17, 0, 0.13), low.lerp(high, 0.42) - up * 0.03, 0.012, "chrome", seg=8)
+    for s in (-1, 1):
+        boom.slab([(-0.05, -0.03), (0.02, -0.04), (0.055, -0.005), (0.04, 0.035), (-0.03, 0.035)], 0.012, high + Vector((0, s * 0.026, 0)), plane="xz", mat="iron", bevel=0.002)
+    boom.cyl(0.042, 0.03, high + Vector((0.01, 0, 0)), axis="y", mat="steel", seg=14, bevel=0)
+    # The chain, and a hook as big as the driver.
+    boom.chain([(0.24, 0, 0.115), high + up * 0.045 - way * 0.02], 0.05, "steel", 0.0085)
+    hang = boom.part("hang", high + Vector((0.052, 0, 0)))
+    hang.sways("y", 8, 1.7)
+    hang.chain([(0, 0, 0.01), (0, 0, -0.13)], 0.05, "steel", 0.0085)
+    hang.box((0.05, 0.05, 0.05), (0, 0, -0.15), mat="red", bevel=0.008)
+    hang.pipe([(0, 0, -0.165), (-0.005, 0, -0.205), (-0.05, 0, -0.245), (-0.05, 0, -0.3), (0.0, 0, -0.335), (0.056, 0, -0.31), (0.075, 0, -0.255)], 0.0215, "steel", 8, 4, r2=0.009)
+    m.joint("muzzle", (0.06, 0, -0.26), on=hang)
+
+
+@model("foe_courier")
+def courier(m):
+    # A motorbike, most of a shop, and somebody in between who is paid by the parcel.
+    for i, x in enumerate((0.3, -0.265)):
+        w = m.part("wheel_%d" % i, (x, 0, 0.12))
+        w.rolls(0.12)
+        tyre(w, 0.12, 0.066, 1, "steel", 12)
+        w.lathe([(0.07, 0), (0.07, 0.008), (0.03, 0.01), (0, 0.01)], (0, -0.022, 0), axis="-y", mat="steel", seg=12)
+    bike = m.part("bike")
+    bike.bobs(0.008)
+    bike.sways("x", 3, 1.1)
+    for s in (-1, 1):
+        bike.rod((0.3, s * 0.048, 0.12), (0.215, s * 0.048, 0.4), 0.0125, "chrome", seg=7)
+        bike.rod((0.3, s * 0.048, 0.12), (0.262, s * 0.048, 0.245), 0.018, "steel_dark", seg=7)
+        bike.beam((-0.265, s * 0.046, 0.12), (-0.02, s * 0.046, 0.17), (0.02, 0.032), mat="iron", bevel=0)
+        bike.rod((-0.23, s * 0.052, 0.15), (-0.17, s * 0.05, 0.32), 0.0135, "chrome", seg=7)
+        bike.cyl(0.012, 0.03, (0.3, s * 0.045, 0.12), axis="y", mat="steel", seg=6, bevel=0)
+    arc(bike, [(0.138, -0.036), (0.138, 0.036)], -62, 50, 0.014, (0.3, 0, 0.12), "rust", 6, 0.003, "y")
+    arc(bike, [(0.138, -0.04), (0.138, 0.04)], -74, 40, 0.014, (-0.265, 0, 0.12), "rust", 6, 0.003, "y")
+    bike.pipe([(0.225, 0, 0.375), (0.16, 0, 0.19), (0.05, 0, 0.125), (-0.08, 0, 0.135), (-0.15, 0, 0.3)], 0.018, "iron", 7, 3)
+    # Engine, pipes, tank, seat.
+    bike.box((0.14, 0.09, 0.08), (0.02, 0, 0.17), mat="steel_dark", bevel=0.01)
+    for i in range(5):
+        bike.box((0.085, 0.1, 0.01), (0.055 + i * 0.006, 0, 0.212 + i * 0.019), (0, 16, 0), mat="steel", bevel=0)
+    bike.box((0.06, 0.07, 0.1), (0.066, 0, 0.25), (0, 16, 0), mat="steel_dark", bevel=0)
+    for s in (-1, 1):
+        bike.pipe([(0.1, s * 0.03, 0.26), (0.14, s * 0.062, 0.2), (0.07, s * 0.074, 0.115), (-0.12, s * 0.078, 0.11), (-0.3, s * 0.082, 0.175)], 0.0155, "chrome", 7, 3)
+        bike.tube(0.024, 0.13, 0.007, (-0.335, s * 0.083, 0.19), axis=(-1, 0, 0.38), mat="chrome", seg=9, bevel=0)
+    sweep(bike, [(0.21, 0, 0.36, 0.03, 0.026), (0.15, 0, 0.365, 0.062, 0.052), (0.06, 0, 0.35, 0.066, 0.05), (-0.01, 0, 0.325, 0.04, 0.03)], "rust", 12, 2, 2.4)
+    both(lambda s: bike.box((0.09, 0.008, 0.035), (0.11, s * 0.064, 0.365), (0, 4, 0), "cream", 0.002))
+    sweep(bike, [(0.0, 0, 0.33, 0.04, 0.02), (-0.08, 0, 0.325, 0.06, 0.024), (-0.2, 0, 0.345, 0.055, 0.022)], "black", 10, 2, 2.6)
+    # The front: a red lamp, and the two guns that stand in for a bell.
+    bike.cyl(0.018, 0.1, (0.212, 0, 0.395), (0, -17, 0), mat="iron", seg=8)
+    lamp(bike, (0.262, 0, 0.385), 0.046, deep=0.05)
+    bike.pipe([(0.16, -0.165, 0.435), (0.2, -0.13, 0.452), (0.212, -0.05, 0.442), (0.212, 0.05, 0.442), (0.2, 0.13, 0.452), (0.16, 0.165, 0.435)], 0.0095, "chrome", 6, 2)
+    for s in (-1, 1):
+        bike.cyl(0.0145, 0.06, (0.172, s * 0.15, 0.443), axis=(0.5, -s, 0.1), mat="rubber", seg=7, bevel=0)
+        bike.box((0.13, 0.036, 0.046), (0.245, s * 0.078, 0.4), mat="gunmetal", bevel=0.006)
+        bike.rod((0.3, s * 0.078, 0.405), (0.4, s * 0.078, 0.405), 0.0115, "steel_dark", seg=7)
+        bike.tube(0.0165, 0.045, 0.006, (0.405, s * 0.078, 0.405), axis="x", mat="iron", seg=8, bevel=0)
+        bike.box((0.03, 0.028, 0.055), (0.235, s * 0.078, 0.36), (0, -10, 0), mat="brass", bevel=0.003)
+        bike.box((0.03, 0.06, 0.02), (0.215, s * 0.045, 0.4), mat="iron", bevel=0)
+    # The rider, flat out.
+    rider = bike.part("rider", (-0.075, 0, 0.345))
+    rider.sways("z", 3, 1.1)
+    sweep(rider, [(-0.01, 0, 0.0, 0.07, 0.055), (0.015, 0, 0.065, 0.066, 0.05), (0.07, 0, 0.13, 0.076, 0.052), (0.105, 0, 0.165, 0.05, 0.036)], "storm", 11, 2, 2.4)
+    rider.box((0.012, 0.13, 0.02), (0.08, 0, 0.103), (0, -40, 0), "glow_amber", 0.002)
+    for s in (-1, 1):
+        rider.limb((0.0, s * 0.05, 0.0), (0.15, s * 0.098, 0.0), 0.034, "storm", r2=0.028, seg=8)
+        rider.limb((0.15, s * 0.098, 0.0), (0.06, s * 0.1, -0.155), 0.027, "storm", r2=0.022, seg=8)
+        bead(rider, 0.031, (0.158, s * 0.099, 0.004), "rust", (0.9, 1, 1.1), seg=8, rows=5)
+        rider.box((0.1, 0.045, 0.035), (0.08, s * 0.102, -0.18), (0, 6, 0), "black", 0.008)
+        rider.rod((0.08, s * 0.05, -0.19), (0.08, s * 0.12, -0.2), 0.009, "steel", seg=6)
+        bead(rider, 0.034, (0.085, s * 0.082, 0.142), "rust", seg=9, rows=5)
+        rider.limb((0.085, s * 0.082, 0.142), (0.15, s * 0.135, 0.085), 0.025, "storm", r2=0.021, seg=8)
+        rider.limb((0.15, s * 0.135, 0.085), (0.235, s * 0.145, 0.1), 0.021, "storm", r2=0.018, seg=8)
+        bead(rider, 0.023, (0.244, s * 0.146, 0.1), "black", seg=8, rows=5)
+    head = rider.part("head", (0.118, 0, 0.18))
+    head.sways("z", 9, 1.7)
+    head.cyl(0.028, 0.04, (0.0, 0, 0.0), mat="iron", seg=8, bevel=0)
+    head.ball(0.07, (0.018, 0, 0.048), mat="rust", squash=(1.12, 0.98, 1), seg=16)
+    head.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((0.03, 0.052, 0.0), (0.095, 0.036, -0.004), (0.1, 0.034, 0.022), (0.04, 0.06, 0.022))], mat="rust_dark", bevel=0.005)
+    arc(head, [(0.077, 0.034), (0.077, 0.066)], -64, 64, 0.012, (0.02, 0, 0), "glow_red", 8, 0)
+    head.box((0.13, 0.022, 0.012), (0.01, 0, 0.116), mat="cream", bevel=0.003)
+    # The bag it has on its back, which is bigger than it is.
+    bag = rider.part("bag", (-0.01, 0, 0.11))
+    bag.sways("y", 2.5, 0.55)
+    bag.box((0.2, 0.27, 0.25), (-0.115, 0, 0.1), mat="teal", bevel=0.014)
+    bag.box((0.212, 0.282, 0.03), (-0.115, 0, 0.215), mat="teal", bevel=0.006)
+    for z in (0.02, 0.17):
+        bag.box((0.205, 0.275, 0.014), (-0.115, 0, z), mat="white", bevel=0.002)
+    bag.box((0.006, 0.12, 0.08), (-0.217, 0, 0.095), mat="white", bevel=0)
+    bag.slab([(-0.045, 0.01), (0.0, 0.01), (0.0, 0.03), (0.045, 0), (0.0, -0.03), (0.0, -0.01), (-0.045, -0.01)], 0.006, (-0.221, 0, 0.095), plane="yz", mat="teal", bevel=0)
+    for s in (-1, 1):
+        bag.slab([(-0.045, 0.01), (0.0, 0.01), (0.0, 0.03), (0.045, 0), (0.0, -0.03), (0.0, -0.01), (-0.045, -0.01)], 0.006, (-0.115, s * 0.1365, 0.095), plane="xz", mat="white", bevel=0)
+        bag.pipe([(-0.02, s * 0.06, 0.18), (0.06, s * 0.062, 0.13), (0.1, s * 0.064, 0.06), (0.03, s * 0.07, -0.02), (-0.02, s * 0.07, 0.0)], 0.01, "dark", 5, 3)
+    # What wouldn't go in it.
+    for x, y, z, size, turn, mat in ((-0.12, 0.03, 0.262, (0.15, 0.17, 0.065), 9, "cardboard"), (-0.105, -0.02, 0.32, (0.11, 0.1, 0.055), -16, "cardboard")):
+        bag.box(size, (x, y, z), (0, 0, turn), mat, 0.005)
+        bag.box((size[0] * 1.01, 0.022, size[2] * 1.02), (x, y, z), (0, 0, turn), "cream", 0)
+    bag.pipe([(-0.118, 0.145, 0.2), (-0.12, 0.1, 0.298), (-0.11, 0.0, 0.354), (-0.11, -0.07, 0.34), (-0.118, -0.145, 0.2)], 0.006, "rope", 5, 3)
+    bike.box((0.15, 0.13, 0.016), (-0.27, 0, 0.335), (0, 6, 0), "iron", 0)
+    bike.box((0.1, 0.12, 0.055), (-0.335, 0, 0.368), (0, 6, 10), "cardboard", 0.005)
+    bike.box((0.101, 0.022, 0.056), (-0.335, 0, 0.368), (0, 6, 10), "red", 0)
+    tail_lamp(bike, (-0.345, 0, 0.3), 0.018)
+    m.joint("muzzle", (0.43, 0, 0.405), on=bike)

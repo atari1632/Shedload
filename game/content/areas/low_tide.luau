@@ -8,8 +8,9 @@ return rules.area({
 	danger = 2,
 	at = { x = 112, y = 190 },
 	from = { "Overgrown War" },
-	enemies = { "Gull", "Gunboat", "Anchor Crab", "Depth Charge", "Skiff", "Harpooner", "Sentry Gun", "Magpie", "Repair Drone", "Spitter" },
-	land = { ponds = 7, mud = 5, hills = 2, growth = 16, rivers = 3, trees = 2, scrub = 2, rocks = 2, road = 6 },
+	enemies = { "Jellyfish", "Starfish", "Gull", "Gunboat", "Anchor Crab", "Depth Charge", "Skiff", "Harpooner", "Sentry Gun", "Magpie", "Repair Drone", "Spitter" },
+	land = { ponds = 7, mud = 5, hills = 7, growth = 16, rivers = 3, trees = 2, scrub = 2, rocks = 2, road = 6 },
+	twist = { kind = "tide", every = 4, damage = 15 },
 	maps = { "Sea Wall", "Wrecks", "Slipway", "Kraken" },
 	cores = { 3, 4, 5, 7 },
 })

@@ -8,7 +8,7 @@ use crate::build::Bench;
 use crate::components::{Component, Place, Size, Stat, Sums};
 use crate::battle::SIGHT;
 use crate::map::Drive;
-use crate::parts::{Arc, Area, Attack, Class, Damage, Foe, Goal, Land, Mission, Nature, Shape, Trick};
+use crate::parts::{Arc, Area, Attack, Class, Damage, Foe, Goal, Land, Mission, Nature, Shape, Trick, Twist};
 use crate::script::{MAKERS, Sandbox, amount, amount_or_none, change, choice, choices, first_line, maybe, need, only, pick, wrong};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -31,9 +31,9 @@ struct Plan {
     from: Vec<String>,
 }
 
-const ATTACK: [&str; 20] = [
+const ATTACK: [&str; 23] = [
     "shape", "kind", "damage", "rounds", "reach", "near", "falloff", "splash", "push", "pull", "through", "pierce", "acid", "fire", "pool", "smoke",
-    "shock", "slow", "above", "mines",
+    "shock", "slow", "above", "mines", "web", "tether", "sees",
 ];
 /// What a component has besides its stats.
 const COMPONENT: [&str; 17] =
@@ -92,8 +92,12 @@ impl Content {
             content.areas.sort_by(|a, b| (a.danger, &a.name).cmp(&(b.danger, &b.name)));
         }
         content.join_up()?;
-        if let Some(f) = content.foes.iter().find(|f| !f.hatches.is_empty() && content.foe(&f.hatches).is_none()) {
-            return Err(format!("enemies/{}.luau: \"hatches\" names something that doesn't exist", f.id));
+        for f in &content.foes {
+            for (field, id) in [("hatches", &f.hatches), ("splits", &f.splits), ("grows", &f.grows)] {
+                if !id.is_empty() && content.foe(id).is_none() {
+                    return Err(format!("enemies/{}.luau: \"{field}\" names something that doesn't exist", f.id));
+                }
+            }
         }
         Ok(content)
     }
@@ -199,7 +203,7 @@ impl Content {
         } else {
             let own = [
                 "name", "text", "armour", "plating", "resist", "speed", "drive", "keeps", "fixed", "shield", "bursts", "digs", "scrap", "class", "tier", "drops",
-                "hatches", "jams",
+                "hatches", "jams", "bubble", "dodges", "mirror", "covers", "padded", "splits", "into", "grows", "grown",
             ];
             only(t, &makes, &[&own[..], if helper { &["steals", "mends"] } else { &["second"] }, if helper { &[] } else { &ATTACK }].concat())?;
         }
@@ -215,8 +219,21 @@ impl Content {
             steals: flag("steals")?,
             jams: amount_or_none(t, "jams")?,
             mends: amount_or_none(t, "mends")?,
+            bubble: amount_or_none(t, "bubble")?,
+            dodges: flag("dodges")?,
+            mirror: flag("mirror")?,
+            covers: amount_or_none(t, "covers")?,
+            padded: amount_or_none(t, "padded")?,
         };
-        let hatches = maybe::<String>(t, "hatches")?.map(|n| id_for(&n)).unwrap_or_default();
+        let named = |key| Ok::<String, mlua::Error>(maybe::<String>(t, key)?.map(|n| id_for(&n)).unwrap_or_default());
+        let (hatches, splits, grows) = (named("hatches")?, named("splits")?, named("grows")?);
+        let (into, grown) = (amount_or_none(t, "into")?, amount_or_none(t, "grown")?);
+        if splits.is_empty() != (into == 0) {
+            return wrong("\"splits\" says what it comes apart into, and \"into\" how many. It needs both or neither");
+        }
+        if grows.is_empty() != (grown == 0) {
+            return wrong("\"grows\" says what it turns into, and \"grown\" after how many turns. It needs both or neither");
+        }
         let scavenged = rival && !t.contains_key("mech")?;
         let harmless = target || rival || helper || nature.bait;
         let armour = amount(t, "armour", 1)?;
@@ -264,12 +281,16 @@ impl Content {
             tier: if t.contains_key("tier")? { amount(t, "tier", 1)? } else { 1 },
             drops: choices(t, "drops", &Place::ALL.map(|p| (p.id(), p)))?,
             hatches,
+            splits,
+            into,
+            grows,
+            grown,
         });
         Ok(())
     }
 
     fn add_area(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
-        only(t, "area", &["name", "text", "biome", "danger", "at", "from", "needs", "enemies", "land", "sight", "cooling", "maps", "cores"])?;
+        only(t, "area", &["name", "text", "biome", "danger", "at", "from", "needs", "enemies", "land", "sight", "cooling", "twist", "maps", "cores"])?;
         let maps = need::<Vec<String>>(t, "maps")?;
         let one = |n: &String| {
             let found = self.foes.iter().position(|f| f.name == *n && f.class.is_some());
@@ -303,6 +324,7 @@ impl Content {
             land: maybe::<Table>(t, "land")?.map_or(Ok(Land::default()), |l| land(&l))?,
             sight: if t.contains_key("sight")? { amount(t, "sight", 2)? } else { SIGHT },
             cooling: change(t, "cooling")?,
+            twist: maybe::<Table>(t, "twist")?.map_or(Ok(Twist::None), |w| twist(&w))?,
         });
         Ok(())
     }
@@ -380,6 +402,27 @@ fn land(t: &Table) -> mlua::Result<Land> {
     }
 }
 
+/// What makes an area unlike any other. Each kind needs all of its own numbers.
+fn twist(t: &Table) -> mlua::Result<Twist> {
+    let kind: String = need(t, "kind")?;
+    let n = |key| amount(t, key, 1);
+    let made = match kind.as_str() {
+        "tide" => Twist::Tide { every: amount(t, "every", 2)?, damage: n("damage")? },
+        "storm" => Twist::Storm { every: amount(t, "every", 2)?, reach: n("reach")?, blows: n("blows")? },
+        "rain" => Twist::Rain { every: amount(t, "every", 2)?, acid: n("acid")? },
+        "gap" => Twist::Gap { run: n("run")? },
+        "ice" => Twist::Ice,
+        "eruption" => Twist::Eruption { every: amount(t, "every", 2)?, rocks: n("rocks")?, damage: n("damage")?, fire: amount_or_none(t, "fire")? },
+        "wires" => Twist::Wires { every: amount(t, "every", 2)?, lines: n("lines")?, damage: n("damage")? },
+        "dark" => Twist::Dark { reach: amount(t, "reach", 2)? },
+        "learns" => Twist::Learns { less: n("less")? },
+        _ => return wrong(format!("there's no twist called \"{kind}\"")),
+    };
+    let known: Vec<&str> = ["kind"].into_iter().chain(made.numbers().into_iter().map(|n| n.0)).collect();
+    only(t, "twist", &known)?;
+    Ok(made)
+}
+
 /// An enemy's other attack.
 fn second(t: &Table) -> mlua::Result<Attack> {
     only(t, "second attack", &ATTACK)?;
@@ -411,6 +454,9 @@ fn attack(t: &Table) -> mlua::Result<Attack> {
         slow: flag(t, "slow")?,
         above: flag(t, "above")?,
         mines: flag(t, "mines")?,
+        web: amount_or_none(t, "web")?,
+        tether: amount_or_none(t, "tether")?,
+        sees: flag(t, "sees")?,
         ..Attack::default()
     };
     let unused = [
@@ -419,6 +465,7 @@ fn attack(t: &Table) -> mlua::Result<Attack> {
         ("falloff", a.falloff > 0 && shape != Shape::Cone),
         ("pull", a.pull > 0 && shape != Shape::Line),
         ("through", a.through > 0 && shape != Shape::Line),
+        ("tether", a.tether > 0 && !matches!(shape, Shape::Line | Shape::Next)),
     ];
     if let Some((key, _)) = unused.iter().find(|u| u.1) {
         return wrong(format!("this shape has no use for \"{key}\""));

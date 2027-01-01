@@ -6,7 +6,7 @@ extends Control
 ##     field.sync(game.view().units)
 ##     field.reach = {Vector2i(3, 4): 2}      ## then field.mark()
 ##
-## `Land` is the ground, `Growth` the trees, `Litter` what lies on the tiles, `Trail` the way the
+## `Land` is the ground, `Upheaval` the sea and the wires, `Growth` the trees, `Litter` what lies on the tiles, `Trail` the way the
 ## mech would go, `Effects` the shots and `UnitView` a machine. The battle screen decides what is marked.
 
 const THREAT := Color("f0402a")
@@ -26,6 +26,7 @@ var aims := {}            ## Tiles a weapon could cover.
 var covered := {}         ## Tiles the current aim covers.
 var path: Array = []
 var hover := Vector2i(-1, -1)
+var safe := {}            ## Tiles where whatever the area does next won't touch the mech.
 var far_edge := false     ## Whether the far edge is the goal.
 ## The kind of country, as in `Biome`. Set it before `build`.
 var biome := Biome.PLAIN
@@ -34,7 +35,7 @@ var biome := Biome.PLAIN
 var caches := {}
 ## Components that were dropped: tile to a list of their ids.
 var drops := {}
-## What's lying on the ground: tile to a list of "fire", "acid", "oil", "smoke" and "mine".
+## What's lying on the ground: tile to a list of "fire", "acid", "oil", "smoke", "mine" and "web".
 var hazards := {}
 
 var units := {}           ## Id to UnitView.
@@ -64,6 +65,10 @@ var _litter := Litter.new()
 var _trail := Trail.new()
 var _effects := Effects.new()
 var _weather := Weather.new()
+## What drifts about when nothing is due.
+var _usual_air := ""
+## The sea and the wires.
+var upheaval := Upheaval.new()
 var _machines := Node3D.new()
 
 
@@ -72,7 +77,7 @@ func _init() -> void:
 	camera.fov = 34.0
 	camera.near = 0.4
 	camera.far = 140.0
-	for each: Node3D in [_daylight, _land, _litter, _trail, _machines, _effects, _weather, camera]:
+	for each: Node3D in [_daylight, _land, upheaval, _litter, _trail, _machines, _effects, _weather, camera]:
 		add_child(each)
 
 
@@ -98,8 +103,11 @@ func build(map_size: Vector2i, tiles: PackedInt32Array) -> void:
 	hazards.clear()
 	var look := Biome.of(biome)
 	_daylight.be(look.get("sky", {}))
-	_weather.kind = look.air
+	_usual_air = look.air
+	_weather.kind = _usual_air
 	_land.build(self)
+	upheaval.build(self, _land.water_paint())
+	safe = {}
 	ghost = UnitView.new()
 	ghost.ghost = true
 	ghost.visible = false
@@ -156,6 +164,28 @@ func high(cell: Vector2i) -> bool:
 
 func ramp(cell: Vector2i) -> bool:
 	return has(cell) and _tiles[cell.y * size_in_tiles.x + cell.x] >> 5 & 1 == 1
+
+
+## Whether there's nothing there but a long way down.
+func gap(cell: Vector2i) -> bool:
+	return has(cell) and _tiles[cell.y * size_in_tiles.x + cell.x] >> 6 & 1 == 1
+
+
+## Whether there's a wire over it.
+func wire(cell: Vector2i) -> bool:
+	return has(cell) and _tiles[cell.y * size_in_tiles.x + cell.x] >> 7 & 1 == 1
+
+
+## Gets ready for whatever the area does next, as the rules' view has it.
+func expect(twist: Dictionary) -> void:
+	upheaval.expect(twist)
+	var air: String = {"storm": "sandstorm", "rain": "acid_rain", "eruption": "cinders"}.get(twist.kind, _usual_air) if twist.in == 0 else _usual_air
+	if _weather.kind != air:
+		_weather.kind = air
+	safe = {}
+	if twist.in >= 0 and twist.in <= 1:
+		for cell: Vector2i in twist.safe:
+			safe[cell] = true
 
 
 ## How far up the ground is, where something stands.

@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Sand Shark", "any gun" },
+		{ "any light", "Tumbleweed", "Trapdoor Spider" },
 		{ "any heavy", "any light", "any gun", "any fixed" },
-		{ "Landship", "any fixed", "any gun", "any helper" },
+		{ "Landship", "any fixed", "Tumbleweed", "any helper" },
 	},
 	tier = 3,
 	alarm = 18,

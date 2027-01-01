@@ -53,6 +53,8 @@ static func attack(a: Dictionary) -> String:
 	if a.shock: each.append("stops it moving")
 	if a.slow: each.append("halves its moves")
 	if a.mark > 0: each.append("next hits do %d%% more" % a.mark)
+	if a.web > 0: each.append("a web for %s" % count(a.web, "turn"))
+	if a.tether > 0: each.append("holds you within %s" % count(a.tether, "tile"))
 	if a.calls: each.append("and what gets out fights for you")
 	if a.bayonet > 0: each.append("%d more next to you" % a.bayonet)
 	return ", ".join(each)
@@ -78,8 +80,23 @@ static func hazard(h: Dictionary) -> String:
 		"acid": return "Acid for %s. It eats into whatever stands in it." % turns
 		"smoke": return "Smoke for %s. Nothing can see or shoot straight through it." % turns
 		"oil": return "Oil for %s. Whoever follows you slides to a stop on it, and it burns, all of it at once." % turns
+		"web": return "A web for %s. It's as far as you get this turn, and getting out takes all your moves. Fire burns it off." % turns
 		"mine": return "Your mine. It hops at the first enemy to move within a tile of it. Don't tread on it." if h.ours else "One of their mines."
 	return ""
+
+
+## How a machine's tricks stand now. What they are is in its own description.
+static func nature(unit: Dictionary) -> Array[String]:
+	var all: Array[String] = []
+	if unit.bubble > 0 and not unit.bubbled:
+		all.append("No bubble now. It has another in %s." % count(unit.bubble_in, "turn"))
+	if unit.covered:
+		all.append("Covered: nothing that's fired hurts it. Deal with whatever is covering it, or shove one of them away.")
+	if unit.dodged:
+		all.append("It has dodged once this turn, and can't again.")
+	if unit.grows != "":
+		all.append("It's %s in %s." % [a(unit.grows), count(unit.grown, "more turn")])
+	return all
 
 
 ## "a laser" or "an acid lobber".

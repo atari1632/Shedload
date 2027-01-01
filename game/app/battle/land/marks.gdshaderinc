@@ -1,5 +1,6 @@
 // What the battle screen marks on the tiles, drawn into the ground and the water themselves so
-// that it follows every slope. `marked` has one dot for each tile, with a bit for each mark.
+// that it follows every slope. `marked` has one dot for each tile, with a bit for each mark: eight
+// in red, and the rest in green.
 
 uniform sampler2D marked : filter_nearest, repeat_disable;
 uniform vec2 map_size = vec2(1.0);
@@ -18,12 +19,14 @@ const int COVERED = 16;
 const int PATH = 32;
 const int HOVER = 64;
 const int FAR_EDGE = 128;
+const int SAFE = 256;
 
 int marks_on(ivec2 c) {
 	if (c.x < 0 || c.y < 0 || c.x >= int(map_size.x) || c.y >= int(map_size.y)) {
 		return 0;
 	}
-	return int(texelFetch(marked, c, 0).r * 255.0 + 0.5);
+	vec2 dot_here = texelFetch(marked, c, 0).rg * 255.0 + 0.5;
+	return int(dot_here.r) + int(dot_here.g) * 256;
 }
 
 // How far inside an area this is, from the nearest side where it stops.
@@ -75,6 +78,14 @@ vec4 marks(vec2 p, float time) {
 		// Arrows that run off the edge.
 		float v = fract(f.x - abs(f.y - 0.5) * -0.7 - time * 0.45);
 		lay_over(all, mend, 0.16 + 0.44 * smoothstep(0.55, 0.62, v) * smoothstep(1.0, 0.93, v));
+	}
+	if ((me & SAFE) != 0) {
+		// A plus in the middle, and an edge round all of them.
+		float d = inside(SAFE, f, e, s, w, n, corners);
+		vec2 arm = abs(f - 0.5);
+		float plus = (1.0 - smoothstep(0.035, 0.035 + soft, min(arm.x, arm.y))) * (1.0 - smoothstep(0.13, 0.13 + soft, max(arm.x, arm.y)));
+		lay_over(all, mend, 0.14 + 0.75 * plus);
+		lay_over(all, mend, 0.85 * (1.0 - smoothstep(0.045, 0.045 + soft, d)));
 	}
 	if ((me & REACH) != 0) {
 		float d = inside(REACH, f, e, s, w, n, corners);

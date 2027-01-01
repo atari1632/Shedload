@@ -7,7 +7,7 @@ use crate::content::Content;
 use crate::grid::{Cell, Dir};
 use crate::map::{Drive, Feature, Going, Ground, Map};
 use crate::hazards::{Hazard, Lying};
-use crate::parts::{Arc as Reaches, Attack, Damage, Foe, GADGETS, Goal, Mission, Nature, PARTS, Part, RAM, Rig, SIDES, Shape, Side, Trick, Weapon};
+use crate::parts::{Arc as Reaches, Attack, Damage, Foe, GADGETS, Goal, Mission, Nature, PARTS, Part, RAM, Rig, SIDES, Shape, Side, Trick, Twist, Weapon};
 use crate::reach::Reach;
 use crate::rng::Rng;
 use crate::shots::Strike;
@@ -96,6 +96,14 @@ pub struct Unit {
     pub carries: Option<u16>,
     /// A mech that was put together for this battle, by its place in the list of those.
     pub rig: Option<u8>,
+    /// Turns until it has blown another bubble, or 0 if there's one round it. Only some do.
+    pub bubble: i32,
+    /// Whether it has already hopped out of the way this turn.
+    pub dodged: bool,
+    /// Turns it's been awake, for something that grows up.
+    pub age: i32,
+    /// Who has it on a line, and how many tiles long that is.
+    pub held: Option<(u32, i32)>,
 }
 
 /// A component that fell off an enemy, and hasn't been picked up yet.
@@ -123,6 +131,8 @@ pub enum How {
     /// Shoved into something, or off a ledge.
     Bumped,
     Overheated,
+    /// Left standing in the sea.
+    Soaked,
 }
 
 /// Something a hit leaves on whatever it hits, besides the damage.
@@ -132,6 +142,8 @@ pub enum Ailment {
     Stuck,
     Slow,
     Marked(i32),
+    /// Tied to whoever did it, by a line this long.
+    Held(i32),
 }
 
 /// One round, on its way to somebody.
@@ -141,15 +153,21 @@ struct Blow {
     how: How,
     pierce: i32,
     quiet: bool,
+    /// Whether a mirror would send it back.
+    straight: bool,
 }
 
 impl Blow {
     fn bump() -> Blow {
-        Blow { amount: COLLISION, how: How::Bumped, pierce: 0, quiet: false }
+        Blow::plain(COLLISION, How::Bumped)
     }
 
     fn of(attack: &Attack, amount: i32) -> Blow {
-        Blow { amount, how: How::Shot(attack.kind), pierce: attack.pierce, quiet: attack.quiet }
+        Blow { amount, how: How::Shot(attack.kind), pierce: attack.pierce, quiet: attack.quiet, straight: attack.shape.straight() }
+    }
+
+    fn plain(amount: i32, how: How) -> Blow {
+        Blow { amount, how, pierce: 0, quiet: false, straight: false }
     }
 }
 
@@ -235,8 +253,12 @@ pub enum Event {
     Overheated { part: Part, damage: i32 },
     Felled { cell: Cell },
     Shoved { unit: u32, from: Cell, to: Cell },
+    /// The mech didn't stop where it meant to.
+    Slid { from: Cell, to: Cell },
     Collided { unit: u32, cell: Cell },
     Drowned { unit: u32, cell: Cell },
+    /// It went down a gap.
+    Fell { unit: u32, cell: Cell },
     Destroyed { unit: u32, cell: Cell, scrap: i32 },
     Burst { cell: Cell, cells: Vec<Cell> },
     /// The mech used a gadget. `cells` are the tiles it does it to.
@@ -262,8 +284,23 @@ pub enum Event {
     Took { cell: Cell, piece: String },
     /// An enemy did.
     Stole { unit: u32, cell: Cell, piece: String },
-    /// An enemy let another out.
+    /// An enemy let another out, or came apart into it.
     Hatched { unit: u32, cell: Cell },
+    /// One turned into another.
+    Grew { unit: u32, into: u32, cell: Cell },
+    /// A bubble took a shot, and there's another one.
+    Popped { unit: u32, cell: Cell },
+    Bubbled { unit: u32, cell: Cell },
+    /// It hopped out of the way.
+    Dodged { unit: u32, from: Cell, to: Cell },
+    /// A shot went back to whoever fired it.
+    Returned { unit: u32, from: Cell, to: Cell },
+    /// The line that somebody was on has snapped.
+    Freed { unit: u32, cell: Cell },
+    /// What the area does, it did. `cells` are where the rocks came down, if that's what it was.
+    CameRound { twist: Twist, cells: Vec<Cell> },
+    /// The enemies are built against another kind of damage now.
+    Learnt { kind: Damage },
     Ended(Outcome),
 }
 
@@ -315,6 +352,16 @@ pub struct Battle {
     survived: bool,
     /// Who the mech's spikes have caught this turn.
     spiked: Vec<u32>,
+    /// Whose bubbles the shot that's under way has burst.
+    popped: Vec<u32>,
+    /// What a mirror has sent back of it.
+    returned: i32,
+    /// Where rocks come down at the end of this turn.
+    pub rocks: Vec<Cell>,
+    /// What the enemies are built against, where they learn.
+    pub learnt: Option<Damage>,
+    /// Whether the enemies are deciding what to do next turn.
+    planning: bool,
     hunters: Arc<Vec<usize>>,
     next_hunter: usize,
     next_id: u32,
@@ -324,6 +371,8 @@ pub struct Battle {
     pub ended: Option<Outcome>,
     /// Off for automatic players, which don't need to be told.
     pub(crate) recording: bool,
+    /// For looking ahead: the mech stops where it means to, because nobody knows where it'll slide.
+    pub(crate) steady: bool,
     events: Vec<Event>,
 }
 
@@ -334,6 +383,7 @@ impl PartialEq for Battle {
             && self.units == other.units
             && (&self.caches, &self.hazards, &self.spoils, &self.drops) == (&other.caches, &other.hazards, &other.spoils, &other.drops)
             && (self.fired, self.idle, self.moved, self.plate) == (other.fired, other.idle, other.moved, other.plate)
+            && (&self.rocks, self.learnt) == (&other.rocks, other.learnt)
             && (self.waits, self.sprinting, self.anchored, self.dome, self.survived)
                 == (other.waits, other.sprinting, other.anchored, other.dome, other.survived)
             && (self.turn, self.moves, self.scrap, self.ended, self.next_hunter, self.next_id)
@@ -382,6 +432,10 @@ impl Battle {
             threats: [None; SIDES],
             carries: None,
             rig: None,
+            bubble: 0,
+            dodged: false,
+            age: 0,
+            held: None,
         };
         let mut battle = Battle {
             content: content.clone(),
@@ -412,6 +466,11 @@ impl Battle {
             dome: 0,
             survived: false,
             spiked: Vec::new(),
+            popped: Vec::new(),
+            returned: 0,
+            rocks: Vec::new(),
+            learnt: None,
+            planning: false,
             hunters: Arc::new(hunters),
             next_hunter: 0,
             next_id: 1,
@@ -419,6 +478,7 @@ impl Battle {
             rng,
             ended: None,
             recording: true,
+            steady: false,
             events: Vec::new(),
         };
         for (foe, group, cell) in placed {
@@ -463,6 +523,10 @@ impl Battle {
             threats: [None; SIDES],
             carries,
             rig,
+            bubble: 0,
+            dodged: false,
+            age: 0,
+            held: None,
         });
         id
     }
@@ -602,18 +666,21 @@ impl Battle {
         self.foe_of(unit).map_or("Your mech", |f| &f.name)
     }
 
-    pub(crate) fn nature(&self, unit: &Unit) -> Nature {
+    pub fn nature(&self, unit: &Unit) -> Nature {
         self.foe_of(unit).map_or(Nature::default(), |f| f.nature)
     }
 
     pub fn going_of(&self, unit: &Unit) -> Going {
-        self.rig_of(unit).map_or_else(|| self.foe_of(unit).map_or(Drive::Legs, |f| f.drive).into(), |r| r.chassis.going())
+        let going = self.rig_of(unit).map_or_else(|| self.foe_of(unit).map_or(Drive::Legs, |f| f.drive).into(), |r| r.chassis.going());
+        // Whoever is quick enough can take the same leap as the mech.
+        let quick = unit.id == MECH || self.foe_of(unit).is_some_and(|f| f.speed >= self.run_up());
+        Going { leap: if quick { self.run_up() } else { 0 }, ..going }
     }
 
     /// How much less of one kind of damage it takes, in percent.
     pub fn resists(&self, unit: &Unit, kind: Damage) -> i32 {
         let all = self.rig_of(unit).map_or_else(|| self.foe_of(unit).map_or([0; 4], |f| f.resist), |r| r.body.resist);
-        all[kind as usize]
+        all[kind as usize] + self.known(unit, kind)
     }
 
     /// What it takes off every round that hits it.
@@ -633,14 +700,15 @@ impl Battle {
 
     /// The attack a unit would make. A mech with no working weapon on a side rams.
     pub fn attack_of(&self, unit: &Unit, source: Source) -> Option<Attack> {
-        match source {
+        let attack = match source {
             Source::Own => self.foe_of(unit)?.attack,
             Source::Second => self.foe_of(unit)?.second,
             Source::Arm(side) => {
                 self.rig_of(unit)?;
                 Some(self.working(unit, side).map_or(RAM, |w| w.attack))
             }
-        }
+        };
+        attack.map(|a| self.as_seen(a))
     }
 
     /// The part of a unit that a hit from this side strikes. From above, it's a roof gun, or
@@ -668,7 +736,11 @@ impl Battle {
         let plating = self.plating(unit);
         let resist = self.resists(unit, kind);
         let taken = amount * (100 + unit.mark) / 100 * (100 - resist).max(0) / 100;
-        (taken - if plating > 0 { (plating - pierce).max(0) } else { 0 }).max(1)
+        let taken = (taken - if plating > 0 { (plating - pierce).max(0) } else { 0 }).max(1);
+        match self.nature(unit).padded {
+            0 => taken,
+            most => taken.min(most),
+        }
     }
 
     /// Where the mech can go now, and what each place costs.
@@ -691,7 +763,7 @@ impl Battle {
         match mech.waits[at] {
             0 if self.fired[at] >= weapon.pulls => Err(Refused::Reloading(1)),
             0 if weapon.settles && self.moved && !self.anchored => Err(Refused::Unsettled),
-            0 => Ok(weapon.attack),
+            0 => Ok(self.as_seen(weapon.attack)),
             n => Err(Refused::Reloading(n)),
         }
     }
@@ -786,6 +858,12 @@ impl Battle {
     /// than go after the mech.
     pub(crate) fn errand(&self, unit: &Unit) -> Option<(Cell, i32)> {
         let (after, foe) = (self.after(unit)?, self.foe_of(unit)?);
+        if foe.nature.covers > 0 && foe.attack.is_none() {
+            // Whoever is nearest the trouble needs it most.
+            let friends = self.enemies().filter(|u| u.id != unit.id && u.awake && self.nature(u).covers == 0);
+            let first = friends.min_by_key(|u| (u.cell.apart(after), u.id));
+            return Some(first.map_or((after, foe.keeps), |u| (u.cell, 1)));
+        }
         if foe.nature.mends > 0 {
             let hurt = |u: &&Unit| (0..PARTS).map(|i| self.full_armour(u)[i] - u.armour[i]).sum::<i32>();
             let friends = self.enemies().filter(|u| u.id != unit.id && u.awake && self.nature(u).mends == 0);
@@ -832,6 +910,8 @@ impl Battle {
         self.land_threats();
         self.patch_up();
         self.let_loose();
+        self.come_round();
+        self.snap();
     }
 
     // ---- Doing ----
@@ -841,6 +921,7 @@ impl Battle {
         if self.ended.is_some() {
             return Err(Refused::Over);
         }
+        self.popped.clear();
         match action {
             Action::Move { to, facing } => self.walk(to, facing)?,
             Action::Fire { side, aim } => self.fire(side, aim)?,
@@ -850,6 +931,7 @@ impl Battle {
         if let Some(mech) = self.mech().copied() {
             self.pick_up(&[mech.cell]);
         }
+        self.snap();
         self.check_goal();
         self.change_minds();
         Ok(std::mem::take(&mut self.events))
@@ -873,6 +955,9 @@ impl Battle {
         self.go(&path, facing);
         if mine {
             self.set_off(to);
+        }
+        if path.len() > 1 && !self.steady {
+            self.drift();
         }
         Ok(())
     }
@@ -928,6 +1013,7 @@ impl Battle {
             for way in Dir::ALL {
                 let Some(id) = self.unit_at(cell.step(way)).filter(|u| !self.ours(u)).map(|u| u.id).filter(|id| !self.spiked.contains(id)) else { continue };
                 self.spiked.push(id);
+                self.popped.clear();
                 self.hurt(id, Blow { amount: spikes, ..Blow::of(&RAM, 0) }, Some(way.back()));
             }
         }
@@ -1022,11 +1108,16 @@ impl Battle {
     /// Leaves something on a tile. More of the same lasts as long as the longer of the two.
     fn lay(&mut self, new: Hazard) {
         let tile = self.map.tile(new.cell);
-        if tile.ground == Ground::Water || tile.feature == Feature::Rock || new.turns <= 0 {
+        if tile.ground == Ground::Water || tile.gap || tile.feature == Feature::Rock || new.turns <= 0 {
             return;
         }
         if new.what == Lying::Fire {
             self.light(new.cell, new.turns);
+            // Webs go up like paper.
+            if let Some(at) = self.hazards.iter().position(|h| h.cell == new.cell && h.what == Lying::Web) {
+                self.hazards.remove(at);
+                self.tell(|| Event::Cleared { cell: new.cell, what: Lying::Web });
+            }
         }
         if let Some(old) = self.hazards.iter_mut().find(|h| h.cell == new.cell && h.what == new.what) {
             old.turns = old.turns.max(new.turns);
@@ -1072,7 +1163,10 @@ impl Battle {
                     u.heat += crate::hazards::FIRE_HEAT;
                 }
                 let part = low(self);
-                self.land_on(id, part, Blow { amount: crate::hazards::FIRE, how: How::Burnt, pierce: 0, quiet: false });
+                self.popped.clear();
+                if !self.pops(id) {
+                    self.land_on(id, part, Blow::plain(crate::hazards::FIRE, How::Burnt));
+                }
             }
             for part in Part::ALL {
                 let Some(acid) = self.unit_mut(id).map(|u| std::mem::take(&mut u.acid[part as usize])).filter(|a| *a > 0) else { continue };
@@ -1160,7 +1254,8 @@ impl Battle {
         let around: Vec<Cell> = Dir::ALL.iter().map(|d| cell.step(*d)).filter(|c| attack.splash > 0 && self.map.has(*c)).collect();
         self.tell(|| Event::Burst { cell, cells: around.clone() });
         self.tell(|| Event::Cleared { cell: from, what: Lying::Mine });
-        if let Some(on) = self.unit_at(cell).copied() {
+        self.popped.clear();
+        if let Some(on) = self.unit_at(cell).copied().filter(|u| !self.pops(u.id)) {
             // It comes from underneath.
             let part = if self.rig_of(&on).is_some() && on.left_of(Part::Chassis) > 0 { Part::Chassis } else { Part::Body };
             self.land_on(on.id, part, Blow::of(&attack, attack.damage));
@@ -1174,7 +1269,7 @@ impl Battle {
 
     /// Whatever an attack leaves on the ground.
     fn leave(&mut self, attack: &Attack, cells: impl IntoIterator<Item = Cell>, ours: bool) {
-        let left = [(Lying::Fire, attack.fire), (Lying::Acid, attack.pool), (Lying::Smoke, attack.smoke)];
+        let left = [(Lying::Fire, attack.fire), (Lying::Acid, attack.pool), (Lying::Smoke, attack.smoke), (Lying::Web, attack.web)];
         if left.iter().all(|l| l.1 == 0) {
             return;
         }
@@ -1279,6 +1374,9 @@ impl Battle {
     /// Wakes any group the mech has come near, then lets every awake enemy move and aim.
     fn wake_and_plan(&mut self) {
         let Some(mech) = self.mech().copied() else { return };
+        self.planning = true;
+        self.brew();
+        self.blow_bubbles();
         let sight = self.sight();
         let near: Vec<u8> = self.enemies().filter(|u| !u.awake && u.cell.apart(mech.cell) <= sight && !self.nature(u).target).map(|u| u.group).collect();
         for i in 1..self.units.len() {
@@ -1288,10 +1386,13 @@ impl Battle {
                 self.tell(|| Event::Woke { unit: unit.id });
             }
         }
-        self.units.iter_mut().for_each(|u| u.mark = 0);
+        self.units.iter_mut().for_each(|u| (u.mark, u.dodged) = (0, false));
         let mut covered = crate::enemy::Covered::nothing(self);
         // By id, because a mine can take one off the list.
         for id in self.enemies().filter(|u| u.awake).map(|u| u.id).collect::<Vec<_>>() {
+            if self.grow(id) {
+                continue;
+            }
             let Some(i) = self.units.iter().position(|u| u.id == id) else { continue };
             let holds = self.rig_of(&self.units[i]).map_or([0; SIDES], full_shots);
             for (at, holds) in holds.into_iter().enumerate() {
@@ -1346,6 +1447,7 @@ impl Battle {
             }
             self.meddle(id);
         }
+        self.planning = false;
     }
 
     /// Whatever an enemy does once it has moved, besides aiming.
@@ -1374,14 +1476,23 @@ impl Battle {
         self.tell(|| Event::Hatched { unit, cell });
     }
 
+    /// Whether the mech would be done here if it stopped on a tile.
+    pub(crate) fn finishes(&self, cell: Cell) -> bool {
+        let gone = match self.goal {
+            Goal::Cross => true,
+            Goal::Find => self.caches.is_empty(),
+            Goal::Clear => false,
+        };
+        gone && cell.x == self.map.length - 1
+    }
+
     fn check_goal(&mut self) {
         if self.ended.is_some() {
             return;
         }
         let outcome = match (self.mech(), self.goal) {
             (None, _) => Outcome::Lost,
-            (Some(mech), Goal::Cross) if mech.cell.x == self.map.length - 1 => Outcome::Won,
-            (Some(mech), Goal::Find) if mech.cell.x == self.map.length - 1 && self.caches.is_empty() => Outcome::Won,
+            (Some(mech), _) if self.finishes(mech.cell) => Outcome::Won,
             (Some(_), Goal::Clear) if self.enemies().next().is_none() => Outcome::Won,
             _ => return,
         };
@@ -1402,9 +1513,15 @@ impl Battle {
             self.damage(id, Part::Body, i32::MAX / 2, How::Bumped);
             return;
         }
+        self.popped.clear();
         for round in 0..attack.rounds.max(1) {
             // Its own blast can be the end of it.
             let Some(unit) = self.unit(id).copied() else { return };
+            if round == 0 && attack.shape.straight() {
+                for s in self.strikes(&unit, &attack, aim).0.into_iter().filter(|s| s.jumped.is_none()) {
+                    s.way.map(|way| self.dodge(s.cell, way));
+                }
+            }
             // One stab, however many rounds.
             let attack = Attack { bayonet: if round == 0 { attack.bayonet } else { 0 }, ..attack };
             let (strikes, cells) = self.strikes(&unit, &attack, aim);
@@ -1420,6 +1537,7 @@ impl Battle {
                 continue;
             }
             let hit = self.hit(&strikes, &attack, unit.cell);
+            self.send_back(id, &attack, aim, &strikes);
             if round == 0 {
                 self.answer(id, &hit, unit.cell);
             }
@@ -1428,6 +1546,9 @@ impl Battle {
             }
             // Once the last has landed, anything that moves, moves.
             self.displace(&strikes, &hit, attack.pull, unit.cell);
+            if attack.tether > 0 {
+                hit.iter().flatten().for_each(|who| self.tie(*who, id, attack.tether));
+            }
             let landed: Vec<Cell> = match attack.shape {
                 Shape::Beam => cells,
                 // With nothing to hit, it comes down at the end.
@@ -1441,13 +1562,28 @@ impl Battle {
         }
     }
 
+    /// What a mirror has turned round comes back to whoever fired it, from ahead.
+    fn send_back(&mut self, id: u32, attack: &Attack, aim: Aim, strikes: &[Strike]) {
+        let (amount, Some(unit)) = (std::mem::take(&mut self.returned), self.unit(id).copied()) else { return };
+        if amount == 0 {
+            return;
+        }
+        let way = match aim {
+            Aim::Way(way) => way,
+            Aim::Spot(spot) => unit.cell.towards(spot),
+        };
+        let from = strikes.iter().map(|s| s.cell).find(|c| self.unit_at(*c).is_some_and(|u| self.nature(u).mirror)).unwrap_or(unit.cell.step(way));
+        self.tell(|| Event::Returned { unit: id, from, to: unit.cell });
+        self.hurt(id, Blow { straight: false, ..Blow::of(attack, amount) }, Some(unit.cell.towards(from)));
+    }
+
     /// A body that's wired up shocks whoever hits it from the next tile.
     fn answer(&mut self, id: u32, hit: &[Option<u32>], from: Cell) {
         for who in hit.iter().flatten().filter(|who| **who != id) {
             let Some(unit) = self.unit(*who).filter(|u| u.cell.apart(from) == 1).copied() else { continue };
             let zaps = self.rig_of(&unit).map_or(0, |r| r.body.zaps);
             if zaps > 0 {
-                self.hurt(id, Blow { amount: zaps, how: How::Shot(Damage::Energy), pierce: i32::MAX / 2, quiet: false }, Some(from.towards(unit.cell)));
+                self.hurt(id, Blow { pierce: i32::MAX / 2, ..Blow::plain(zaps, How::Shot(Damage::Energy)) }, Some(from.towards(unit.cell)));
             }
         }
     }
@@ -1640,7 +1776,7 @@ impl Battle {
                 Ailment::Stuck => u.stuck = true,
                 Ailment::Slow => u.slow = true,
                 Ailment::Marked(n) => u.mark = n,
-                Ailment::Acid(_) => {}
+                Ailment::Acid(_) | Ailment::Held(_) => {}
             }
             self.tell(|| Event::Suffers { unit: id, what, cell: unit.cell });
         }
@@ -1652,6 +1788,17 @@ impl Battle {
         let unit = self.unit(id).copied().filter(|u| !self.hidden(u))?;
         if self.nature(&unit).shield && from == Some(unit.facing) {
             self.tell(|| Event::Blocked { unit: id, cell: unit.cell });
+            return None;
+        }
+        if self.nature(&unit).mirror && blow.straight && from == Some(unit.facing) {
+            self.returned += blow.amount;
+            return None;
+        }
+        if matches!(blow.how, How::Shot(_)) && self.covered(&unit) {
+            self.tell(|| Event::Blocked { unit: id, cell: unit.cell });
+            return None;
+        }
+        if self.pops(id) {
             return None;
         }
         let part = self.struck(&unit, from);
@@ -1735,6 +1882,14 @@ impl Battle {
             self.tell(|| Event::Wrecked { unit: id, part });
             return;
         }
+        let kind = match how {
+            How::Shot(kind) => Some(kind),
+            How::Acid | How::Burnt => Some(Damage::Chemical),
+            _ => None,
+        };
+        if let Some(kind) = kind.filter(|_| id != MECH && !self.nature(&self.units[at]).tame) {
+            self.learn(kind);
+        }
         self.destroy(at, false);
     }
 
@@ -1749,7 +1904,9 @@ impl Battle {
         let scrap = foe.map_or(0, |f| f.scrap);
         let burst = foe.filter(|f| f.nature.bursts && !drowned).and_then(|f| f.attack);
         self.scrap += scrap;
-        if drowned {
+        if drowned && self.map.tile(cell).gap {
+            self.tell(|| Event::Fell { unit: id, cell });
+        } else if drowned {
             self.tell(|| Event::Drowned { unit: id, cell });
         }
         self.tell(|| Event::Destroyed { unit: id, cell, scrap });
@@ -1768,6 +1925,9 @@ impl Battle {
             self.displace(&strikes, &hit, 0, cell);
             self.leave(&attack, [cell].into_iter().chain(strikes.iter().map(|s| s.cell)), false);
         }
+        if !drowned {
+            self.split(&unit);
+        }
     }
 
     /// Moves a unit one tile by force. Gives false once it can't go any further.
@@ -1780,7 +1940,7 @@ impl Battle {
         }
         let (here, there) = (self.map.tile(unit.cell), self.map.tile(to));
         let going = self.going_of(&unit);
-        let water = there.ground == Ground::Water && going.floats == 0;
+        let water = there.ground == Ground::Water && going.floats == 0 || there.gap && going.drive != Drive::Air;
         let heavy = self.rig_of(&unit).is_some();
         let up = there.high && !here.high && !here.ramp && going.drive != Drive::Air;
         let blocked = up || matches!(there.feature, Feature::Tree | Feature::Rock) || (water && heavy);
@@ -1813,6 +1973,8 @@ impl Battle {
 
 #[path = "tricks.rs"]
 mod tricks;
+#[path = "twist.rs"]
+mod twist;
 
 /// Shots in each weapon when it's just been loaded.
 fn full_shots(rig: &Rig) -> [i32; SIDES] {

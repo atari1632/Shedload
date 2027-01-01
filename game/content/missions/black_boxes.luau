@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "find",
 	length = 32,
 	groups = {
-		{ "any light", "any gun", "Leaper", "any gun" },
-		{ "any fixed", "any gun", "any light", "any helper", "any light" },
-		{ "any heavy", "any gun", "any fixed", "Leaper", "any light" },
+		{ "any light", "any gun", "Cable Spider", "any gun" },
+		{ "any fixed", "any gun", "Storm Kite", "Insulator", "any light" },
+		{ "any heavy", "any gun", "any fixed", "Storm Kite", "any light" },
 	},
 	caches = 3,
 	tier = 3,
@@ -17,5 +17,5 @@ return rules.mission({
 	hunters = { "Storm Kite", "any light" },
 	pay = 8,
 	picks = 2,
-	tough = 15,
+	tough = 5,
 })

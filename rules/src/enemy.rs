@@ -100,9 +100,16 @@ impl Mind<'_> {
 
     /// What it's like to stand on a tile, whatever is done from there.
     fn standing(&self, cell: Cell, keeps: i32, covered: &Covered) -> i32 {
-        let nasty = [Lying::Fire, Lying::Acid].iter().any(|w| self.battle.lying(cell, *w));
+        let nasty = nasty(self.battle, &self.me, cell);
         -DISTANCE * (cell.apart(self.mech) - keeps).abs() + FRIEND * covered.0[self.battle.map.index(cell)] + if nasty { NASTY } else { 0 }
     }
+}
+
+/// Whether something on a tile, or over it, would hurt whoever ended the turn there. Something
+/// that leaves acid wherever it bites would never get near anybody if it minded that.
+fn nasty(battle: &Battle, me: &Unit, cell: Cell) -> bool {
+    let wades = battle.foe_of(me).and_then(|f| f.attack).is_some_and(|a| a.pool > 0 && a.shape == Shape::Next);
+    battle.lying(cell, Lying::Fire) || !wades && battle.lying(cell, Lying::Acid) || battle.live(cell) || battle.rocks.contains(&cell)
 }
 
 pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
@@ -203,7 +210,7 @@ pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {
     let value = |c: Cell| {
         let far = far[battle.map.index(c)];
         let away = if far == u16::MAX { 200 + c.apart(prey) } else { (i32::from(far) - keeps).abs() };
-        let nasty = [Lying::Fire, Lying::Acid].iter().any(|w| battle.lying(c, *w));
+        let nasty = nasty(battle, &me, c);
         -away * 40 + if nasty { NASTY } else { 0 } + FRIEND * covered.0[battle.map.index(c)]
     };
     let mut goal = (value(me.cell), me.cell, me.facing);

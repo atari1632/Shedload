@@ -27,6 +27,8 @@ var _far_goal := 15.0
 var _held := false
 var _panel := PanelContainer.new()
 var _column := VBoxContainer.new()
+## Under the rest, and always in view: the button that starts a run, or why there isn't one.
+var _foot := VBoxContainer.new()
 var _title := Control.new()
 var _back := Button.new()
 var _names := Control.new()
@@ -62,7 +64,20 @@ func _ready() -> void:
 	_back.pressed.connect(func() -> void: app.go(GarageScreen.new()))
 	add_child(_back)
 	_column.add_theme_constant_override("separation", 7)
-	_panel.add_child(_column)
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# Clear of the scroll bar.
+	var inside := MarginContainer.new()
+	inside.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	inside.add_theme_constant_override("margin_right", 8)
+	inside.add_child(_column)
+	scroll.add_child(inside)
+	var whole := VBoxContainer.new()
+	whole.add_theme_constant_override("separation", 7)
+	whole.add_child(scroll)
+	whole.add_child(_foot)
+	_panel.add_child(whole)
 	add_child(_panel)
 	resized.connect(_arrange)
 	_arrange()
@@ -191,6 +206,7 @@ func _plate(id: String) -> Button:
 
 func _fill() -> void:
 	TinkerBench.empty(_column)
+	TinkerBench.empty(_foot)
 	var area: Dictionary = _areas[picked]
 	var road: Dictionary = _roads[picked]
 	_label(area.name, "HeadingLabel")
@@ -224,7 +240,7 @@ func _fill() -> void:
 	crowd.add_theme_constant_override("h_separation", 6)
 	crowd.add_theme_constant_override("v_separation", 6)
 	for foe: Dictionary in _locals(area):
-		crowd.add_child(Face.new(foe, 82))
+		crowd.add_child(Face.new(foe, 72))
 	_column.add_child(crowd)
 	if not area.boss.is_empty():
 		_label("AND AT THE END", "StencilLabel")
@@ -234,18 +250,15 @@ func _fill() -> void:
 		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_column.add_child(last)
 
-	var gap := Control.new()
-	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_column.add_child(gap)
 	if road.open:
 		var go := Button.new()
 		go.text = "Start the run"
 		go.theme_type_variation = "PrimaryButton"
 		go.pressed.connect(set_out)
-		_column.add_child(go)
+		_foot.add_child(go)
 		go.grab_focus()
 	else:
-		_label(_why_closed(area, road)).add_theme_color_override("font_color", Look.HARM)
+		_label(_why_closed(area, road), "", _foot).add_theme_color_override("font_color", Look.HARM)
 
 
 func _why_closed(area: Dictionary, road: Dictionary) -> String:
@@ -273,9 +286,9 @@ func _label(words: String, kind := "", into: Control = _column) -> Label:
 	var label := Label.new()
 	label.text = words
 	label.theme_type_variation = kind
-	if kind == "" and into == _column:
+	if kind == "" and into in [_column, _foot]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		label.custom_minimum_size.x = PANEL - 40
+		label.custom_minimum_size.x = PANEL - 64
 	elif into is HBoxContainer and kind == "":
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	into.add_child(label)

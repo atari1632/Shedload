@@ -9,7 +9,7 @@ return rules.enemy({
 	plating = 4,
 	resist = { explosive = 25, chemical = -40 },
 	drive = "wheels",
-	speed = 4,
+	speed = 5,
 	keeps = 1,
 	shield = true,
 	scrap = 4,

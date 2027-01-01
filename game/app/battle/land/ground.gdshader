@@ -132,6 +132,9 @@ void fragment() {
 	float shut = clamp(ups - up_here, 0.0, 1.0);
 	made *= 1.0 - 0.6 * shut;
 
+	// It's dark at the bottom of a gap.
+	made *= mix(0.10, 1.0, smoothstep(-2.1, -0.45, place.y));
+
 	// Wet by the water, and dark under it.
 	float wet = smoothstep(0.02, -0.11, place.y) * step(place.y, 0.05);
 	made *= mix(1.0, 0.5, wet);

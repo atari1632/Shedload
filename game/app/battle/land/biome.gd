@@ -153,18 +153,60 @@ static func tint(area: Dictionary) -> Color:
 	return Look.HEAT if area.cooling < 0 else Look.GUARD
 
 
-## What's unusual about an area: "Hot. You lose 4 less heat every turn." Often nothing.
+## Everything that's unusual about an area. Often nothing.
 static func words(area: Dictionary) -> Array[String]:
+	var all := weather(area)
+	if area.twist.kind != "":
+		all.append(twist(area.twist))
+	return all
+
+
+## Only what goes on all the time: "Hot. You lose 4 less heat every turn."
+static func weather(area: Dictionary) -> Array[String]:
 	var all: Array[String] = []
 	if area.cooling > 0:
 		all.append("Cold. You lose %d more heat every turn." % area.cooling)
 	elif area.cooling < 0:
 		all.append("Hot. You lose %d less heat every turn." % -area.cooling)
 	if area.sight < area.usual_sight:
-		all.append("Dark. They only notice you within %d tiles, not %d." % [area.sight, area.usual_sight])
+		all.append("They only notice you within %d tiles, not %d." % [area.sight, area.usual_sight])
 	elif area.sight > area.usual_sight:
-		all.append("Open. They notice you from %d tiles away, not %d." % [area.sight, area.usual_sight])
+		all.append("They notice you from %d tiles away, not %d." % [area.sight, area.usual_sight])
 	return all
+
+
+## What an area does that no other does, and what to do about it.
+static func twist(t: Dictionary) -> String:
+	match t.kind:
+		"tide": return "Tidal. Every %s turn the sea comes in over the low ground: %d damage to your chassis and body, unless you float or are up on a ledge." % [nth(t.every), t.damage]
+		"storm": return "Sandstorms. Every %s turn nothing shoots further than %d tiles, and the wind from the far edge blows you back %d, unless there's something solid to keep it off." % [nth(t.every), t.reach, t.blows]
+		"rain": return "Acid rain. Every %s turn it eats into every part of you, unless you're beside a tree." % nth(t.every)
+		"gap": return "The road has fallen in, twice. Jump Jets clear a gap, and so does a run-up of %d moves. Otherwise it's a long way round, and one tile wide." % t.run
+		"ice": return "Ice. Every move ends with a slide of one tile, and you can't pick which way, unless you have grip or spikes, or hover."
+		"eruption": return "The mountain throws rocks every %s turn, and one is always for you. Don't be there, and don't stay near the fires." % nth(t.every)
+		"wires": return "Live wires. Every %s turn they stop whoever touches them, do %d damage, and leave them stuck." % [nth(t.every), t.damage]
+		"dark": return "Pitch dark. Nothing shoots further than %d tiles, unless it can see through smoke." % t.reach
+		"learns": return "They learn. The rest take %d%% less from whatever kind of damage beat the last one, so bring two kinds." % t.less
+	return ""
+
+
+## The same in a battle: what's next, when, and what it does.
+static func next(t: Dictionary) -> String:
+	match t.kind:
+		"gap": return "The road has fallen in. Leap it with a run-up of %d, or go round." % t.run
+		"ice": return "Ice. Every move ends in a slide of one tile, any way at all." if t.slides else "Ice, but this mech won't slide on it."
+		"dark": return "Pitch dark. Nothing shoots further than %d tiles." % t.reach
+		"learns": return "They're ready for %s: %d%% less." % [Words.DAMAGE[t.learnt], t.less] if t.learnt != "" else "They learn from whatever beats the first of them."
+	if t.in < 0:
+		return ""
+	var what: String = {"tide": "the sea comes in", "storm": "the storm hits", "rain": "it rains acid", "eruption": "rocks come down", "wires": "the power comes on"}[t.kind]
+	var when: String = "As this turn ends, %s." if t.in == 0 else "Next turn, %s." if t.in == 1 else "%d turns until %%s." % t.in
+	var does: String = {"tide": "Be up on a ledge, or float.", "storm": "Nothing shoots past %d tiles. Stand behind something solid." % t.get("reach", 0), "rain": "Be beside a tree.", "eruption": "One is for you.", "wires": "Don't be under a wire."}[t.kind]
+	return "%s %s" % [when % what, does]
+
+
+static func nth(n: int) -> String:
+	return {2: "other", 3: "third", 4: "fourth", 5: "fifth", 6: "sixth"}.get(n, "%dth" % n)
 
 
 ## Gives a material everything in a table, whatever it's called there.

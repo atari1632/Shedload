@@ -7,13 +7,12 @@ return rules.mission({
 	goal = "clear",
 	length = 30,
 	groups = {
-		{ "any light", "any gun", "any light", "Gasbag" },
-		{ "any gun", "any heavy", "any helper", "any light", "any light" },
-		{ "any fixed", "Rival", "any gun", "any light" },
+		{ "any light", "any gun", "Leech", "Slime" },
+		{ "any gun", "Slime", "Frogspawn", "Leech", "any light" },
+		{ "any fixed", "Rival", "any gun", "Slime" },
 	},
 	tier = 3,
 	alarm = 18,
 	hunters = { "Bog Toad", "Gasbag" },
 	pay = 8,
-	tough = 5,
 })

@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "find",
 	length = 32,
 	groups = {
-		{ "any light", "any gun", "Mine Cart", "any gun" },
-		{ "any fixed", "any gun", "any light", "any helper", "any light" },
-		{ "any heavy", "any gun", "any fixed", "Mine Cart", "any light" },
+		{ "any light", "Crystal Gun", "Geode", "any gun" },
+		{ "any fixed", "Crystal Gun", "Cave Moth", "any helper", "any light" },
+		{ "Geode", "Crystal Gun", "any fixed", "Cave Moth", "any light" },
 	},
 	caches = 3,
 	tier = 3,
@@ -17,5 +17,5 @@ return rules.mission({
 	hunters = { "Mine Cart", "Drill Mole" },
 	pay = 8,
 	picks = 2,
-	tough = 20,
+	tough = 10,
 })

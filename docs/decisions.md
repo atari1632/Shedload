@@ -154,7 +154,7 @@ You asked for a menu, save slots, and a world map with ten areas to travel betwe
 | 96 | The world map is a slab of ground too, with its own layers, waterfalls and one thing buried in it | It's the same country, seen from further up | Moderate, in `country.gd` |
 | 97 | The menu stands in the last area you were in, with your own mech | It's a reminder of where you'd got to, and it costs no new models | Easy, `LAND` in `menu_screen.gd` |
 | 98 | A test drive only offers maps from the area the lorry is in | Otherwise the tenth area could be seen on the first day | Easy |
-| 99 | Danger is mostly more armour, and never more damage from the same enemy | A number you've learnt stays true | Easy, `tough` in each mission |
+| 99 | Danger is never more damage from the same enemy. It was mostly more armour until decision 107 | A number you've learnt stays true | Easy, `tough` in each mission |
 | 100 | A boss may stick out of its tile, by up to a quarter on each side | It should look like one. It still stands on a single tile, and the marks on the ground say which | Easy, `BOSS` in `fit_parts.gd` |
 | 101 | **Check this.** Every area has its own light and weather | Snow, sand, embers, rain and spores are drawn all at once by the graphics card, so they cost next to nothing | Easy, in `biome.gd` |
 | 102 | The new enemies make the sounds that others like them make | Sounds go by how a thing moves and shoots, so all 48 had them already. There's still no music |  |
@@ -169,3 +169,24 @@ MechGame was only ever a working title. You picked Shedload from a list of seven
 |---|---|---|---|
 | 105 | The game is called Shedload, and so are its folder, its GitHub repository and the folder its saves are in | It's British for "an awful lot", which suits 275 components. It also sounds like something built in a shed, and a lorry that spills its cargo has shed its load | Moderate: Godot names the folder after the game, so the saves must be moved by hand |
 | 106 | Saves start with `shedload` now, and ones that start with `mechgame` still load | A new name shouldn't cost anybody their garage | Easy, `WORKING_TITLE` in `save.rs` |
+
+## Making you change your mech
+
+You found that one good mech walked through everything. Measured, it did: two long rifles won 90 to 100% of battles in every area, and a player who never changed mech won about half to two thirds of its runs in them. So the nine later areas each do something of their own now, and there are 28 new enemies.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 107 | Harder means enemies that do more, not ones with more armour. The extra armour in later areas is down by about half | It's what you asked for, and more armour only asks for more of the same gun | Easy, `tough` in each mission |
+| 108 | Overgrown War is exactly as it was | You asked for that. The same seven mechs get the same results there, to the digit, apart from those changed since | |
+| 109 | Each twist can be seen coming, and where you'd be safe is marked in green | It should be a puzzle, not bad luck. What ending the turn would cost already counts it | Easy, `expect` in `field.gd` |
+| 110 | **Check this.** Twists hit you harder than they hit the enemies. The tide and the rain leave them alone, because they live there | Otherwise the weather would win your battles for you. Wires, rocks and wind don't care who you are | Moderate, `twist.rs` |
+| 111 | No mech is ever pushed into a gap, yours or a rival's, but every other enemy that isn't flying can be | Losing a run to one shove wouldn't be fair, and doing it to them is the best thing about a gap | Easy, `shove` in `battle.rs` |
+| 112 | A leap takes a run-up of 5 moves, or Jump Jets, which reach three tiles now instead of two | Two tiles wouldn't clear a gap that's two wide. Everybody else has a way round, one tile wide, with something watching it | Easy, `run` in `rush_hour.luau` |
+| 113 | Whatever covers its friends can't cover itself or another like it | Two of them side by side would never be beaten | Hard |
+| 114 | **Check this.** Bullets do badly against slime, packed snow and shells | Hardly anything resisted them, so there was never a reason to carry anything else | Easy, `resist` in each enemy |
+| 115 | A player who never changes mech now wins 20 to 60% of its runs after the first area, where it was half to two thirds | A person who builds for the place does better. A hovering mech wins 96% of its battles in Low Tide, where the one you start with wins 56% | Easy, `twist` in each area |
+| 116 | Runs that were under way can't be carried on with | They're saved as a list of choices, and the same choices would lead somewhere else now. The garage is kept | |
+| 117 | On ice, every move ends with a slide of one tile, any way at all. It was slow going before, at 3 moves a tile | You said slow ice would only be annoying | Easy, `slides_to` in `twist.rs` |
+| 118 | Grip, spikes and hovering stop the slide, and so do a web and the far edge. Turning on the spot isn't a move | There should be something to build for it, and you have to be able to aim | Easy, `slides` in `twist.rs` |
+| 119 | A slide never goes into water, a rock, a machine or off a ledge, but it can set off a mine or put you in the way of a shot | It should upset a plan, not do damage by itself. The screen shows every way it could go, and what the worst of them would cost | Easy, `slides_to` in `twist.rs` |
+| 120 | A slide can't be taken back | Otherwise you could try each move until it slid the right way | Easy, in `session.rs` |

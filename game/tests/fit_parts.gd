@@ -22,7 +22,7 @@ const LARGEST := {"chassis": Vector2(1.05, 0.8), "body": Vector2(0.95, 0.85), "a
 const BOSS := Vector2(1.55, 1.6)
 
 ## What doesn't stand on the ground: most of them fly, and one has sunk into it.
-const FLOATS := ["foe_repair_drone", "foe_depth_charge", "foe_ember_bat", "foe_gasbag", "foe_gull", "foe_inspector", "foe_storm_kite", "prop_far_mech"]
+const FLOATS := ["foe_repair_drone", "foe_depth_charge", "foe_cave_moth", "foe_ember_bat", "foe_gasbag", "foe_gull", "foe_inspector", "foe_jellyfish", "foe_phoenix", "foe_storm_kite", "prop_far_mech"]
 
 var _bosses: Array[String] = []
 var _wrong: Array[String] = []

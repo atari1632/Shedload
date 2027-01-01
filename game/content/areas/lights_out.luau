@@ -8,7 +8,7 @@ return rules.area({
 	danger = 4,
 	at = { x = 430, y = 168 },
 	from = { "Rush Hour", "Bad Water" },
-	enemies = { "Drill Mole", "Mine Cart", "Crystal Gun", "Rock Crusher", "Burrower", "Bulldozer", "Sentry Gun", "Minelayer", "Carrier", "Repair Drone", "Mine Crab" },
+	enemies = { "Geode", "Cave Moth", "Drill Mole", "Mine Cart", "Crystal Gun", "Rock Crusher", "Burrower", "Sentry Gun", "Minelayer", "Carrier", "Repair Drone", "Mine Crab" },
 	land = {
 		ponds = 3,
 		mud = 3,
@@ -22,6 +22,7 @@ return rules.area({
 		road = 6,
 	},
 	sight = 6,
+	twist = { kind = "dark", reach = 3 },
 	maps = { "Main Shaft", "Safety Lamps", "Crystal Hall", "Excavator" },
 	cores = { 5, 6, 7, 10 },
 })

@@ -8,7 +8,8 @@ use crate::grid::Cell;
 use crate::build::{Bench, Tinker};
 use crate::content::Content;
 use crate::hazards::Lying;
-use crate::parts::{Attack, Goal, PARTS, Part, SIDES, Shape, Side, Trick, Weapon};
+use crate::map::Going;
+use crate::parts::{Attack, Goal, PARTS, Part, SIDES, Shape, Side, Trick, Twist, Weapon};
 use crate::run::{Choice, Ending, Offer, Run, Stage};
 
 /// How it plays.
@@ -35,6 +36,8 @@ pub const CLUMSY: Player = Player { beam: 1, careful: false, lapses: 0, foresees
 
 /// A gadget, a move, two shots, and another move.
 const LONGEST_PLAN: usize = 5;
+/// What it's worth to burst a bubble.
+const POP: f64 = 6.0;
 /// A battle still going after this many turns counts as lost.
 pub const LONGEST: i32 = 60;
 
@@ -98,7 +101,7 @@ pub fn play(mut battle: Battle, player: Player, mut see: impl FnMut(&Battle, Act
 /// the far edge.
 pub fn distances(battle: &Battle) -> Vec<u16> {
     let map = &battle.map;
-    let drive = battle.rig.chassis.going();
+    let drive = Going { leap: if battle.leaps() { battle.run_up() } else { 0 }, ..battle.rig.chassis.going() };
     match battle.goal {
         Goal::Find if !battle.caches.is_empty() => map.distances(drive, battle.caches.iter().copied()),
         Goal::Cross | Goal::Find => map.distances(drive, (0..map.width).map(|y| Cell::new(map.length - 1, y))),
@@ -106,12 +109,14 @@ pub fn distances(battle: &Battle) -> Vec<u16> {
     }
 }
 
-/// The choices for this turn, ending with the end of it.
+/// The choices for this turn, ending with the end of it, or with a move that ends in a slide:
+/// it has to see where that leaves it before it can plan the rest.
 /// `nerve` is how much it minds losing armour, from 1 down to 0.
 pub fn plan(battle: &Battle, player: Player, far: &[u16], nerve: f64) -> Vec<Action> {
     let value = |b: &Battle| value(b, far, nerve);
     let mut start = battle.clone();
     start.recording = false;
+    start.steady = true;
     let judge = |b: &Battle| match player {
         _ if b.ended.is_some() => value(b),
         Player { foresees: true, .. } => after(b, far, nerve),
@@ -119,29 +124,42 @@ pub fn plan(battle: &Battle, player: Player, far: &[u16], nerve: f64) -> Vec<Act
         _ => value(b),
     };
     let mut best = (judge(&start), vec![Action::EndTurn]);
-    let mut beam: Vec<(f64, Battle, Vec<Action>)> = vec![(0.0, start, Vec::new())];
+    let hopes = |b: &Battle| promise(b) + if player.careful { value(&landed(b)) } else { value(b) };
+    let mean = |all: &[Battle], of: &dyn Fn(&Battle) -> f64| all.iter().map(of).sum::<f64>() / all.len() as f64;
+    // Each with everywhere it might have slid to, if the last thing it did was to move.
+    let mut beam: Vec<(f64, Battle, Vec<Battle>, Vec<Action>)> = vec![(0.0, start, Vec::new(), Vec::new())];
     for _ in 0..LONGEST_PLAN {
-        let mut next: Vec<(f64, Battle, Vec<Action>)> = Vec::new();
-        for (_, b, done) in &beam {
+        let mut next: Vec<(f64, Battle, Vec<Battle>, Vec<Action>)> = Vec::new();
+        for (_, b, _, done) in beam.iter().filter(|(_, _, slid, _)| slid.is_empty()) {
             for action in choices(b, done.last()) {
-                let mut then = b.clone();
-                if then.act(action).is_err() {
-                    continue;
-                }
-                let score = promise(&then) + if player.careful { value(&landed(&then)) } else { value(&then) };
+                let (then, slid) = match action {
+                    Action::Move { to, facing } if b.slides() => {
+                        let Ok((then, _, slid)) = b.look_at_move(to, facing) else { continue };
+                        (then, slid)
+                    }
+                    _ => {
+                        let mut then = b.clone();
+                        if then.act(action).is_err() {
+                            continue;
+                        }
+                        (then, Vec::new())
+                    }
+                };
+                let score = if slid.is_empty() { hopes(&then) } else { mean(&slid, &hopes) };
                 let mut done = done.clone();
                 done.push(action);
-                next.push((score, then, done));
+                next.push((score, then, slid, done));
             }
         }
         // Stable, so that the same battle always goes the same way.
         next.sort_by(|a, b| b.0.total_cmp(&a.0));
         next.truncate(player.beam);
-        for (_, b, done) in &next {
-            let score = judge(b);
+        for (_, b, slid, done) in &next {
+            // There'll be time to shoot after a slide.
+            let score = if slid.is_empty() { judge(b) } else { mean(slid, &|b| judge(b) + promise(b)) };
             if score > best.0 + 0.001 {
                 let mut done = done.clone();
-                if b.ended.is_none() {
+                if b.ended.is_none() && slid.is_empty() {
                     done.push(Action::EndTurn);
                 }
                 best = (score, done);
@@ -235,8 +253,12 @@ fn promise(battle: &Battle) -> f64 {
             let (strikes, _) = battle.strikes(mech, &attack, aim);
             let hits = strikes.iter().filter_map(|s| {
                 let u = battle.unit_at(s.cell).filter(|u| !battle.ours(u))?;
-                if battle.nature(u).shield && s.way.map(crate::Dir::back) == Some(u.facing) {
+                let (nature, ahead) = (battle.nature(u), s.way.map(crate::Dir::back) == Some(u.facing));
+                if ahead && (nature.shield || nature.mirror && attack.shape.straight()) || battle.covered(u) {
                     return None;
+                }
+                if battle.bubbled(u) {
+                    return Some(POP);
                 }
                 let left = u.left_of(battle.struck(u, s.way.map(crate::Dir::back)));
                 let done = attack.rounds * battle.softened(u, attack.kind, attack.pierce, s.damage) + attack.acid;
@@ -247,6 +269,21 @@ fn promise(battle: &Battle) -> f64 {
         total += battle.aims(side).into_iter().map(worth).fold(0.0, f64::max);
     }
     total
+}
+
+/// How bad it would be to be caught out by whatever the area does at the end of next turn,
+/// from too far away from anywhere safe.
+fn caught_out(battle: &Battle, mech: &crate::Unit) -> f64 {
+    let worth = match battle.twist() {
+        Twist::Tide { damage, .. } => f64::from(damage) * 0.9,
+        Twist::Rain { acid, .. } => f64::from(acid) * 1.5,
+        _ => return 0.0,
+    };
+    if battle.ended.is_some() || battle.twist_in() > 1 || battle.safe(mech.cell) {
+        return 0.0;
+    }
+    let near = battle.map.cells().filter(|c| battle.safe(*c) && battle.map.tile(*c).open()).map(|c| c.apart(mech.cell)).min().unwrap_or(99);
+    worth * f64::from((near - battle.rig.speed() + 2).clamp(0, 3)) / 3.0
 }
 
 /// How good things are for the mech.
@@ -268,9 +305,13 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     }
     total *= nerve;
     total -= 0.07 * f64::from(mech.heat) + f64::from(mech.waits.iter().sum::<i32>());
+    total -= caught_out(battle, mech);
+    // Whatever keeps it where it is will matter next turn.
+    total -= if mech.held.is_some() { 5.0 } else { 0.0 } + if battle.lying(mech.cell, Lying::Web) && !battle.over_webs(mech) { 4.0 } else { 0.0 };
     // An enemy that can't move, or is standing over a mine, is worth something too.
     for u in battle.enemies() {
         total += if u.stuck { 3.0 } else { 0.0 } + if u.slow { 1.5 } else { 0.0 };
+        total += if u.bubble > 0 { 1.5 * POP } else { 0.0 };
     }
     // Something to pick up on the way.
     total += 2.0 * battle.spoils.len() as f64;
@@ -281,15 +322,21 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     // So is a friend, and more so when it's well.
     total += battle.allies().map(|u| (3.0 + f64::from(u.left_of(Part::Body)) / 10.0) * if battle.ours(u) { 1.0 } else { -1.0 }).sum::<f64>();
     let armour = |u: &crate::Unit| f64::from((0..PARTS).map(|i| (u.armour[i] - u.acid[i]).max(i32::from(u.armour[i] > 0))).sum::<i32>()) / 10.0;
+    // Whatever comes out of it is part of it, or it would never dare to break one open.
+    let inside = |u: &crate::Unit, each: f64, flat: f64| {
+        let Some(foe) = battle.foe_of(u) else { return 0.0 };
+        let young = battle.content.foe(&foe.splits).map_or(0.0, |i| f64::from(battle.content.foes[i].armour) / 10.0);
+        f64::from(foe.into) * (each * young + flat) * 1.05
+    };
     match battle.goal {
         Goal::Cross | Goal::Find => {
             total -= 100.0 * battle.caches.len() as f64;
             total -= 5.0 * f64::from(far[battle.map.index(mech.cell)].min(500));
             // Asleep or not, or it would never dare to wake anyone.
-            total -= battle.enemies().map(|u| 1.5 * armour(u) + 4.0).sum::<f64>();
+            total -= battle.enemies().map(|u| 1.5 * armour(u) + 4.0 + inside(u, 1.5, 4.0)).sum::<f64>();
         }
         Goal::Clear => {
-            total -= battle.enemies().map(|u| 3.0 * armour(u) + 10.0).sum::<f64>();
+            total -= battle.enemies().map(|u| 3.0 * armour(u) + 10.0 + inside(u, 3.0, 10.0)).sum::<f64>();
             total -= 2.0 * f64::from(far[battle.map.index(mech.cell)].min(500));
         }
     }

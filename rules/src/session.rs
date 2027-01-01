@@ -35,7 +35,9 @@ impl Session {
         let before = self.battle.clone();
         let happened = self.battle.act(action)?;
         self.actions.push(action);
-        if matches!(action, Action::Move { .. }) && self.battle.ended.is_none() {
+        // Once you've seen where it slides, there's no going back.
+        let slid = happened.iter().any(|e| matches!(e, Event::Slid { .. }));
+        if matches!(action, Action::Move { .. }) && self.battle.ended.is_none() && !slid {
             self.before.push(before);
         } else {
             self.before.clear();
@@ -47,7 +49,8 @@ impl Session {
         !self.before.is_empty()
     }
 
-    /// Takes back the last move. Nothing can be taken back once a shot is fired.
+    /// Takes back the last move. Nothing can be taken back once a shot is fired, or the mech
+    /// has slid somewhere.
     pub fn undo(&mut self) -> bool {
         let Some(before) = self.before.pop() else { return false };
         self.battle = before;

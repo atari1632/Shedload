@@ -271,7 +271,10 @@ impl Battle {
             }
             self.tell(|| Event::Suffers { unit: id, what: Ailment::Stuck, cell: unit.cell });
             let from = self.mech().map(|m| unit.cell.towards(m.cell));
-            self.hurt(id, Blow { amount: power, how: How::Shot(Damage::Energy), pierce: 0, quiet: false }, from);
+            if self.mech().is_some_and(|m| m.held.is_some_and(|h| h.0 == id)) {
+                self.let_go();
+            }
+            self.hurt(id, Blow::plain(power, How::Shot(Damage::Energy)), from);
         }
     }
 }

@@ -320,6 +320,7 @@ impl Item {
             sees: sums.has(Stat::Sees),
             quiet: sums.has(Stat::Quiet),
             calls: self.components(content).find_map(|c| c.calls),
+            ..Attack::default()
         };
         let endless = sums.has(Stat::Endless);
         Weapon {

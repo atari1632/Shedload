@@ -127,7 +127,7 @@ What a side with no working weapon does: a little damage to the next tile, and a
 _Avoid_: Punch, melee, bash
 
 **Hazard**:
-Something lying on a tile: flames, acid, smoke, oil or a mine.
+Something lying on a tile: flames, acid, smoke, oil, a web or a mine.
 _Avoid_: Trap, effect, zone
 
 ### The road
@@ -155,6 +155,14 @@ _Avoid_: Unlocked, available
 **Biome**:
 What an area looks like: its ground, what stands on it, its light and what's in the air. It changes no rules.
 _Avoid_: Theme, tileset, terrain
+
+**Twist**:
+What an area does that no other does, such as the tide in Low Tide. It does change the rules. The first area has none.
+_Avoid_: Modifier, mechanic, gimmick, event
+
+**Gap**:
+Two tiles of nothing across a road that has fallen in. It can be leapt, or gone round.
+_Avoid_: Pit, hole, chasm
 
 **Map**:
 One strip of tiles, crossed from its start to its far edge.
@@ -209,6 +217,18 @@ _Avoid_: Idle, inactive, dormant
 **Helper**:
 An enemy with no weapon, that does something for the others.
 _Avoid_: Support, healer
+
+**Bubble**:
+What some enemies have round them, that takes one whole shot and then grows back. A mech's dome is another thing: it takes an amount of damage.
+_Avoid_: Shield, barrier
+
+**Covered**:
+An enemy that nothing fired can hurt, because a friend beside it is seeing to that.
+_Avoid_: Shielded, immune, invulnerable
+
+**Held**:
+The mech, while an enemy has it on a line. It can't get further away than the line is long.
+_Avoid_: Rooted, grappled, snared
 
 **Boss**:
 The one large enemy that an area's last map is about. All but the Warden have two attacks, and use them by turns.
@@ -275,7 +295,7 @@ _Avoid_: Slot (except in code), profile, file
 ## Relationships
 
 - A **Run** is in one **Area**, which is a series of **Maps** with a **Workshop** between each two
-- An **Area** has exactly one **Biome**, and is **Open** once any one of the areas it's reached from is **Cleared**
+- An **Area** has exactly one **Biome** and at most one **Twist**, and is **Open** once any one of the areas it's reached from is **Cleared**
 - A **Map** has exactly one **Mission**
 - A **Mech** has exactly one **Chassis**, one **Body**, and up to two **Weapons**, or three if its **Body** has a roof mount. A roof **Weapon** is always light
 - A **Part** has one main **Component**, a **Frame** or a **Type**, which decides its other **Places**

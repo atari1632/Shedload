@@ -107,6 +107,13 @@ pub enum Shape {
     Track,
 }
 
+impl Shape {
+    /// Whether it's something that flies straight, and can be dodged or sent back.
+    pub fn straight(self) -> bool {
+        matches!(self, Shape::Line | Shape::Beam | Shape::Cross | Shape::Corner)
+    }
+}
+
 /// One attack, whoever makes it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Attack {
@@ -141,6 +148,10 @@ pub struct Attack {
     pub fire: i32,
     pub pool: i32,
     pub smoke: i32,
+    /// Turns of web that it leaves there.
+    pub web: i32,
+    /// Ties what it hits to whoever did it, with this many tiles of line.
+    pub tether: i32,
     /// How much more the next hits on it do this turn, in percent.
     pub mark: i32,
     /// Lays a mine that does its damage, and hits nothing itself.
@@ -197,7 +208,15 @@ pub struct Chassis {
 impl Chassis {
     pub fn going(&self) -> Going {
         let own = Going::from(self.drive);
-        Going { drive: self.drive, grip: self.grip, floats: self.floats.max(own.floats), climbs: self.climbs || own.climbs, scrub: self.scrub || own.scrub }
+        Going {
+            drive: self.drive,
+            grip: self.grip,
+            floats: self.floats.max(own.floats),
+            climbs: self.climbs || own.climbs,
+            scrub: self.scrub || own.scrub,
+            sure: self.grip > 0 || self.spikes > 0 || self.drive == Drive::Hover,
+            leap: 0,
+        }
     }
 }
 
@@ -400,6 +419,8 @@ pub const RAM: Attack = Attack {
     fire: 0,
     pool: 0,
     smoke: 0,
+    web: 0,
+    tether: 0,
     mark: 0,
     mines: false,
     split: false,
@@ -478,6 +499,18 @@ pub struct Nature {
     pub jams: i32,
     /// Armour it gives back each turn to whichever friend beside it needs it most.
     pub mends: i32,
+    /// A bubble takes the first shot that hits it, every round of it. This is how many turns
+    /// it takes to blow another.
+    pub bubble: i32,
+    /// Hops aside from the first straight shot of each turn, if there's room.
+    pub dodges: bool,
+    /// Sends a straight shot at its front back to whoever fired it.
+    pub mirror: bool,
+    /// Nothing that's fired hurts its friends within this many tiles. Its own kind aren't
+    /// counted, and nor is the thing itself.
+    pub covers: i32,
+    /// The most that one round can take off it, or 0 for no such luck.
+    pub padded: i32,
 }
 
 /// What a mission asks for when it doesn't mind who.
@@ -526,6 +559,12 @@ pub struct Foe {
     pub drops: Vec<crate::Place>,
     /// The id of what it lets out every other turn, or nothing.
     pub hatches: String,
+    /// The id of what it comes apart into when it's destroyed, and how many.
+    pub splits: String,
+    pub into: i32,
+    /// The id of what it turns into, and how many turns that takes once it's awake.
+    pub grows: String,
+    pub grown: i32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -622,6 +661,82 @@ pub struct Area {
     pub sight: i32,
     /// What the weather adds to the mech's cooling, or takes off it.
     pub cooling: i32,
+    pub twist: Twist,
+}
+
+/// What makes one area unlike any other, and asks for another sort of mech. Whatever comes
+/// round every so many turns does so on each turn that divides by `every`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Twist {
+    #[default]
+    None,
+    /// The sea comes in over the low ground. Whoever lives there is used to it.
+    Tide { every: i32, damage: i32 },
+    /// No shot goes far, and whoever has nothing to hide behind is blown back.
+    Storm { every: i32, reach: i32, blows: i32 },
+    /// It rains acid on a mech that isn't under a tree.
+    Rain { every: i32, acid: i32 },
+    /// The road has fallen in. It takes a jump, or this many moves at the edge, or a long
+    /// way round.
+    Gap { run: i32 },
+    /// It's all ice. A mech with no grip slides a tile whenever it stops, and can't pick which way.
+    Ice,
+    /// The mountain throws rocks, which burn where they land.
+    Eruption { every: i32, rocks: i32, damage: i32, fire: i32 },
+    /// Wires across the map, this many for each [`Land::ROWS`]. They hold whoever touches
+    /// them while they're live.
+    Wires { every: i32, lines: i32, damage: i32 },
+    /// It's too dark to shoot any further than this.
+    Dark { reach: i32 },
+    /// Whatever kind of damage finished the last of them does this much less to the rest,
+    /// in percent.
+    Learns { less: i32 },
+}
+
+impl Twist {
+    /// What it's called in an area's script.
+    pub fn id(self) -> &'static str {
+        match self {
+            Twist::None => "",
+            Twist::Tide { .. } => "tide",
+            Twist::Storm { .. } => "storm",
+            Twist::Rain { .. } => "rain",
+            Twist::Gap { .. } => "gap",
+            Twist::Ice => "ice",
+            Twist::Eruption { .. } => "eruption",
+            Twist::Wires { .. } => "wires",
+            Twist::Dark { .. } => "dark",
+            Twist::Learns { .. } => "learns",
+        }
+    }
+
+    /// How often it comes round, in turns, or 0 if it's always there.
+    pub fn every(self) -> i32 {
+        match self {
+            Twist::Tide { every, .. } | Twist::Storm { every, .. } | Twist::Rain { every, .. } | Twist::Eruption { every, .. } | Twist::Wires { every, .. } => every,
+            _ => 0,
+        }
+    }
+
+    /// Whether it comes round on some turn.
+    pub fn due(self, turn: i32) -> bool {
+        self.every() > 0 && turn % self.every() == 0
+    }
+
+    /// Its numbers by name, for the screens.
+    pub fn numbers(self) -> Vec<(&'static str, i32)> {
+        match self {
+            Twist::None | Twist::Ice => Vec::new(),
+            Twist::Tide { every, damage } => vec![("every", every), ("damage", damage)],
+            Twist::Storm { every, reach, blows } => vec![("every", every), ("reach", reach), ("blows", blows)],
+            Twist::Rain { every, acid } => vec![("every", every), ("acid", acid)],
+            Twist::Gap { run } => vec![("run", run)],
+            Twist::Eruption { every, rocks, damage, fire } => vec![("every", every), ("rocks", rocks), ("damage", damage), ("fire", fire)],
+            Twist::Wires { every, lines, damage } => vec![("every", every), ("lines", lines), ("damage", damage)],
+            Twist::Dark { reach } => vec![("reach", reach)],
+            Twist::Learns { less } => vec![("less", less)],
+        }
+    }
 }
 
 /// What an area's maps are made of. Counts are for each [`Land::ROWS`] of a map's length.

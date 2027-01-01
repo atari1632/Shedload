@@ -102,7 +102,7 @@ export type Component = {
 	slow: boolean?, -- What it hits only gets half its moves next turn.
 	mark: number?, -- Percent more damage it takes from anything else this turn.
 	bayonet: number?, -- Extra damage to whatever is on the next tile.
-	sees: boolean?, -- Smoke doesn't stop it.
+	sees: boolean?, -- Smoke doesn't stop it, and neither do the dark or a storm.
 	quiet: boolean?, -- What it hits doesn't wake up.
 	recoil: number?, -- Tiles it kicks the mech back.
 	settles: boolean?, -- Can't be fired once the mech has moved.
@@ -174,6 +174,9 @@ type Attack = {
 	shock: boolean?,
 	slow: boolean?,
 	above: boolean?,
+	web: number?, -- Turns of web it leaves. The mech stops in one, and getting out takes all its moves.
+	tether: number?, -- For "next" and "line": ties the mech to it, with this many tiles of line.
+	sees: boolean?, -- Smoke and the dark don't stop it.
 }
 
 -- What a mission asks for with, say, "any light": something quick that comes close, one
@@ -200,6 +203,15 @@ type Somebody = {
 	digs: boolean?, -- Can't be hit, except when it's about to strike.
 	hatches: string?, -- The name of an enemy it lets out every other turn, up to three.
 	jams: number?, -- No gadget works within this many tiles of it.
+	bubble: number?, -- A bubble takes the first shot that hits it. Turns until there's another one.
+	dodges: boolean?, -- Hops aside from the first straight shot each turn, if there's room.
+	mirror: boolean?, -- Sends a straight shot at its front back to whoever fired it.
+	covers: number?, -- Nothing that's fired hurts its friends within this many tiles.
+	padded: number?, -- The most that one round can take off it.
+	splits: string?, -- The name of what it comes apart into when it's destroyed.
+	into: number?, -- How many of them.
+	grows: string?, -- The name of what it turns into.
+	grown: number?, -- How many turns that takes, once it's awake.
 }
 
 export type Enemy = Attack & Somebody & {
@@ -278,6 +290,20 @@ export type Land = {
 	road: number?, -- 7: how much of the road is whole, out of ten
 }
 
+-- What makes an area unlike the others. Anything with an `every` comes round at the end of
+-- each turn that divides by it. All of them leave the enemies alone, except a storm, wires and
+-- an eruption.
+export type Twist =
+	{ kind: "tide", every: number, damage: number } -- Salt water, for a mech on low ground that can't float.
+	| { kind: "storm", every: number, reach: number, blows: number } -- Nothing shoots further than `reach`, and everybody in the open is blown back.
+	| { kind: "rain", every: number, acid: number } -- On every part of a mech that isn't beside a tree.
+	| { kind: "gap", run: number } -- The road has fallen in twice. Leaping it takes `run` moves.
+	| { kind: "ice" } -- Every move ends with a slide of one tile, any way at all, for a mech without grip or spikes that can't hover.
+	| { kind: "eruption", every: number, rocks: number, damage: number, fire: number } -- One lands where the mech is.
+	| { kind: "wires", every: number, lines: number, damage: number } -- They shock whoever is under one. `lines` is for every 36 tiles.
+	| { kind: "dark", reach: number } -- Nothing shoots further than this.
+	| { kind: "learns", less: number } -- Percent less from whatever kind of damage finished the last enemy.
+
 export type Area = {
 	name: string,
 	text: string,
@@ -290,6 +316,7 @@ export type Area = {
 	land: Land?,
 	sight: number?, -- How close the mech can come before a group notices it. 9 if it's left out.
 	cooling: number?, -- Added to the mech's cooling. Below 0, it's a hot place.
+	twist: Twist?,
 	maps: { string }, -- Names of missions, in order.
 	cores: { number }, -- For finishing each map.
 }

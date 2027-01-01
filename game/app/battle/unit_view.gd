@@ -34,6 +34,13 @@ var dome := 0:
 	set(value):
 		dome = value
 		_show_dome()
+## Some enemies blow a bubble of their own, which takes one shot.
+var bubbled: bool:
+	get:
+		return unit.get("bubbled", false)
+	set(value):
+		unit.bubbled = value
+		_show_dome()
 ## Pushes an arm back, as it fires: its slot to how far, in tiles.
 var kick := {}:
 	set(value):
@@ -175,7 +182,8 @@ func _show_smoke() -> void:
 
 
 func _show_dome() -> void:
-	if _bubble == null and dome > 0:
+	var there := not ghost and (dome > 0 or bubbled)
+	if _bubble == null and there:
 		var ball := SphereMesh.new()
 		ball.radius = 0.5
 		ball.height = 1.0
@@ -183,12 +191,12 @@ func _show_dome() -> void:
 		_bubble.mesh = ball
 		var paint := ShaderMaterial.new()
 		paint.shader = preload("res://app/battle/show/bubble.gdshader")
-		paint.set_shader_parameter("colour", Look.GUARD)
+		paint.set_shader_parameter("colour", Look.GUARD if dome > 0 else Color("ff9ad8"))
 		_bubble.material_override = paint
 		_bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_bubble)
 	if _bubble != null:
-		_bubble.visible = dome > 0
+		_bubble.visible = there
 		_bubble.position = Vector3(0, machine.box.get_center().y, 0)
 		_bubble.scale = Vector3(1.32, machine.box.size.y + 0.4, 1.32)
 

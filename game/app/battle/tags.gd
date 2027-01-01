@@ -6,7 +6,8 @@ extends Control
 var field: Field
 ## What the choice being looked at would do: {at (a tile), words, colour}.
 var previews: Array[Dictionary] = []
-## Arrows from one tile to another, for shoves.
+## Arrows from one tile to another, for shoves. A `loose` one only might happen, and is short, so
+## that several from one tile don't make a cross.
 var arrows: Array[Dictionary] = []
 ## Guns that will follow the mech to a tile: {unit, cell}.
 var watching: Array[Dictionary] = []
@@ -58,12 +59,15 @@ func _draw() -> void:
 			var from := field.to_screen((field.units[each.unit] as UnitView).middle())
 			draw_dashed_line(from, _over(each.cell, 40), Color(Look.OUTLINE, 0.7), 6, 14)
 			draw_dashed_line(from, _over(each.cell, 40), Look.HARM, 3, 14)
+	_draw_lines()
 	_point_to_cache()
 	for id: int in field.units:
 		_badge(field.units[id])
 	for arrow in arrows:
 		var a := _over(arrow.from, 6)
 		var b := _over(arrow.to, 6)
+		if arrow.get("loose", false):
+			a = a.lerp(b, 0.55)
 		draw_line(a, b, Look.OUTLINE, 8)
 		draw_line(a, b, arrow.colour, 4)
 		var back := (a - b).normalized() * 14
@@ -78,6 +82,18 @@ func _draw() -> void:
 		var t: float = each.age / each.life
 		var at := _over(each.cell, 44) + Vector2(0, each.down - 46 * (1 - pow(1 - t, 3)))
 		Look.text_edged(self, at, each.words, each.size, Color(each.colour, 1 - pow(t, 4)), 1, Look.BOLD, 7)
+
+
+## A chain from whoever has hold of the mech.
+func _draw_lines() -> void:
+	for shown: UnitView in field.units.values():
+		var holder: UnitView = field.units.get(shown.unit.get("held_by", -1))
+		if holder == null or shown.ghost:
+			continue
+		var from := field.to_screen(holder.middle())
+		var to := field.to_screen(shown.middle())
+		draw_line(from, to, Look.OUTLINE, 9)
+		draw_dashed_line(from, to, Color("c9ced4"), 5, 9)
 
 
 ## An arrow at the edge of the view, towards the nearest cache if none is in sight.
@@ -105,6 +121,13 @@ func _over(cell: Vector2i, up: float) -> Vector2:
 	return field.to_screen(Compass.middle(cell, maxf(field.height(cell), 0.0))) - Vector2(0, up)
 
 
+## On whoever can't be hurt while a friend is covering them.
+func _shield(at: Vector2) -> void:
+	for layer: Array in [[12.0, Look.OUTLINE], [9.0, Look.GUARD]]:
+		var r: float = layer[0]
+		draw_colored_polygon(PackedVector2Array([at + Vector2(-r * 0.85, -r), at + Vector2(r * 0.85, -r), at + Vector2(r * 0.85, r * 0.15), at + Vector2(0, r * 1.15), at + Vector2(-r * 0.85, r * 0.15)]), layer[1])
+
+
 ## What's left of an enemy's body. Your own mech has a panel instead.
 func _badge(shown: UnitView) -> void:
 	if shown.id == 0 or shown.ghost:
@@ -127,6 +150,9 @@ func _badge(shown: UnitView) -> void:
 	if not shown.unit.awake:
 		Look.text_edged(self, at - Vector2(-18, 14), "z", 16, Look.FAINT, 0, Look.BOLD)
 	var x := area.end.x + 2
+	if shown.unit.covered:
+		_shield(Vector2(x + 12, area.position.y + 10))
+		x += 26
 	for what: String in Words.AILMENTS:
 		var much: int = shown.unit.acid.body if what == "acid" else int(shown.unit[what])
 		var icon := Thumb.icon(Words.AILMENTS[what])

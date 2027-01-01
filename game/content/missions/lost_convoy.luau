@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "find",
 	length = 32,
 	groups = {
-		{ "any light", "any gun", "Frost Hound", "any gun" },
-		{ "any fixed", "any gun", "any light", "any helper", "any light" },
-		{ "any heavy", "any gun", "any fixed", "Frost Hound", "any light" },
+		{ "any light", "any gun", "Snow Golem", "any gun" },
+		{ "any fixed", "any gun", "Snow Globe", "Igloo", "any light" },
+		{ "Snow Golem", "any gun", "any fixed", "Snow Globe", "any light" },
 	},
 	caches = 3,
 	tier = 2,
@@ -17,5 +17,5 @@ return rules.mission({
 	hunters = { "Frost Hound", "any light" },
 	pay = 8,
 	picks = 2,
-	tough = 10,
+	tough = 5,
 })

@@ -7,13 +7,13 @@ return rules.mission({
 	goal = "clear",
 	length = 30,
 	groups = {
-		{ "any light", "any gun", "any light", "Sand Shark" },
-		{ "any gun", "any heavy", "any helper", "any light", "any light" },
-		{ "any fixed", "Rival", "any gun", "any light" },
+		{ "any light", "any gun", "Tumbleweed", "Trapdoor Spider" },
+		{ "any gun", "any heavy", "any helper", "Tumbleweed", "any light" },
+		{ "any fixed", "Rival", "any gun", "Trapdoor Spider" },
 	},
 	tier = 3,
 	alarm = 18,
 	hunters = { "Sand Shark", "any light" },
 	pay = 8,
-	tough = 10,
+	tough = 5,
 })

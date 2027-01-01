@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "find",
 	length = 32,
 	groups = {
-		{ "any light", "any gun", "Gasbag", "any gun" },
-		{ "any fixed", "any gun", "any light", "any helper", "any light" },
-		{ "any heavy", "any gun", "any fixed", "Gasbag", "any light" },
+		{ "any light", "any gun", "Slime", "any gun" },
+		{ "any fixed", "any gun", "Leech", "Frogspawn", "any light" },
+		{ "Slime", "any gun", "any fixed", "Leech", "any light" },
 	},
 	caches = 3,
 	tier = 2,
@@ -17,5 +17,4 @@ return rules.mission({
 	hunters = { "Bog Toad", "Gasbag" },
 	pay = 8,
 	picks = 2,
-	tough = 10,
 })

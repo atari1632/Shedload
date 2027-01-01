@@ -3,7 +3,7 @@ local rules = require("../rules")
 
 return rules.enemy({
 	name = "Sun Mirror",
-	text = "Bolted down where it can see for miles. Its beam goes through everything on the way to you.",
+	text = "Bolted down where it can see for miles. Its beam goes through everything on the way to you, and a straight shot at its front comes back.",
 	class = "fixed",
 	armour = 50,
 	plating = 3,
@@ -11,6 +11,7 @@ return rules.enemy({
 	drive = "legs",
 	keeps = 1,
 	fixed = true,
+	mirror = true,
 	scrap = 3,
 	drops = { "lens", "power", "load", "cooling" },
 	shape = "beam",

@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "find",
 	length = 32,
 	groups = {
-		{ "any light", "any gun", "Ember Bat", "any gun" },
-		{ "any fixed", "any gun", "any light", "any helper", "any light" },
-		{ "any heavy", "any gun", "any fixed", "Ember Bat", "any light" },
+		{ "any light", "any gun", "Obsidian Guard", "any gun" },
+		{ "any fixed", "any gun", "Phoenix", "any helper", "any light" },
+		{ "Obsidian Guard", "any gun", "any fixed", "Phoenix", "any light" },
 	},
 	caches = 3,
 	tier = 3,
@@ -17,5 +17,5 @@ return rules.mission({
 	hunters = { "Ember Bat", "any light" },
 	pay = 8,
 	picks = 2,
-	tough = 15,
+	tough = 10,
 })

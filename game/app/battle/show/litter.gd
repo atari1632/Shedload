@@ -1,7 +1,7 @@
 class_name Litter
 extends Node3D
-## What's lying on the tiles: caches, components that were dropped, and fire, acid, oil, smoke
-## and mines.
+## What's lying on the tiles: caches, components that were dropped, and fire, acid, oil, smoke,
+## webs and mines.
 ##
 ##     litter.lay(cell, "fire", where)       ## `where` is the middle of the tile, leaning as it does
 ##     litter.put_cache(cell, where)
@@ -51,7 +51,7 @@ func _add(cell: Vector2i, what: String, where: Transform3D) -> Node3D:
 	return made
 
 
-## "fire", "acid", "oil", "smoke" or "mine". A mine has a ring round it: red, unless it's `ours`.
+## "fire", "acid", "oil", "smoke", "web" or "mine". A mine has a ring round it: red, unless it's `ours`.
 func lay(cell: Vector2i, what: String, where: Transform3D, ours := false) -> void:
 	if has(cell, what):
 		return
@@ -72,6 +72,12 @@ func lay(cell: Vector2i, what: String, where: Transform3D, ours := false) -> voi
 			Puffs.steady(on, Vector3(0, 0.05, 0), Puffs.FUMES)
 		"oil": _spill(on, Color(0.022, 0.018, 0.026), 0.0, 0.04)
 		"smoke": Puffs.steady(on, Vector3(0, 0.25, 0), Puffs.SCREEN)
+		"web":
+			var paint := ShaderMaterial.new()
+			paint.shader = preload("res://app/battle/show/web.gdshader")
+			var made := _sheet(on, paint)
+			made.position.y = 0.045
+			made.rotation.y = Compass.luck(cell, 31) * TAU
 		"mine":
 			var mine := Model.make("prop_mine", Paints.SCENERY)
 			if mine != null:
@@ -106,6 +112,11 @@ static func _spill(on: Node3D, colour: Color, glow: float, rough: float, bubbles
 	paint.set_shader_parameter("glow", glow)
 	paint.set_shader_parameter("rough", rough)
 	paint.set_shader_parameter("bubbles", bubbles)
+	_sheet(on, paint)
+
+
+## Something flat that covers the whole tile.
+static func _sheet(on: Node3D, paint: Material) -> MeshInstance3D:
 	var sheet := PlaneMesh.new()
 	sheet.size = Vector2(1.04, 1.04)
 	var made := MeshInstance3D.new()
@@ -114,6 +125,7 @@ static func _spill(on: Node3D, colour: Color, glow: float, rough: float, bubbles
 	made.position.y = 0.02
 	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	on.add_child(made)
+	return made
 
 
 func put_cache(cell: Vector2i, where: Transform3D) -> void:

@@ -7,13 +7,13 @@ return rules.mission({
 	goal = "clear",
 	length = 30,
 	groups = {
-		{ "any light", "any gun", "any light", "Depth Charge" },
-		{ "any gun", "any heavy", "any helper", "any light", "any light" },
-		{ "any fixed", "Rival", "any gun", "any light" },
+		{ "any light", "any gun", "Jellyfish", "Anchor Crab" },
+		{ "any gun", "Starfish", "any helper", "Jellyfish", "any light" },
+		{ "any fixed", "Rival", "any gun", "Anchor Crab" },
 	},
 	tier = 3,
 	alarm = 18,
 	hunters = { "Gull", "Depth Charge" },
 	pay = 8,
-	tough = 15,
+	tough = 5,
 })

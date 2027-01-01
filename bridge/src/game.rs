@@ -8,7 +8,7 @@ use godot::classes::{DirAccess, FileAccess};
 use godot::global::Error;
 use godot::prelude::*;
 use rules::{
-    Action, Battle, Bench, Choice, Content, Event, Garage, MECH, Mission, PARTS, Part, Refused, Run, Session, Upgrade, garage_text,
+    Action, Battle, Bench, Cell, Choice, Content, Event, Garage, MECH, Mission, PARTS, Part, Refused, Run, Session, Upgrade, garage_text,
     planner::{CAREFUL, distances, plan}, range, read_garage, read_run, run_area, run_text,
 };
 
@@ -511,6 +511,7 @@ impl Game {
 
     /// What it costs to be on a tile facing one way, the way there, what would happen on
     /// the way, and what would be lost by ending the turn there. Empty if it's out of reach.
+    /// On ice, `slides` is everywhere it might end up, and the losses are for the worst of them.
     #[func]
     fn look_at_move(&mut self, to: Vector2i, facing: i64) -> VarDictionary {
         self.ask(|s, _| {
@@ -518,9 +519,14 @@ impl Game {
             let (to, facing) = (cell(to), dir(facing));
             let reach = b.reach().ok_or("The battle is over.")?;
             let cost = reach.cost(to, facing).ok_or_else(|| Refused::CantReach.words())?;
-            let mut then = b.clone();
-            let happens = then.act(Action::Move { to, facing }).map_err(Refused::words)?;
-            Ok(vdict! { "cost" => cost, "path" => &points(&reach.path(to, facing)), "losses" => &losses(&then), "happens" => &events::all(happens) })
+            let (then, happens, slid) = b.look_at_move(to, facing).map_err(Refused::words)?;
+            let slides: Vec<Cell> = slid.iter().filter_map(|b| b.mech()).map(|m| m.cell).collect();
+            let left = |b: &&Battle| b.forecast().0.mech().map_or(-1, |m| m.armour.iter().sum::<i32>());
+            let worst = slid.iter().min_by_key(left).unwrap_or(&then);
+            Ok(vdict! {
+                "cost" => cost, "path" => &points(&reach.path(to, facing)), "losses" => &losses(worst), "happens" => &events::all(happens),
+                "slides" => &points(&slides),
+            })
         })
     }
 

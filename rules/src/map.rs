@@ -45,18 +45,25 @@ pub struct Going {
     pub climbs: bool,
     /// Whether it can cross scrub at all.
     pub scrub: bool,
+    /// Whether it stops where it means to on ice.
+    pub sure: bool,
+    /// Moves it takes to leap a gap from the edge, or 0 if it can't.
+    pub leap: i32,
 }
 
 impl From<Drive> for Going {
     fn from(drive: Drive) -> Self {
         let (hovers, flies) = (drive == Drive::Hover, drive == Drive::Air);
-        Going { drive, grip: 0, floats: if hovers || flies { 2 } else { 0 }, climbs: flies || drive == Drive::Legs, scrub: drive != Drive::Wheels }
+        Going { drive, grip: 0, floats: if hovers || flies { 2 } else { 0 }, climbs: flies || drive == Drive::Legs, scrub: drive != Drive::Wheels, sure: true, leap: 0 }
     }
 }
 
 impl Going {
     /// Whether it can stand on a tile, once it's there.
     pub fn stands_on(&self, tile: Tile) -> bool {
+        if tile.gap {
+            return self.drive == Drive::Air;
+        }
         tile.open() || (tile.ground == Ground::Water && self.floats > 0 && !matches!(tile.feature, Feature::Tree | Feature::Rock))
     }
 }
@@ -70,10 +77,14 @@ pub struct Tile {
     pub ramp: bool,
     /// Hides whatever is on it, for a while.
     pub smoke: bool,
+    /// There's nothing there. Shots and whatever flies go over it.
+    pub gap: bool,
+    /// There's a wire over it.
+    pub wire: bool,
 }
 
 impl Tile {
-    pub const GRASS: Tile = Tile { ground: Ground::Grass, feature: Feature::Clear, high: false, ramp: false, smoke: false };
+    pub const GRASS: Tile = Tile { ground: Ground::Grass, feature: Feature::Clear, high: false, ramp: false, smoke: false, gap: false, wire: false };
 
     pub fn on(ground: Ground) -> Tile {
         Tile { ground, ..Tile::GRASS }
@@ -81,7 +92,7 @@ impl Tile {
 
     /// Whether anything can stand here, even if it can't swim.
     pub fn open(self) -> bool {
-        self.ground != Ground::Water && !matches!(self.feature, Feature::Tree | Feature::Rock)
+        self.ground != Ground::Water && !self.gap && !matches!(self.feature, Feature::Tree | Feature::Rock)
     }
 }
 
@@ -89,12 +100,17 @@ impl Tile {
 pub struct Map {
     pub length: i32,
     pub width: i32,
+    /// Tiles on either side of a gap that something quick enough can jump between.
+    pub leaps: Vec<(Cell, Cell)>,
     tiles: Vec<Tile>,
 }
 
+/// Tiles across a gap.
+pub const GAP: i32 = 2;
+
 impl Map {
     pub fn new(length: i32, width: i32) -> Self {
-        Map { length, width, tiles: vec![Tile::GRASS; (length * width) as usize] }
+        Map { length, width, leaps: Vec::new(), tiles: vec![Tile::GRASS; (length * width) as usize] }
     }
 
     pub fn has(&self, c: Cell) -> bool {
@@ -173,6 +189,11 @@ impl Map {
         Some(cost)
     }
 
+    /// Where something could leap to from a tile.
+    pub fn leaps_from(&self, c: Cell) -> impl Iterator<Item = Cell> + '_ {
+        self.leaps.iter().filter_map(move |(a, b)| if *a == c { Some(*b) } else if *b == c { Some(*a) } else { None })
+    }
+
     /// The fewest moves from every tile to any of `goals`, or `u16::MAX`. Ignores who is
     /// standing where.
     pub fn distances(&self, how: impl Into<Going>, goals: impl IntoIterator<Item = Cell>) -> Vec<u16> {
@@ -188,10 +209,10 @@ impl Map {
                 if (far[self.index(c)] as usize) < now {
                     continue;
                 }
-                for way in crate::grid::Dir::ALL {
-                    // Backwards: from the neighbour to here.
-                    let from = c.step(way);
-                    let Some(cost) = self.cost(how, from, c) else { continue };
+                // Backwards: from the neighbour to here.
+                let beside = crate::grid::Dir::ALL.into_iter().map(|way| c.step(way)).filter_map(|from| Some((from, self.cost(how, from, c)?)));
+                let over = self.leaps_from(c).filter(|_| how.leap > 0).map(|from| (from, how.leap));
+                for (from, cost) in beside.chain(over) {
                     let total = now + cost as usize;
                     let i = self.index(from);
                     if how.stands_on(self.tile(from)) && total < far[i] as usize {

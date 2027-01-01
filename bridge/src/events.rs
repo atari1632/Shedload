@@ -1,7 +1,7 @@
 //! What happened, as dictionaries.
 
 use godot::prelude::*;
-use rules::{Ailment, Event, How, Source};
+use rules::{Ailment, Event, How, MECH, Source};
 
 use crate::{aim_parts, damage_name, outcome_name, point, points, shape_name};
 
@@ -35,6 +35,7 @@ fn event(e: Event) -> VarDictionary {
                 Ailment::Stuck => ("stuck", 1),
                 Ailment::Slow => ("slow", 1),
                 Ailment::Marked(n) => ("mark", n),
+                Ailment::Held(n) => ("held", n),
             };
             vdict! { "type" => "suffers", "unit" => unit, "what" => what, "amount" => amount, "cell" => point(cell) }
         }
@@ -47,9 +48,11 @@ fn event(e: Event) -> VarDictionary {
         Event::Wrecked { unit, part } => vdict! { "type" => "wrecked", "unit" => unit, "part" => part.id() },
         Event::Overheated { part, damage } => vdict! { "type" => "overheated", "part" => part.id(), "damage" => damage },
         Event::Felled { cell } => vdict! { "type" => "felled", "cell" => point(cell) },
+        Event::Slid { from, to } => vdict! { "type" => "slid", "unit" => MECH, "from" => point(from), "to" => point(to) },
         Event::Shoved { unit, from, to } => vdict! { "type" => "shoved", "unit" => unit, "from" => point(from), "to" => point(to) },
         Event::Collided { unit, cell } => vdict! { "type" => "collided", "unit" => unit, "cell" => point(cell) },
         Event::Drowned { unit, cell } => vdict! { "type" => "drowned", "unit" => unit, "cell" => point(cell) },
+        Event::Fell { unit, cell } => vdict! { "type" => "fell", "unit" => unit, "cell" => point(cell) },
         Event::Destroyed { unit, cell, scrap } => vdict! { "type" => "destroyed", "unit" => unit, "cell" => point(cell), "scrap" => scrap },
         Event::Burst { cell, cells } => vdict! { "type" => "burst", "cell" => point(cell), "cells" => &points(&cells) },
         Event::Opened { cell, scrap } => vdict! { "type" => "opened", "cell" => point(cell), "scrap" => scrap },
@@ -63,6 +66,14 @@ fn event(e: Event) -> VarDictionary {
         Event::Took { cell, piece } => vdict! { "type" => "took", "cell" => point(cell), "piece" => piece.as_str() },
         Event::Stole { unit, cell, piece } => vdict! { "type" => "stole", "unit" => unit, "cell" => point(cell), "piece" => piece.as_str() },
         Event::Hatched { unit, cell } => vdict! { "type" => "hatched", "unit" => unit, "cell" => point(cell) },
+        Event::Grew { unit, into, cell } => vdict! { "type" => "grew", "unit" => unit, "into" => into, "cell" => point(cell) },
+        Event::Popped { unit, cell } => vdict! { "type" => "popped", "unit" => unit, "cell" => point(cell) },
+        Event::Bubbled { unit, cell } => vdict! { "type" => "bubbled", "unit" => unit, "cell" => point(cell) },
+        Event::Dodged { unit, from, to } => vdict! { "type" => "dodged", "unit" => unit, "from" => point(from), "to" => point(to) },
+        Event::Returned { unit, from, to } => vdict! { "type" => "returned", "unit" => unit, "from" => point(from), "to" => point(to) },
+        Event::Freed { unit, cell } => vdict! { "type" => "freed", "unit" => unit, "cell" => point(cell) },
+        Event::CameRound { twist, cells } => vdict! { "type" => "came_round", "what" => twist.id(), "cells" => &points(&cells) },
+        Event::Learnt { kind } => vdict! { "type" => "learnt", "kind" => damage_name(kind) },
         Event::Used { slot, trick, cell, cells } => {
             vdict! { "type" => "used", "slot" => slot as i64, "trick" => trick.id(), "cell" => point(cell), "cells" => &points(&cells) }
         }
@@ -77,7 +88,7 @@ fn event(e: Event) -> VarDictionary {
     }
 }
 
-/// What did it: a kind of damage, or `acid`, `burnt`, `bumped` or `overheated`.
+/// What did it: a kind of damage, or `acid`, `burnt`, `bumped`, `overheated` or `soaked`.
 fn how_name(how: How) -> &'static str {
     match how {
         How::Shot(kind) => damage_name(kind),
@@ -85,5 +96,6 @@ fn how_name(how: How) -> &'static str {
         How::Burnt => "burnt",
         How::Bumped => "bumped",
         How::Overheated => "overheated",
+        How::Soaked => "soaked",
     }
 }

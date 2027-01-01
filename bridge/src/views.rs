@@ -3,7 +3,7 @@
 use godot::prelude::*;
 use rules::{
     Area, Attack, Battle, Body, Cell, Chassis, Content, Damage, Ending, Foe, GADGETS, Garage, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, SIGHT, Session, Side, Stage,
-    Unit, Weapon,
+    Twist, Unit, Weapon,
 };
 
 use crate::bench;
@@ -16,7 +16,7 @@ pub(crate) fn attack(a: &Attack) -> VarDictionary {
         "kind" => damage_name(a.kind), "rounds" => a.rounds, "chain" => a.chain, "pierce" => a.pierce, "bayonet" => a.bayonet,
         "acid" => a.acid, "fire" => a.fire, "pool" => a.pool, "smoke" => a.smoke, "mark" => a.mark, "mines" => a.mines,
         "split" => a.split, "above" => a.above, "shock" => a.shock, "slow" => a.slow, "sees" => a.sees, "quiet" => a.quiet,
-        "calls" => a.calls.is_some(),
+        "calls" => a.calls.is_some(), "web" => a.web, "tether" => a.tether,
     }
 }
 
@@ -24,7 +24,7 @@ fn chassis(c: &Chassis) -> VarDictionary {
     vdict! {
         "id" => c.id.as_str(), "name" => c.name.as_str(), "look" => c.look.as_str(), "drive" => drive_name(c.drive),
         "speed" => c.speed, "capacity" => c.capacity, "armour" => c.armour, "floats" => c.floats, "climbs" => c.going().climbs,
-        "scrub" => c.scrub, "grip" => c.grip, "road" => c.road, "free_turns" => c.free_turns,
+        "scrub" => c.scrub, "sure" => c.going().sure, "grip" => c.grip, "road" => c.road, "free_turns" => c.free_turns,
     }
 }
 
@@ -119,6 +119,34 @@ pub(crate) fn content(c: &Content) -> VarDictionary {
     }
 }
 
+/// What an area does that no other does, with its numbers by name. Its `kind` is empty if it
+/// does nothing.
+fn twist(t: Twist) -> VarDictionary {
+    let mut shown = vdict! { "kind" => t.id() };
+    for (name, n) in t.numbers() {
+        shown.set(name, n);
+    }
+    shown
+}
+
+/// The same in a battle, with how things stand. `in` is how many turns there are until it comes
+/// round, and 0 means the end of this one. `safe` is where it would leave the mech alone.
+fn twist_now(b: &Battle) -> VarDictionary {
+    let t = b.twist();
+    let mut shown = twist(t);
+    // There's nothing to show somebody who's safe everywhere.
+    let floats = b.mech().is_some_and(|m| b.going_of(m).floats > 0);
+    let cares = matches!(t, Twist::Rain { .. } | Twist::Storm { .. }) || matches!(t, Twist::Tide { .. }) && !floats;
+    let safe: Vec<Cell> = b.map.cells().filter(|c| cares && b.safe(*c) && b.map.tile(*c).open()).collect();
+    shown.set("in", if t.every() > 0 { b.twist_in() } else { -1 });
+    shown.set("rocks", &points(&b.rocks));
+    shown.set("safe", &points(&safe));
+    shown.set("learnt", b.learnt.map_or("", damage_name));
+    shown.set("leaps", b.leaps());
+    shown.set("slides", b.slides());
+    shown
+}
+
 fn area(c: &Content, a: &Area) -> VarDictionary {
     let maps = a.maps.iter().zip(&a.cores).map(|(m, cores)| {
         let mut shown = mission(&c.missions[*m]);
@@ -133,7 +161,7 @@ fn area(c: &Content, a: &Area) -> VarDictionary {
     vdict! {
         "id" => a.id.as_str(), "name" => a.name.as_str(), "text" => a.text.as_str(), "biome" => a.biome.as_str(), "danger" => a.danger,
         "at" => Vector2i::new(a.at.0, a.at.1), "from" => &names(&from), "needs" => a.needs as i64, "sight" => a.sight, "usual_sight" => SIGHT,
-        "cooling" => a.cooling, "maps" => &maps.collect::<Array<VarDictionary>>(), "boss" => &boss.map(foe).unwrap_or_default(),
+        "twist" => &twist(a.twist), "cooling" => a.cooling, "maps" => &maps.collect::<Array<VarDictionary>>(), "boss" => &boss.map(foe).unwrap_or_default(),
         "enemies" => &a.roster.iter().map(|f| foe(&c.foes[*f])).collect::<Array<VarDictionary>>(),
     }
 }
@@ -160,11 +188,11 @@ pub(crate) fn rig(r: &Rig) -> VarDictionary {
 }
 
 /// Every tile as one number: ground in the lowest 2 bits, then 2 bits for what grows on it,
-/// then whether it's high, and whether it's a ramp.
+/// then whether it's high, a ramp, a gap, and under a wire.
 pub(crate) fn tiles(b: &Battle) -> PackedInt32Array {
     let cells = b.map.cells().map(|c| {
         let t = b.map.tile(c);
-        t.ground as i32 | (t.feature as i32) << 2 | i32::from(t.high) << 4 | i32::from(t.ramp) << 5
+        t.ground as i32 | (t.feature as i32) << 2 | i32::from(t.high) << 4 | i32::from(t.ramp) << 5 | i32::from(t.gap) << 6 | i32::from(t.wire) << 7
     });
     cells.collect()
 }
@@ -187,6 +215,8 @@ fn unit(b: &Battle, u: &Unit) -> VarDictionary {
     let rigged = b.rig_of(u);
     let watched = b.watched(u);
     let target = foe.is_some_and(|f| f.nature.target);
+    let nature = b.nature(u);
+    let named = |id: &str| b.content().foe(id).map_or("", |f| b.content().foes[f].name.as_str());
     let mut resist = VarDictionary::new();
     for kind in Damage::ALL {
         resist.set(damage_name(kind), b.resists(u, kind));
@@ -202,7 +232,11 @@ fn unit(b: &Battle, u: &Unit) -> VarDictionary {
         "danger" => &danger(&if watched.is_empty() { b.danger(u) } else { Vec::new() }), "watched" => &danger(&watched),
         "attack" => &foe.and_then(|f| f.attack).map(|a| attack(&a)).unwrap_or_default(),
         "second" => &foe.and_then(|f| f.second).map(|a| attack(&a)).unwrap_or_default(),
-        "hatches" => foe.and_then(|f| b.content().foe(&f.hatches)).map_or("", |f| b.content().foes[f].name.as_str()),
+        "hatches" => foe.map_or("", |f| named(&f.hatches)),
+        "grows" => foe.map_or("", |f| named(&f.grows)), "grown" => foe.map_or(0, |f| (f.grown - u.age).max(0)),
+        "bubble" => nature.bubble, "bubbled" => b.bubbled(u), "bubble_in" => u.bubble, "dodged" => u.dodged,
+        "covered" => b.covered(u),
+        "held" => u.held.map_or(0, |h| h.1), "held_by" => u.held.map_or(-1, |h| i64::from(h.0)),
     }
 }
 
@@ -249,6 +283,7 @@ pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
     let area = b.content().areas.get(b.area);
     vdict! {
         "area" => area.map_or("", |a| a.name.as_str()), "biome" => area.map_or("", |a| a.biome.as_str()), "weather" => area.map_or(0, |a| a.cooling),
+        "twist" => &twist_now(b),
         "mission" => mission.name.as_str(), "goal_text" => mission.text.as_str(), "goal" => goal, "turn" => b.turn, "alarm" => b.alarm,
         "moves" => b.moves, "full_moves" => b.full_moves, "scrap" => b.scrap, "ended" => b.ended.map_or("", outcome_name),
         "can_undo" => s.can_undo(), "heat" => heat, "heat_limit" => limit, "cooling" => cooling,

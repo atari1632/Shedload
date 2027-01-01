@@ -7,13 +7,13 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Leaper", "any gun" },
+		{ "any light", "Storm Kite", "Cable Spider" },
 		{ "any heavy", "any light", "any gun", "any fixed" },
-		{ "The Conductor", "any fixed", "any gun", "any helper" },
+		{ "The Conductor", "any fixed", "Storm Kite", "Insulator" },
 	},
 	tier = 3,
 	alarm = 18,
 	hunters = { "Storm Kite", "any light" },
 	pay = 0,
-	tough = 10,
+	tough = 5,
 })

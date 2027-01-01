@@ -11,6 +11,9 @@ extends MultiMeshInstance3D
 const KINDS := {
 	"snow": {"count": 420, "goes": Vector3(-0.35, -0.8, 0.2), "sways": 0.25, "size": Vector2(0.05, 0.05), "first": Color(1, 1, 1, 0.95), "other": Color(0.86, 0.93, 1, 0.75)},
 	"sand": {"count": 260, "goes": Vector3(3.4, -0.12, 0.5), "sways": 0.12, "size": Vector2(0.018, 0.34), "first": Color(0.98, 0.86, 0.6, 0.34), "other": Color(0.9, 0.72, 0.46, 0.28)},
+	"sandstorm": {"count": 1100, "goes": Vector3(-9.5, -0.2, 0.9), "sways": 0.2, "size": Vector2(0.03, 0.75), "first": Color(0.98, 0.84, 0.56, 0.55), "other": Color(0.86, 0.66, 0.4, 0.45)},
+	"acid_rain": {"count": 760, "goes": Vector3(-0.8, -8.0, 0.3), "sways": 0.0, "size": Vector2(0.016, 0.34), "first": Color(0.74, 1, 0.24, 0.6), "other": Color(0.6, 0.86, 0.2, 0.42), "boost": 1.3},
+	"cinders": {"count": 420, "goes": Vector3(0.3, -2.4, 0.2), "sways": 0.35, "size": Vector2(0.05, 0.07), "first": Color(1, 0.55, 0.16, 0.95), "other": Color(1, 0.28, 0.08, 0.9), "boost": 2.8},
 	"embers": {"count": 170, "goes": Vector3(0.22, 0.55, 0.1), "sways": 0.3, "size": Vector2(0.035, 0.035), "first": Color(1, 0.6, 0.2, 0.95), "other": Color(1, 0.32, 0.1, 0.85), "boost": 2.4},
 	"rain": {"count": 460, "goes": Vector3(-1.5, -9.0, 0.5), "sways": 0.0, "size": Vector2(0.012, 0.3), "first": Color(0.78, 0.84, 1, 0.4), "other": Color(0.7, 0.76, 0.95, 0.28)},
 	"spores": {"count": 150, "goes": Vector3(0.12, 0.16, 0.05), "sways": 0.4, "size": Vector2(0.04, 0.04), "first": Color(0.76, 1, 0.42, 0.8), "other": Color(0.8, 0.56, 1, 0.7), "boost": 1.5},

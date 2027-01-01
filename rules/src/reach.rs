@@ -38,10 +38,26 @@ impl Reach {
         for h in battle.hazards.iter().filter(|h| unit.foe.is_some() && h.what == Lying::Mine && (!h.ours || battle.ours(unit))) {
             taken[map.index(h.cell)] = true;
         }
-        // The mech goes round a mine, and never over one. It can still be sent onto one.
-        let mut mined = vec![false; map.size()];
-        for h in battle.hazards.iter().filter(|h| unit.foe.is_none() && h.what == Lying::Mine && h.cell != unit.cell) {
-            mined[map.index(h.cell)] = true;
+        // The mech goes round a mine, and never over one. It can still be sent onto one. A web
+        // is as far as it gets too, and so is a live wire for anybody.
+        let mut stops = vec![false; map.size()];
+        let webs = |h: &crate::hazards::Hazard| h.what == Lying::Web && !battle.over_webs(unit);
+        for h in battle.hazards.iter().filter(|h| unit.foe.is_none() && (h.what == Lying::Mine && h.cell != unit.cell || webs(h))) {
+            stops[map.index(h.cell)] = true;
+        }
+        if battle.twist_due() {
+            map.cells().filter(|c| battle.live(*c) && *c != unit.cell).for_each(|c| stops[map.index(c)] = true);
+        }
+        // Getting out of a web takes a whole turn's moves.
+        let webbed = stops[map.index(unit.cell)];
+        stops[map.index(unit.cell)] = !fresh && (webbed || battle.live(unit.cell));
+        // A line stops the mech from getting away, and whoever has the other end doesn't pull
+        // it tight.
+        if let Some((holder, line)) = battle.held_by() {
+            let other = if unit.id == crate::battle::MECH { Some(holder.cell) } else { battle.mech().filter(|_| holder.id == unit.id).map(|m| m.cell) };
+            if let Some(end) = other {
+                map.cells().filter(|c| c.apart(end) > line).for_each(|c| taken[map.index(c)] = true);
+            }
         }
         let start = place(unit.cell, unit.facing);
         reach.costs[start] = 0;
@@ -74,7 +90,7 @@ impl Reach {
                     Drive::Wheels | Drive::Hover => [facing.left(), facing.right(), facing.back()].iter().for_each(|d| go(place(cell, *d), 1)),
                     Drive::Tracks => [facing.left(), facing.right()].iter().for_each(|d| go(place(cell, *d), 1)),
                 }
-                if mined[map.index(cell)] {
+                if stops[map.index(cell)] {
                     continue;
                 }
                 for way in Dir::ALL {
@@ -83,6 +99,7 @@ impl Reach {
                     if taken[map.index(to)] {
                         continue;
                     }
+                    let cost = if webbed && cell == unit.cell { cost.max(moves) } else { cost };
                     let cost = if fresh && moves > 0 && now == 0 && cell == unit.cell { cost.min(moves) } else { cost };
                     let ends = match turns {
                         Drive::Legs | Drive::Air => way,
@@ -92,6 +109,15 @@ impl Reach {
                         _ => continue,
                     };
                     go(place(to, ends), cost);
+                }
+                // A run up, and over. Nobody does it backwards.
+                if going.leap > 0 && !webbed {
+                    for to in map.leaps_from(cell).filter(|c| !taken[map.index(*c)]) {
+                        let way = cell.towards(to);
+                        if matches!(turns, Drive::Legs | Drive::Air) || way == facing {
+                            go(place(to, way), going.leap);
+                        }
+                    }
                 }
             }
         }

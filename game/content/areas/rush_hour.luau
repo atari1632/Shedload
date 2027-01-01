@@ -8,7 +8,7 @@ return rules.area({
 	danger = 3,
 	at = { x = 296, y = 182 },
 	from = { "The Long Dry", "Low Tide" },
-	enemies = { "Parking Warden", "Riot Van", "Street Sweeper", "Traffic Light", "Gun Hound", "Rocket Truck", "Mortar Cart", "Jammer", "Carrier", "Magpie", "Mine Crab" },
+	enemies = { "Tow Truck", "Minibus", "Courier", "Parking Warden", "Riot Van", "Street Sweeper", "Traffic Light", "Rocket Truck", "Jammer", "Carrier", "Mine Crab" },
 	land = {
 		ponds = 1,
 		mud = 3,
@@ -21,6 +21,8 @@ return rules.area({
 		rocks = 2,
 		road = 10,
 	},
+	sight = 13,
+	twist = { kind = "gap", run = 5 },
 	maps = { "Ring Road", "Lost Property", "Market Square", "Number Nine" },
 	cores = { 4, 5, 6, 8 },
 })

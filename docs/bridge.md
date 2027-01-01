@@ -83,20 +83,20 @@ None of these change anything.
 | Call | Gives |
 |---|---|
 | `map_size()` | Length and width, in tiles |
-| `tiles()` | One number a tile, row by row: ground in bits 0–1, feature in bits 2–3, high in bit 4, ramp in bit 5 |
-| `view()` | Everything else: the turn, moves, heat, the three `arms`, the three `gadgets`, `hazards`, `drops`, `caches` and `units`. Your mech is unit 0, and comes first. A unit's `drive` is `legs`, `wheels`, `tracks`, `hover` or `air`, and decides what it sounds like on the move. `area`, `biome` and `weather`, which is what the place adds to the mech's cooling, are for the look of it |
+| `tiles()` | One number a tile, row by row: ground in bits 0–1, feature in bits 2–3, then a bit each for high, a ramp, a gap and a wire overhead |
+| `view()` | Everything else: the turn, moves, heat, the three `arms`, the three `gadgets`, `hazards`, `drops`, `caches` and `units`. Your mech is unit 0, and comes first. A unit's `drive` is `legs`, `wheels`, `tracks`, `hover` or `air`, and decides what it sounds like on the move. `area`, `biome` and `weather`, which is what the place adds to the mech's cooling, are for the look of it. `twist` is what the area does: its `kind`, its numbers, and `in`, the turns until it next happens. 0 is the end of this one, and -1 is never. It also has the tiles where `rocks` will land, those that are `safe`, what they've `learnt`, and whether the mech `leaps` or `slides` |
 | `reach()` | Every tile the mech can get to, with the cheapest `facing` and its `cost` |
-| `look_at_move(to, facing)` | `cost`, `path`, what `happens` on the way, and `losses` if the turn ended there |
+| `look_at_move(to, facing)` | `cost`, `path`, what `happens` on the way, and `losses` if the turn ended there. On ice, `slides` lists every tile the mech might end up on, and the losses are for the worst of them |
 | `forecast()` | What ending the turn now would take from each part, and whether the mech `dies` |
 | `aims(which)` | Every aim, with the `cells` it covers |
 | `look_at_shot(which, way, spot)` | The events the shot would cause |
 
-Each unit's `danger` lists the tiles it threatens and the `damage`. For a gun that follows the mech, `danger` is empty, and `watched` lists every tile it could hit the mech on. `ours` marks an ally, `carries` lists what an enemy would drop if it were beaten now, `second` says what its other attack is and `hatches` names what it lets out.
+Each unit's `danger` lists the tiles it threatens and the `damage`. For a gun that follows the mech, `danger` is empty, and `watched` lists every tile it could hit the mech on. `ours` marks an ally, `carries` lists what an enemy would drop if it were beaten now, `second` says what its other attack is and `hatches` names what it lets out. `bubbled`, `dodged`, `covered` and `grown` say how its tricks stand now. On the mech, `held_by` is who has it on a line, and `held` is how long that is.
 
 ## Doing
 
-`move_to(to, facing)`, `fire(which, way, spot)` and `end_turn()` give back a list of events, in order. A gadget is used with `fire` as well. Each event is a dictionary with a `type`, and they're listed in `bridge/src/events.rs`. `undo()` takes back the last move, if nothing else has been done since.
+`move_to(to, facing)`, `fire(which, way, spot)` and `end_turn()` give back a list of events, in order. A gadget is used with `fire` as well. Each event is a dictionary with a `type`, and they're listed in `bridge/src/events.rs`. `undo()` takes back the last move, if nothing else has been done since and the mech didn't slide.
 
-Play the events, then call `view()` and show that. The events are for the eye, and the view is the truth. `game/tests/play_battle_screen.gd` checks that the two agree.
+Play the events, then call `view()` and show that. The events are for the eye, and the view is the truth. Something can come and go within one shot, as when a blast beats a Slime and then what came out of it, so an event may name a unit that was never in a view. `game/tests/play_battle_screen.gd` checks that the two agree.
 
 `suggest(nerve)` is for tests only. It gives what a careful automatic player would do with the rest of the turn.

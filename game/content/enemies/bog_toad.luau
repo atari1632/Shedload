@@ -6,7 +6,7 @@ return rules.enemy({
 	text = "Jumps over whatever is in its way and lands beside you. What it's covered in is worse than the bite.",
 	class = "light",
 	armour = 45,
-	resist = { chemical = 70, explosive = -30 },
+	resist = { ballistic = 30, energy = -20, explosive = -30, chemical = 70 },
 	drive = "air",
 	speed = 4,
 	keeps = 1,

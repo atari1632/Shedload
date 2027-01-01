@@ -22,6 +22,8 @@ var place := ""
 ## What's unusual about the area, if anything is.
 var weather := ""
 var weather_colour := Look.GUARD
+## What the area does next: see `Biome.next`.
+var _coming := Label.new()
 
 const EDGE := 16.0
 
@@ -68,7 +70,10 @@ func _ready() -> void:
 	column.add_theme_constant_override("separation", 2)
 	_title.theme_type_variation = "HeadingLabel"
 	_turn.theme_type_variation = "FaintLabel"
-	for label: Label in [_title, _goal, _turn, _weather]:
+	_coming.add_theme_font_override("font", Look.BOLD)
+	for label: Label in [_title, _goal, _turn, _coming, _weather]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.custom_minimum_size.x = 268
 		column.add_child(label)
 	_place.add_child(column)
 
@@ -149,6 +154,9 @@ func show_view(view: Dictionary, losses: Dictionary) -> void:
 	_weather.text = weather
 	_weather.add_theme_color_override("font_color", weather_colour)
 	_weather.visible = weather != ""
+	_coming.text = Biome.next(view.twist) if view.ended == "" else ""
+	_coming.visible = _coming.text != ""
+	_coming.add_theme_color_override("font_color", Look.HARM if view.twist.in == 0 else Look.HAZARD)
 	_goal.text = view.goal_text
 	var turns: int = view.alarm - view.turn
 	var quiet: bool = view.alarm > 9999
@@ -173,16 +181,17 @@ func show_view(view: Dictionary, losses: Dictionary) -> void:
 
 
 ## What ending the turn would cost, here or on the tile being looked at.
-func show_losses(view: Dictionary, losses: Dictionary, there := false) -> void:
+## `slides` is whether these are only the worst of several ways it could go.
+func show_losses(view: Dictionary, losses: Dictionary, there := false, slides := false) -> void:
 	mech.show_view(view, losses)
 	var words := Words.losses(losses)
 	var where := "there" if there else "here"
 	if view.ended != "":
 		_forecast.text = ""
 	elif losses.get("dies", false):
-		_forecast.text = "Ending %s would finish you" % where
+		_forecast.text = "Ending %s %s finish you" % [where, "could" if slides else "would"]
 	elif words != "":
-		_forecast.text = "Ending %s costs %s" % [where, words]
+		_forecast.text = "Ending %s %s %s" % [where, "could cost" if slides else "costs", words]
 	else:
 		_forecast.text = "Nothing will hit you %s" % where
 	_forecast.add_theme_color_override("font_color", Look.MEND if words == "" else Look.HARM)

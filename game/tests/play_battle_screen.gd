@@ -41,6 +41,7 @@ func _initialize() -> void:
 		wrong.append("The garage didn't open.")
 	else:
 		wrong.append_array(await _use_mouse_and_keys(app))
+		await _come_and_go(app.screen)
 		var catalogue := app.game.catalogue()
 		for i in battles:
 			_rng.seed = first + i
@@ -157,6 +158,20 @@ func _use_mouse_and_keys(app: App) -> Array[String]:
 	print("Pointing at a tile takes %.1f ms." % each)
 	check.call(each < 16.0, "pointing at a tile takes %.1f ms." % each)
 	return wrong
+
+
+## One shot can beat something and then what came out of it, which the screen never gets to
+## see. Godot says so if the screen goes looking for it.
+func _come_and_go(screen: BattleScreen) -> void:
+	var who := {"unit": 9999, "cell": screen._mech().cell}
+	var events: Array[Dictionary] = [{"type": "hatched"}, {"type": "hit", "part": 0, "amount": 10, "kind": "explosive"}, {"type": "destroyed", "scrap": 0}]
+	for e in events:
+		e.merge(who)
+		screen._preview(e)
+	for e in events:
+		await screen._play_one(e)
+	screen._missed.clear()
+	screen.tags.previews.clear()
 
 
 ## Whichever way the view is turned, a point over a tile has to find that tile, on ledges and all.
@@ -288,10 +303,14 @@ func _move(screen: BattleScreen) -> void:
 	await screen.press()
 	if screen.view.ended != "":
 		return
+	var slid: bool = screen._mech().cell != cell and screen.view.twist.slides
+	if slid and screen.view.can_undo:
+		screen.mistakes.append("A slide could be taken back.")
+	var close: Vector2i = (screen._mech().cell - cell).abs()
 	# A mine is as far as it gets.
-	if not (screen._mech().cell == cell or screen._mech().cell in mines) or screen._mech().facing != facing:
+	if not (screen._mech().cell == cell or screen._mech().cell in mines or slid and (close.x + close.y == 1 or not mines.is_empty())) or screen._mech().facing != facing:
 		screen.mistakes.append("The mech didn't go where it was sent.")
-	if _rng.randf() < 0.2:
+	if _rng.randf() < 0.2 and not slid:
 		_undone += 1
 		screen.undo()
 		if screen._mech() != before:

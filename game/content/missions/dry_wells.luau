@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "find",
 	length = 32,
 	groups = {
-		{ "any light", "any gun", "Sand Shark", "any gun" },
-		{ "any fixed", "any gun", "any light", "any helper", "any light" },
-		{ "any heavy", "any gun", "any fixed", "Sand Shark", "any light" },
+		{ "any light", "any gun", "Trapdoor Spider", "any gun" },
+		{ "any fixed", "any gun", "Tumbleweed", "any helper", "any light" },
+		{ "any heavy", "any gun", "any fixed", "Tumbleweed", "any light" },
 	},
 	caches = 3,
 	tier = 2,
@@ -17,5 +17,5 @@ return rules.mission({
 	hunters = { "Sand Shark", "any light" },
 	pay = 8,
 	picks = 2,
-	tough = 10,
+	tough = 5,
 })

@@ -6,7 +6,7 @@ return rules.enemy({
 	text = "Drifts up beside you and goes off. Goes off anyway if you shoot it, so do that from far away.",
 	class = "light",
 	armour = 30,
-	resist = { explosive = -50 },
+	resist = { ballistic = 30, explosive = -50 },
 	drive = "hover",
 	speed = 4,
 	keeps = 1,

@@ -1,5 +1,6 @@
 """Enemies of the Long Dry and of Low Tide."""
 import math
+import random
 
 from kit import both, model, ring_of, stride
 from mathutils import Vector
@@ -1193,3 +1194,253 @@ def kraken(m):
             a = math.radians(a0 + (a1 - a0) * i / 2)
             weed(hang, Vector((math.cos(a) * 0.298, math.sin(a) * 0.298, 0.452)) - pin, (0.13, 0.18, 0.11, 0.16)[(i + k) % 4], i + k, 0.024, (math.cos(a) * 0.02, math.sin(a) * 0.02), math.degrees(a))
     m.joint("muzzle", (0.4, 0, 0.12), on=head)
+
+
+# ---- They come apart, hold on or get out of the way ----
+
+@model("foe_jellyfish")
+def jellyfish(m):
+    # A diving bell with its works on show, and a lot of cable hanging out of the bottom.
+    bell = drift(m, "bell", (0, 0, 0.57), 0.035, 2.4)
+    r = 0.262
+    bell.lathe([(r, 0.0), (r * 0.99, 0.07), (r * 0.9, 0.145), (r * 0.72, 0.208), (r * 0.42, 0.25), (0, 0.262)], mat="glass_clear", seg=24)
+    bell.lathe([(0, -0.05), (0.12, -0.05), (r * 0.86, -0.012), (r * 0.9, 0.012), (0, 0.03)], mat="patina_dark", seg=20)
+    bell.ring(r, 0.022, (0, 0, 0.0), mat="rust", seg=24, sides=6)
+    studs(bell, [(math.cos(math.radians(a)) * r, math.sin(math.radians(a)) * r, 0.018) for a in range(15, 375, 45)], 0.011, mat="brass")
+    for a in (45, 135, 225, 315):      # Ribs, that hold the glass on.
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        bell.pipe([(c * r * f, s * r * f, z) for f, z in ((1.01, 0.0), (1.0, 0.075), (0.91, 0.15), (0.73, 0.213), (0.42, 0.256), (0.0, 0.268))], 0.009, "patina", 5, 2)
+    bell.lathe([(0, 0.25), (0.05, 0.25), (0.045, 0.275), (0.02, 0.288), (0, 0.288)], mat="brass", seg=12)
+    bell.ring(0.03, 0.007, (0, 0, 0.31), axis="y", mat="iron", seg=12, sides=5)
+    # What's inside: a rusty pump, four coils that do the stinging, and an eye.
+    bell.lathe([(0.085, 0.02), (0.09, 0.06), (0.07, 0.12), (0.035, 0.145), (0, 0.15)], mat="rust", seg=14)
+    bell.ring(0.088, 0.01, (0, 0, 0.06), mat="rust_dark", seg=16, sides=5)
+    for a in (55, 125, 235, 305):
+        c, s = math.cos(math.radians(a)), math.sin(math.radians(a))
+        bell.ring(0.042, 0.015, (c * 0.15, s * 0.15, 0.06), (0, 0, 0), axis=(c * 0.5, s * 0.5, 0.8), mat="glow_violet", seg=12, sides=6)
+    lamp(bell, (0.1, 0, 0.085), 0.052, axis=(1, 0, 0.12))
+    # A frill round its hem.
+    for i in range(16):
+        a = math.tau * (i + 0.5) / 16
+        bead(bell, 0.036, (math.cos(a) * r * 0.95, math.sin(a) * r * 0.95, -0.028), "pink" if i % 2 else "bog_purple", (0.72, 1.25, 1.1), (0, 0, math.degrees(a)), 7, 5)
+    # Four soft arms in the middle, which are for eating with.
+    for i in range(4):
+        a = 45 + 90 * i
+        arm = bell.part("frill_%d" % i, (math.cos(math.radians(a)) * 0.055, math.sin(math.radians(a)) * 0.055, -0.045), (0, 0, a))
+        arm.sways("y", 7, 2.4, i * 0.2)
+        sweep(arm, [(0, 0, 0.01, 0.03, 0.022), (0.02, 0.016, -0.07, 0.034, 0.016), (0.008, -0.016, -0.15, 0.03, 0.013), (0.028, 0.012, -0.23, 0.02, 0.01), (0.02, 0, -0.29, 0.006, 0.005)], "pink", 7, 2)
+    # Eight cables. The two in front are held out, and they're live.
+    for i in range(8):
+        a = 22.5 + 45 * i
+        front = i in (0, 7)
+        hang = bell.part("cable_%d" % i, (math.cos(math.radians(a)) * 0.215, math.sin(math.radians(a)) * 0.215, -0.02), (0, 0, a if not front else (9 if i == 0 else -9)))
+        hang.sways("y", 9 if not front else 6, 2.4, 0.13 * i)
+        if front:
+            top, end = [(0, 0, 0), (0.035, 0, -0.07), (0.075, 0, -0.12)], [(0, 0, 0), (0.055, 0, -0.045), (0.12, 0, -0.045), (0.165, 0, -0.015)]
+        else:
+            long = (0.13, 0.17, 0.15)[i % 3]
+            top, end = [(0, 0, 0), (0.03, 0, -0.07), (0.012, 0, -0.13)], [(0, 0, 0), (-0.02, 0, -0.06), (0.012, 0, -long * 0.8), (0.0, 0, -long - 0.03)]
+        hang.pipe(top, 0.0155, "rubber", 6, 3)
+        low = hang.part("end_%d" % i, top[-1])
+        low.sways("y", 14 if not front else 8, 2.4, 0.13 * i - 0.2)
+        bead(low, 0.022, (0, 0, 0), "brass", seg=8, rows=5)
+        low.pipe(end, 0.0135, "rubber", 6, 3, r2=0.009)
+        bead(low, 0.021 if front else 0.016, end[-1], "glow_cyan", (1, 1, 1.25), seg=8, rows=6)
+        if front:
+            for s in (-1, 1):
+                low.rod(end[-1], Vector(end[-1]) + Vector((0.045, s * 0.014, 0.012)), 0.006, "copper", r2=0.002, seg=5)
+    m.joint("muzzle", (0.43, 0, -0.12), on=bell)
+
+
+def sea_star(m, k, arms, seams):
+    """A starfish, `k` times the size of a big one. Each arm is (angle, length, whether it's held up, what colour). The
+    seams are the angles of the cracks where it comes apart, with staples across them."""
+    body = m.part("body", (0, 0, 0.195 * k))
+    body.bobs(0.012 * k)
+    body._shaped([(0, -0.062), (0.1, -0.058), (0.135, -0.03), (0.15, 0.01), (0.135, 0.045), (0.09, 0.078), (0, 0.095)], 20, (0, 0, 0), (0, 0, 0), "rust", (k, k, k))
+
+    def top(a, f):
+        """A point on its back: 0 is the middle and 1 the edge."""
+        z = 0.096 - 0.02 * f - 0.066 * f ** 3
+        return Vector((math.cos(math.radians(a)) * 0.146 * f * k, math.sin(math.radians(a)) * 0.146 * f * k, z * k))
+    for a in seams:
+        body.pipe([top(a, f) + Vector((0, 0, 0.001)) for f in (0.2, 0.45, 0.62, 0.8, 0.95, 1.06)], 0.019 * k, "black", 5, 1)
+        across = Vector((-math.sin(math.radians(a)), math.cos(math.radians(a)), 0))
+        for f in (0.6, 0.95):
+            middle = top(a, f)
+            up = Vector((0, 0, 0.024 * k))
+            body.pipe([middle - across * 0.05 * k - up, middle - across * 0.045 * k + up * 0.8, middle + across * 0.045 * k + up * 0.8, middle + across * 0.05 * k - up], 0.0095 * k, "chrome", 5, 1)
+    # One eye in the middle, which goes with whichever bit gets away first.
+    body.lathe([(0.062 * k, 0.06 * k), (0.066 * k, 0.1 * k), (0.05 * k, 0.118 * k), (0, 0.118 * k)], mat="rust_dark", seg=14)
+    lamp(body, (0.022 * k, 0, 0.122 * k), 0.044 * k, axis=(0.72, 0, 0.7))
+    count = 0
+    for angle, long, held, mat in arms:
+        hip = body.part("arm_%d" % count, (math.cos(math.radians(angle)) * 0.085 * k, math.sin(math.radians(angle)) * 0.085 * k, 0), (0, 0, angle))
+        if held:
+            line = [(0.0, 0.01, 0.084, 0.06), (0.11, 0.045, 0.078, 0.052), (0.2, 0.075, 0.064, 0.044), (0.28, 0.135, 0.052, 0.036), (0.325, 0.215, 0.038, 0.028), (0.33, 0.29, 0.016, 0.014)]
+            hip.sways("y", 9, 1.3)
+        else:
+            line = [(0.0, 0.005, 0.084, 0.058), (0.1, 0.03, 0.078, 0.05), (0.2, -0.018, 0.064, 0.042), (0.285, -0.105, 0.048, 0.032), (0.345, -0.16, 0.034, 0.024), (0.405, -0.158, 0.013, 0.012)]
+            scuttle(hip, None, angle, 0.5 * (count % 2), 17, 13)
+        spots = [(x * k * long, 0, z * k, w * k * (0.6 + 0.4 * long), h * k * (0.6 + 0.4 * long)) for x, z, w, h in line]
+        sweep(hip, spots, mat, 10, 2, ends=(0, 0.6))
+        # Knobs along the top of it, and suckers underneath.
+        rows = _rows(spots, 2)
+        for i in range(1, len(rows) - 1, 1 if long > 0.8 else 3):
+            c, way, side, up, w, h = rows[i]
+            if up.z < 0 and not held:
+                up = -up
+            size = 0.021 * k * (1.1 - 0.07 * i)
+            hip.lathe([(size, -size * 0.5), (size * 0.75, size * 0.55), (0, size * 0.85)], c + up * h, axis=up, mat="orange", seg=6)
+            if i % 2:
+                for s in (-1, 1):
+                    at = c + side * s * w * 0.76 + up * h * 0.64
+                    hip.lathe([(size * 0.8, -size * 0.5), (size * 0.6, size * 0.4), (0, size * 0.65)], at, axis=up + side * s, mat="bone", seg=5)
+            if i % 2 or held:
+                hip.lathe([(size * 1.5, -size * 0.6), (size * 1.25, size * 0.5), (0, size * 0.1)], c - up * h * 0.94, axis=-up, mat="bone", seg=7)
+        # A cuff where it's bolted on.
+        c, way, side, up, w, h = rows[1]
+        hip._shaped([(1.0, -0.016 * k), (1.1, -0.01 * k), (1.1, 0.01 * k), (1.0, 0.016 * k)], 12, c, (0, 0, 0), "rust_dark", (h * 1.02, w * 1.02, 1), way)
+        count += 1
+    return body
+
+
+@model("foe_starfish")
+def starfish(m):
+    # Three pieces of starfish, held together with staples.
+    body = sea_star(m, 1.0, [(0, 1, True, "rust"), (72, 1, False, "rust"), (144, 1, False, "rust"), (-144, 1, False, "rust"), (-72, 1, False, "rust")], (36, 180, -36))
+    m.joint("muzzle", (0.42, 0, 0.2), on=body)
+
+
+@model("foe_little_starfish")
+def little_starfish(m):
+    # Two arms it was left with, and three that it's growing.
+    body = sea_star(m, 0.6, [(0, 1, True, "rust"), (74, 1, False, "rust"), (146, 0.55, False, "pink"), (-144, 0.55, False, "pink"), (-72, 0.55, False, "pink")], (110,))
+    m.joint("muzzle", (0.25, 0, 0.12), on=body)
+
+
+@model("foe_tumbleweed")
+def tumbleweed(m):
+    # Thorns and fence wire, blown along the road for years round something with one eye.
+    middle, r = (0, 0, 0.325), 0.3
+    core = m.part("core", middle)
+    core.ball(0.135, mat="rust", seg=16)
+    core.ring(0.137, 0.013, axis="y", mat="rust_dark", seg=18, sides=5)
+    core.ring(0.137, 0.013, axis="z", mat="rust_dark", seg=18, sides=5)
+    studs(core, [(math.cos(math.radians(a)) * 0.148, 0, math.sin(math.radians(a)) * 0.148) for a in range(60, 320, 40)], 0.012, "y", "steel")
+    lamp(core, (0.15, 0, 0.0), 0.086)
+    core.rod((0, -0.25, 0), (0, 0.25, 0), 0.013, "iron", seg=7)
+    ball = m.part("ball", middle)
+    ball.rolls(r)
+    luck = random.Random(21)
+    for i in range(21):
+        # A crooked hoop, tipped any way at all.
+        tip = Vector((luck.uniform(-1, 1), luck.uniform(-1, 1), luck.uniform(-1, 1))).normalized()
+        a = tip.orthogonal().normalized()
+        b = tip.cross(a)
+        size = r * luck.uniform(0.84, 0.99)
+        mat = ("straw", "wood", "straw", "bark", "leaf_straw", "iron")[i % 6]
+        points = []
+        for j in range(9):
+            w = math.tau * j / 9
+            points.append((a * math.cos(w) + b * math.sin(w)) * size * luck.uniform(0.9, 1.04) + tip * luck.uniform(-0.07, 0.07))
+        ball.pipe(points, 0.0075 if mat == "iron" else luck.uniform(0.008, 0.0125), mat, 4, 2, closed=True)
+        # Thorns, or barbs.
+        for j in range(0, 9, 2 if mat != "iron" else 3):
+            out = points[j].normalized()
+            side = Vector((luck.uniform(-1, 1), luck.uniform(-1, 1), luck.uniform(-1, 1))) * 0.6
+            ball.rod(points[j] * 0.99, points[j] + (out + side).normalized() * luck.uniform(0.03, 0.055), 0.0062, "steel" if mat == "iron" else "wood_dark", r2=0.001, seg=4)
+    for i in range(14):      # Dry leaves that it's caught.
+        way = on_ball(luck.uniform(0, 360), luck.uniform(-80, 80))
+        side = way.orthogonal().normalized() * 0.03
+        up = way.cross(side)
+        at = way * r * luck.uniform(0.88, 1.0)
+        ball.hull([at - side * 1.5, at + side * 1.5, at + up * 0.5 + way * 0.006, at - up * 0.5 + way * 0.006, at - way * 0.006], mat="leaf_straw" if i % 3 else "leaf_autumn", bevel=0)
+    # And a tin.
+    ball.cyl(0.035, 0.075, on_ball(112, 40) * 0.265, axis=(0.5, 0.2, 0.8), mat="works_red", seg=12, bevel=0)
+    ball.cyl(0.0365, 0.014, on_ball(112, 40) * 0.265, axis=(0.5, 0.2, 0.8), mat="chrome", seg=12, bevel=0)
+    m.joint("muzzle", (0.34, 0, 0), on=core)
+
+
+@model("foe_trapdoor_spider")
+def trapdoor_spider(m):
+    # It brought the trapdoor with it.
+    body = m.part("body")
+    body.bobs(0.01)
+    skin = Spine([(-0.315, 0.245, 0.03, 0.03), (-0.28, 0.245, 0.09, 0.075), (-0.19, 0.25, 0.145, 0.11), (-0.08, 0.245, 0.14, 0.105), (0.0, 0.225, 0.085, 0.07), (0.07, 0.225, 0.1, 0.075), (0.16, 0.22, 0.092, 0.068), (0.215, 0.212, 0.05, 0.04)])
+    skin.fill(body, "rust_dark", 16, 2)
+    skin.plate(body, 1.1, 2.0, -6, 186, "rust", 0.012, 0.02, 2, 8, 0.004)
+    skin.plate(body, 2.1, 3.2, -6, 186, "rust", 0.014, 0.02, 2, 8, 0.004)
+    skin.plate(body, 4.55, 6.2, 8, 172, "rust", 0.012, 0.02, 3, 7, 0.004)
+    # Two big eyes, four little ones, and fangs.
+    for s in (-1, 1):
+        lamp(body, (0.2, s * 0.036, 0.25), 0.026, axis=(0.9, s * 0.25, 0.35))
+        bead(body, 0.0135, (0.196, s * 0.076, 0.25), "glow_red", seg=7, rows=5)
+        bead(body, 0.0125, (0.165, s * 0.07, 0.277), "glow_red", seg=7, rows=5)
+        fang = body.part("fang_" + ("left" if s > 0 else "right"), (0.215, s * 0.032, 0.195))
+        fang.sways("x", 9 * s, 0.9)
+        sweep(fang, [(0, 0, 0, 0.022), (0.035, s * 0.006, -0.02, 0.019), (0.05, 0, -0.06, 0.011), (0.04, -s * 0.006, -0.088, 0.003)], "black", 7, 2)
+    # The spinneret: a fat tube with the next web already stuffed in it.
+    low, high = Vector((0.06, 0, 0.285)), Vector((0.205, 0, 0.385))
+    way = (high - low).normalized()
+    body.lathe([(0.075, -0.03), (0.07, 0.03), (0.055, 0.045), (0, 0.045)], (0.055, 0, 0.28), axis=way, mat="iron", seg=14)
+    body.tube(0.05, 0.16, 0.012, low.lerp(high, 0.52), axis=way, mat="steel_dark", r2=0.064, seg=14, bevel=0)
+    body.ring(0.064, 0.0095, high - way * 0.008, axis=way, mat="steel", seg=14, sides=5)
+    bead(body, 0.056, high - way * 0.006, "white", (1, 1, 0.9), seg=10, rows=6)
+    for i in range(3):
+        a = math.radians(60 * i)
+        side = Vector((0, 1, 0)) * math.cos(a) + way.cross(Vector((0, 1, 0))) * math.sin(a)
+        body.pipe([high - way * 0.006 + side * 0.058 * c + way * 0.055 * s for c, s in ((-1, 0), (-0.7, 0.72), (0, 1.0), (0.7, 0.72), (1, 0))], 0.0065, "snow", 5, 2)
+    for s in (-1, 1):      # Thread goes in from a reel on each side.
+        body.cyl(0.036, 0.05, (-0.015, s * 0.118, 0.31), axis="y", mat="white", seg=12, bevel=0)
+        for y in (0.09, 0.146):
+            body.cyl(0.048, 0.009, (-0.015, s * y, 0.31), axis="y", mat="iron", seg=12, bevel=0)
+        body.rod((-0.015, s * 0.05, 0.25), (-0.015, s * 0.118, 0.31), 0.014, "iron", seg=6)
+        body.pipe([(-0.015, s * 0.118, 0.346), (0.03, s * 0.09, 0.352), (0.075, s * 0.05, 0.31)], 0.005, "white", 4, 3)
+    # Its door: planks in a hoop, with the desert still on top.
+    pivot = Vector((-0.3, 0, 0.315))
+    body.box((0.05, 0.14, 0.09), (-0.285, 0, 0.285), (0, -20, 0), "iron", 0.006)
+    door = body.part("door", pivot, (0, -27, 0))
+    door.sways("y", 4, 2.2)
+    door.cyl(0.021, 0.19, axis="y", mat="steel_dark", seg=10, bevel=0)
+    wide = 0.245
+    door.box((0.13, 0.05, 0.014), (0.05, 0.05, -0.012), mat="iron", bevel=0.003)
+    door.box((0.13, 0.05, 0.014), (0.05, -0.05, -0.012), mat="iron", bevel=0.003)
+    for i in range(6):
+        y = (i - 2.5) * 0.078
+        long = 2 * math.sqrt(wide ** 2 - y ** 2) * 0.99
+        door.box((long, 0.072, 0.026), (wide + 0.01, y, 0), mat="wood" if i % 2 else "wood_dark", bevel=0.004)
+    door.ring(wide, 0.019, (wide + 0.01, 0, 0), mat="rust", seg=26, sides=6)
+    line = []
+    luck = random.Random(4)
+    for i in range(22):
+        a, out = math.tau * i / 22, wide * luck.uniform(0.84, 1.0)
+        line.append((wide + 0.01 + math.cos(a) * out, math.sin(a) * out))
+    door.slab(line, 0.022, (0, 0, 0.022), mat="sand", bevel=0.008)
+    door._shaped([(0.16, 0.0), (0.12, 0.022), (0.05, 0.034), (0, 0.036)], 14, (wide - 0.01, 0.03, 0.03), (0, 0, 0), "sand", (1, 0.8, 1))
+    for x, y, q in ((0.33, -0.12, 0.034), (0.37, -0.07, 0.021), (0.12, 0.13, 0.027)):
+        bead(door, q, (x, y, 0.036), "sandstone", (1.15, 0.9, 0.7), (0, 0, x * 900), 7, 4)
+    for i in range(9):      # A tuft, which fooled everybody.
+        a = math.tau * i / 9
+        door.rod((0.3, 0.12, 0.03), (0.3 + math.cos(a) * 0.045, 0.12 + math.sin(a) * 0.045, 0.1 + 0.02 * (i % 3)), 0.007, "leaf_straw", r2=0.001, seg=4)
+    # Old web, from the door down to its back.
+    for y0, x0, y1 in ((0.2, 0.3, 0.1), (0.23, 0.2, 0.13), (-0.2, 0.3, -0.1), (-0.23, 0.2, -0.13)):
+        a = Vector((x0, y0, -0.01))
+        b = Vector((x0 * 0.62, y1, -0.11))
+        door.pipe([a, a.lerp(b, 0.5) + Vector((0, 0, -0.012)), b], 0.0045, "white", 4, 3)
+    # Eight legs that go up and out before they come down.
+    for s in (-1, 1):
+        for i, (x, angle, long) in enumerate(((0.15, 38, 1.02), (0.09, 74, 0.95), (0.02, 106, 0.95), (-0.04, 142, 1.1))):
+            name = "%d%s" % (i, "l" if s > 0 else "r")
+            hip = body.part("hip_" + name, (x, s * 0.085, 0.205), (0, 0, s * angle))
+            bead(hip, 0.033, (0, 0, 0), "iron", seg=7, rows=4)
+            up = Vector((0.13 * long, 0, 0.105))
+            bone(hip, (0, 0, 0), up, 0.034, "rust", 7)
+            knee = hip.part("knee_" + name, up)
+            bead(knee, 0.031, (0, 0, 0), "iron", seg=7, rows=4)
+            ankle, toe = Vector((0.09 * long, 0, -0.14)), Vector((0.135 * long, 0, -0.309))
+            bone(knee, (0, 0, 0), ankle, 0.029, "sand_paint", 7)
+            bead(knee, 0.024, ankle, "iron", seg=6, rows=4)
+            knee.rod(ankle, toe, 0.019, "rust_dark", r2=0.004, seg=6)
+            scuttle(hip, knee, s * angle, 0.5 * ((i + (s > 0)) % 2), 15, 14, -6)
+    m.joint("muzzle", tuple(high + way * 0.05), on=body)

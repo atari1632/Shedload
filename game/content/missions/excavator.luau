@@ -7,13 +7,13 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Mine Cart", "any gun" },
-		{ "any heavy", "any light", "any gun", "any fixed" },
-		{ "The Excavator", "any fixed", "any gun", "any helper" },
+		{ "any light", "Cave Moth", "Geode", "Crystal Gun" },
+		{ "Geode", "any light", "Crystal Gun", "any fixed" },
+		{ "The Excavator", "Crystal Gun", "Cave Moth", "any helper" },
 	},
 	tier = 3,
 	alarm = 18,
 	hunters = { "Mine Cart", "Drill Mole" },
 	pay = 0,
-	tough = 15,
+	tough = 10,
 })

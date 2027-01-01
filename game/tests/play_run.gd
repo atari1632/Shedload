@@ -435,7 +435,8 @@ func _play_turn(screen: BattleScreen) -> void:
 				screen._look()
 				if not screen.field.path.is_empty():
 					await screen.press()
-					_check(screen.view.ended != "" or screen._mech().cell == step.to and screen._mech().facing == step.facing, "the mech didn't go where it was sent.")
+					var off: Vector2i = (screen._mech().cell - step.to).abs()
+					_check(screen.view.ended != "" or off.x + off.y <= (1 if screen.view.twist.slides else 0) and screen._mech().facing == step.facing, "the mech didn't go where it was sent.")
 			"fire":
 				screen.aim(step.side)
 				for each: Dictionary in screen._aims:

@@ -4,7 +4,8 @@ extends SceneTree
 ##     WLR_BACKENDS=headless cage -- <godot> --path game --script res://tests/shoot.gd -- <folder> [seed=3]
 ##
 ## With `menu`, it shows the menu, the saves and the world map, and with `areas` a battle in
-## each area, or only in `area=<id>`. With `run`, or `run in=<id>` for somewhere else, it shows the garage and a whole run, with `bench` only the bench, the montage
+## each area, or only in `area=<id>`. With `twists`, or `twists area=<id>`, it shows what each area
+## does that no other does, before, as it's due and as it happens. With `run`, or `run in=<id>` for somewhere else, it shows the garage and a whole run, with `bench` only the bench, the montage
 ## and the test range, with `effects` one of each kind of shot, with `rare` whatever is too
 ## daft to be sold in a shop, with `gadgets` bodies, chassis and what gadgets do, and without
 ## any of them, one battle.
@@ -31,11 +32,14 @@ func _initialize() -> void:
 	app.play(1)
 	await process_frame
 	var only := Array(words).filter(func(w: String) -> bool: return w.begins_with("area="))
-	if words.has("areas") or not only.is_empty():
+	if words.has("areas") or words.has("twists") or not only.is_empty():
 		app.game.stock_up()
 		for area: Dictionary in app.game.catalogue().areas:
 			if only.is_empty() or only.has("area=" + area.id):
-				await _shoot_area(app, area)
+				if words.has("twists"):
+					await _shoot_twist(app, area)
+				else:
+					await _shoot_area(app, area)
 		OwnFolder.clear(app.saves.folder.get_base_dir())
 		quit()
 		return
@@ -417,6 +421,35 @@ func _shoot_area(app: App, area: Dictionary) -> void:
 			screen.field.look(unit.cell, true)
 			screen.point_at(unit.cell)
 			await _shoot(area.id + "-boss")
+
+
+func _shoot_twist(app: App, area: Dictionary) -> void:
+	if area.twist.kind == "":
+		return
+	app.go(BattleScreen.new(), {"mission": area.maps[1].id, "drive": true, "seed": 5})
+	var screen: BattleScreen = app.screen
+	var field := screen.field
+	field.far = 15.0
+	field.far_goal = 15.0
+	# Somewhere in the middle, where there's more of it.
+	field.look(Vector2i(field.size_in_tiles.x / 2, field.size_in_tiles.y / 2), true)
+	await create_timer(0.3).timeout
+	await _shoot(area.id)
+	field.look(screen._mech().cell, true)
+	field.far = Field.USUAL
+	field.far_goal = Field.USUAL
+	if screen.view.twist.in < 0:
+		return
+	while screen.view.twist.in > 0 and screen.view.ended == "":
+		await create_timer(0.8).timeout
+		await screen.end_turn()
+	await create_timer(1.3).timeout
+	screen.point_at(screen._mech().cell + Vector2i(2, 1))
+	await _shoot(area.id + "-due")
+	screen.end_turn()
+	for i in 9:
+		await create_timer(0.3).timeout
+		await _shoot("%s-%d" % [area.id, i])
 
 
 func _shoot_gadgets(app: App) -> void:

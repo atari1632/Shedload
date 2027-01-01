@@ -934,3 +934,280 @@ def the_foreman(m):
         y, z = math.cos(math.radians(a)), math.sin(math.radians(a))
         claw.pipe([(0.0, y * 0.045, z * 0.045), (0.055, y * 0.098, z * 0.098), (0.125, y * 0.088, z * 0.088), (0.18, y * 0.022, z * 0.022)], 0.025, "steel", 5, 2, r2=0.009)
         claw.rod((0.01, y * 0.03, z * 0.03), (0.075, y * 0.088, z * 0.088), 0.009, "chrome", seg=6)
+
+
+# ---- More from the line ----
+
+@model("foe_flat_pack")
+def flat_pack(m):
+    # A bulldozer, some assembly required. The box is the wrong way up.
+    deep, wide, high, wall = 0.6, 0.66, 0.33, 0.016
+    for s in (-1, 1):
+        m.box((wall, wide, high), (s * deep / 2, 0, high / 2), mat="cardboard", bevel=0.004)
+        m.box((deep, wall, high), (0, s * wide / 2, high / 2), mat="cardboard", bevel=0.004)
+        # The flaps, and the tape that used to hold them together. The one in front has been torn off.
+        for x, y, turn, size in ((s * deep / 2, 0, (0, s * 38, 0), (0.2, wide * 0.97, 0.014)), (0, s * wide / 2, (-s * 34, 0, 0), (deep * 0.97, 0.2, 0.014))):
+            if x > 0:
+                continue
+            flap = m.part("flap_%d" % (len(m.parts)), (x, y, high - 0.004), turn)
+            flap.sways("y" if x else "x", 2, 1.7, 0.2 * len(m.parts))
+            flap.box(size, (size[0] / 2 * s if x else 0, size[1] / 2 * s if y else 0, 0), mat="cardboard", bevel=0.003)
+            flap.box((0.2, 0.07, 0.018) if x else (0.07, 0.2, 0.018), (0.1 * s if x else 0, 0.1 * s if y else 0, 0), mat="canvas", bevel=0)
+        m.box((wall + 0.006, 0.07, 0.16), (s * deep / 2, 0.24 * s, high - 0.08), mat="canvas", bevel=0)
+        # Arrows that say which way is up.
+        for y in (-0.215, -0.285):
+            m.slab([(-0.011, 0.07), (0.011, 0.07), (0.011, 0.01), (0.032, 0.01), (0.0, -0.04), (-0.032, 0.01), (-0.011, 0.01)], 0.006, (s * (deep / 2 + wall / 2), s * y, 0.17), plane="yz", mat="black", bevel=0)
+        m.box((0.006, 0.13, 0.012), (s * (deep / 2 + wall / 2), s * -0.25, 0.112), mat="black", bevel=0)
+        m.box((0.16, 0.006, 0.12), (0.17, s * (wide / 2 + wall / 2), 0.17), mat="works_red", bevel=0)
+        m.slab([(-0.05, -0.03), (0.035, -0.03), (0.035, 0.0), (0.012, 0.0), (0.012, 0.034), (-0.03, 0.034), (-0.03, 0.0), (-0.05, 0.0)], 0.007, (0.165, s * (wide / 2 + wall / 2 + 0.002), 0.165), plane="xz", mat="white", bevel=0)
+        m.slab([(0.045, -0.035), (0.06, -0.035), (0.06, 0.02), (0.05, 0.02)], 0.007, (0.165, s * (wide / 2 + wall / 2 + 0.002), 0.165), plane="xz", mat="white", bevel=0)
+    m.box((deep - 0.02, wide - 0.02, 0.2), (0, 0, 0.1), mat="dark", bevel=0)
+    # The hole for lifting it by. Something is looking out.
+    x = deep / 2 + wall / 2
+    m.slab([(math.copysign(0.095, math.cos(a)) + math.cos(a) * 0.04, math.sin(a) * 0.04) for a in (math.tau * (i + 0.5) / 12 for i in range(12))], 0.008, (x, -0.02, 0.18), plane="yz", mat="black", bevel=0)
+    for y in (-0.065, 0.025):
+        lamp(m, (x - 0.004, y, 0.18), 0.024)
+    # The blade, which is the only part with any paint on it.
+    blade = m.part("blade", (0.16, -0.02, 0.2), (0, -13, 0))
+    blade.sways("y", 2.5, 1.4)
+    blade.box((0.03, 0.54, 0.34), (0, 0, 0.17), mat="rust", bevel=0.008)
+    hazard(blade, 0.48, 0.2, (0.02, 0, 0.2), stripes=6, thick=0.014)
+    blade.box((0.045, 0.54, 0.035), (0.01, 0, 0.335), mat="steel", bevel=0.006)
+    for y in (-0.16, 0.16):
+        blade.box((0.04, 0.05, 0.28), (-0.03, y, 0.16), mat="rust_dark", bevel=0.005)
+    # A track, rolled up.
+    roll = m.part("roll", (-0.13, 0.18, 0.34), (18, -12, 24))
+    for i in range(15):
+        a = math.tau * i / 15
+        roll.box((0.052, 0.13, 0.024), (math.cos(a) * 0.135, 0, math.sin(a) * 0.135), (0, 90 - math.degrees(a), 0), "rubber", 0.003)
+        roll.box((0.014, 0.12, 0.016), (math.cos(a) * 0.151, 0, math.sin(a) * 0.151), (0, 90 - math.degrees(a), 0), "iron", 0)
+    roll.cyl(0.085, 0.1, axis="y", mat="rust", seg=16)
+    roll.cyl(0.04, 0.12, axis="y", mat="steel_dark", seg=10)
+    # Half a cab, with the glass still in its film.
+    cab = m.part("cab", (-0.13, -0.15, 0.25), (9, -15, 16))
+    cab.box((0.22, 0.24, 0.1), (0, 0, 0.05), mat="rust", bevel=0.008)
+    cab.box((0.17, 0.19, 0.15), (0, 0, 0.17), mat="glass_dark", bevel=0.004)
+    for x, y in ((-0.09, -0.1), (-0.09, 0.1), (0.09, -0.1), (0.09, 0.1)):
+        cab.box((0.026, 0.026, 0.17), (x, y, 0.175), mat="rust", bevel=0.004)
+    cab.box((0.26, 0.27, 0.025), (0.01, 0, 0.265), mat="rust_dark", bevel=0.007)
+    studs(cab, [(x, y, 0.276) for x in (-0.09, 0.11) for y in (-0.11, 0.11)], 0.012, "z", "steel")
+    both(lambda s: cab.box((0.05, 0.05, 0.012), (0.094, s * 0.03, 0.17), (45, 0, 0), "white", 0))
+    m.rod((0.03, 0.27, 0.2), (0.0, 0.3, 0.53), 0.021, "iron", seg=9)
+    m.tube(0.028, 0.1, 0.008, (-0.003, 0.303, 0.55), axis=(-0.09, 0.09, 1), mat="steel_dark", seg=10)
+    # One arm of its own, and the key that comes with everything.
+    arm = m.part("arm", (0.04, -0.27, 0.27))
+    arm.sways("z", 5, 1.9)
+    arm.cyl(0.045, 0.05, (0, 0, 0), mat="steel_dark", seg=12)
+    arm.rod((0, 0, 0), (-0.02, -0.02, 0.24), 0.02, "works_red", seg=9)
+    bead(arm, 0.032, (-0.02, -0.02, 0.24), "iron", seg=9)
+    fore = arm.part("fore", (-0.02, -0.02, 0.24))
+    fore.sways("y", 7, 1.1)
+    fore.rod((0, 0, 0), (0.17, 0.05, 0.05), 0.016, "works_red", seg=8)
+    key = fore.part("key", (0.18, 0.053, 0.053))
+    key.sways("x", 55, 1.1)
+    key.cyl(0.026, 0.03, axis="x", mat="iron", seg=10)
+    key.pipe([(0, 0, -0.01), (0, 0, 0.11), (0.0, 0.002, 0.135), (0.02, 0.004, 0.145), (0.085, 0.006, 0.145)], 0.0115, "chrome", 6, 1)
+    # The instructions. There are no words in them.
+    paper = m.part("paper", (0.0, -0.4385, 0.272), (34, 0, -4))
+    paper.box((0.15, 0.135, 0.006), mat="white", bevel=0)
+    for x, y, w, h in ((-0.035, 0.03, 0.055, 0.045), (0.035, 0.03, 0.045, 0.02), (-0.035, -0.03, 0.03, 0.045), (0.03, -0.03, 0.06, 0.035)):
+        paper.box((w, h, 0.01), (x, y, 0), mat="black", bevel=0)
+    # And one screw, by itself.
+    m.cyl(0.019, 0.014, (0.39, 0.2, 0.019), axis=(0.5, 0.86, 0), mat="steel", seg=6, bevel=0)
+    m.rod((0.39, 0.2, 0.017), (0.427, 0.264, 0.01), 0.009, "steel", r2=0.005, seg=6)
+
+
+@model("foe_safety_officer")
+def safety_officer(m):
+    # Nobody under its umbrella has ever come to any harm. It's the only thing it's good at.
+    both(lambda s: crawler(m, s, 0.185, (-0.17, 0.062), (0.17, 0.062), 0.12, 2, 0.085))
+    m.box((0.34, 0.26, 0.09), (-0.01, 0, 0.16), mat="rust_dark", bevel=0.01)
+    m.box((0.4, 0.3, 0.03), (-0.005, 0, 0.215), mat="rust", bevel=0.008)
+    hazard(m, 0.3, 0.075, (0.198, 0, 0.165), stripes=5)
+    m.cyl(0.095, 0.03, (-0.01, 0, 0.24), mat="steel_dark", seg=18)
+    # A cone for every occasion.
+    cone = m.part("cone", (-0.16, -0.1, 0.23))
+    cone.sways("x", 3, 0.9)
+    cone.box((0.1, 0.1, 0.012), (0, 0, 0.006), mat="orange", bevel=0.003)
+    cone.lathe([(0, 0.01), (0.036, 0.01), (0.022, 0.07), (0, 0.07)], mat="orange", seg=12)
+    cone.lathe([(0, 0.068), (0.0235, 0.068), (0.0165, 0.1), (0, 0.1)], mat="white", seg=12)
+    cone.lathe([(0, 0.098), (0.0165, 0.098), (0.007, 0.145), (0, 0.146)], mat="orange", seg=12)
+    torso = m.part("torso", (0.01, 0, 0.25))
+    torso.sways("z", 5, 3.4)
+    line = [(0, 0, 0.0, 0.1, 0.085), (0.0, 0, 0.09, 0.12, 0.1), (0.005, 0, 0.2, 0.145, 0.108), (0, 0, 0.255, 0.1, 0.08)]
+    sweep(torso, line, "works_grey", seg=14, smooth=2, square=2.8, ends=(0, 0))
+    # The waistcoat can be seen from the next county.
+    vest = [(x, y, z, w + 0.011, h + 0.011) for x, y, z, w, h in line]
+    vest[0] = (0, 0, 0.02, 0.112, 0.096)
+    sweep(torso, vest[:3] + [(0.002, 0, 0.245, 0.118, 0.094)], "orange", seg=14, smooth=2, square=2.8, ends=(0, 0))
+    for z, w, h in ((0.075, 0.13, 0.11), (0.135, 0.146, 0.12)):
+        sweep(torso, [(0.002, 0, z - 0.012, w, h), (0.003, 0, z + 0.012, w + 0.004, h + 0.002)], "glow_pale", seg=14, smooth=1, square=2.8, ends=(0, 0))
+    torso.box((0.012, 0.012, 0.2), (0.118, 0, 0.13), mat="black", bevel=0)
+    torso.box((0.014, 0.05, 0.04), (0.118, 0.06, 0.195), (0, -6, 0), "white", 0.003)
+    head = torso.part("head", (0.01, 0, 0.255))
+    head.sways("z", 9, 2.3)
+    head.cyl(0.04, 0.05, (0, 0, 0.005), mat="iron", seg=12)
+    head.box((0.15, 0.16, 0.11), (0.005, 0, 0.075), mat="works_grey", bevel=0.02)
+    head.box((0.02, 0.13, 0.05), (0.077, 0, 0.08), mat="black", bevel=0.004)
+    for s in (-1, 1):
+        lamp(head, (0.085, s * 0.034, 0.08), 0.024)
+        head.cyl(0.036, 0.03, (0.0, s * 0.09, 0.075), axis="y", mat="yellow", seg=12)
+    head.box((0.02, 0.07, 0.014), (0.078, 0, 0.036), mat="black", bevel=0)
+    head.lathe([(0, 0), (0.1, 0), (0.105, 0.008), (0.092, 0.018), (0.082, 0.05), (0.05, 0.073), (0, 0.08)], (0, 0, 0.125), mat="white", seg=18)
+
+    def arm(s, bend, hand):
+        name = "left" if s > 0 else "right"
+        bead(torso, 0.05, (0, s * 0.15, 0.2), "rust", seg=10)
+        upper = torso.part("arm_" + name, (0, s * 0.165, 0.2))
+        upper.beam((0, 0, 0), bend, (0.045, 0.045), "works_grey", 0.007)
+        fore = upper.part("fore_" + name, bend)
+        fore.cyl(0.032, 0.06, axis="y", mat="iron", seg=10)
+        fore.beam((0, 0, 0), hand, (0.045, 0.045), "orange", 0.007)
+        fist(fore, hand, s, "rubber", 0.95)
+        return upper, fore
+    upper, fore = arm(1, Vector((-0.06, 0.05, -0.1)), Vector((-0.02, -0.065, 0.14)))
+    # The umbrella: yellow and black, and as wide as it could be and still get through the door.
+    canopy = fore.part("canopy", (-0.02, -0.065, 0.14), (0, -9, 0))
+    canopy.sways("x", 2, 2.7)
+    canopy.rod((0, 0, -0.16), (0, 0, 0.305), 0.016, "steel", seg=8)
+    canopy.pipe([(0, 0, -0.15), (0.0, 0, -0.19), (0.03, 0, -0.205), (0.05, 0, -0.18)], 0.018, "rubber", 7, 2)
+    at, r = Vector((0.09, -0.135, 0.31)), 0.445
+    canopy.rod((0, 0, 0.3), at + Vector((0, 0, 0.16)), 0.015, "steel", seg=8)
+    gores = 12
+    for i in range(gores):
+        a = 360 * i / gores
+        mat = "black" if i % 2 else "yellow"
+        arc(canopy, [(r, 0.0), (r * 0.9, 0.055), (r * 0.7, 0.108), (r * 0.42, 0.15), (r * 0.06, 0.17)], a, a + 360 / gores, 0.012, at, mat, 3, 0)
+        t = math.radians(a)
+        way = Vector((math.cos(t), math.sin(t), 0))
+        canopy.pipe([at + way * r * 0.99 + Vector((0, 0, -0.006)), at + way * r * 0.7 + Vector((0, 0, 0.094)), at + way * 0.03 + Vector((0, 0, 0.152))], 0.006, "steel", 4, 2)
+        bead(canopy, 0.013, at + way * r + Vector((0, 0, -0.004)), "steel", seg=6, rows=4)
+    canopy.cyl(0.05, 0.025, at + Vector((0, 0, 0.17)), mat="rust", seg=12)
+    top = canopy.part("beacon", at + Vector((0, 0, 0.18)))
+    top.spins("z", 0.9)
+    top.cyl(0.034, 0.05, (0, 0, 0.03), mat="glow_orange", seg=12, bevel=0.004)
+    top.box((0.072, 0.03, 0.045), (0, 0, 0.03), mat="steel_dark", bevel=0)
+    top.cyl(0.037, 0.012, (0, 0, 0.06), mat="rust", seg=12)
+    # No entry.
+    upper, fore = arm(-1, Vector((0.0, -0.06, -0.1)), Vector((0.14, 0.0, 0.05)))
+    upper.swings("y", 6, 0.0)
+    fore.sways("y", 8, 1.3)
+    sign = fore.part("sign", (0.15, 0.0, 0.05))
+    sign.rod((0, 0, -0.07), (0, 0, 0.1), 0.012, "steel", seg=7)
+    sign.cyl(0.095, 0.014, (0.004, 0, 0.17), axis="x", mat="white", seg=20, bevel=0)
+    sign.cyl(0.086, 0.02, (0.004, 0, 0.17), axis="x", mat="red", seg=20, bevel=0)
+    sign.box((0.026, 0.12, 0.034), (0.004, 0, 0.17), mat="white", bevel=0)
+
+
+@model("foe_prototype")
+def prototype(m):
+    # Version 0.1. It blows its own bubbles, and the left leg is from a different drawing.
+    hips = m.part("hips", (-0.02, 0, 0.36))
+    hips.bobs(0.014)
+    hips.box((0.16, 0.22, 0.07), (0, 0, -0.01), mat="works_grey", bevel=0.012)
+    hips.cyl(0.05, 0.06, (0, 0, 0.035), mat="iron", seg=12)
+    torso = hips.part("torso", (0, 0, 0.055))
+    torso.sways("x", 1.8, 1.9)
+    torso.box((0.19, 0.27, 0.24), (0, 0, 0.13), mat="dark", bevel=0.006)
+    # One side has its panels on.
+    torso.hull([(x, y, z) for x, y, z in ((-0.115, 0.0, 0.0), (0.12, 0.0, 0.0), (-0.115, 0.145, 0.01), (0.11, 0.145, 0.01), (-0.125, 0.0, 0.27), (0.135, 0.0, 0.27), (-0.12, 0.165, 0.25), (0.12, 0.165, 0.25), (0.15, 0.0, 0.18), (0.14, 0.15, 0.18))], mat="white", bevel=0.014)
+    studs(torso, [(0.142, 0.035, 0.235), (0.132, 0.125, 0.225), (0.126, 0.03, 0.03), (0.118, 0.12, 0.04)], 0.01, "x", "steel")
+    # The other has what was behind them.
+    for x in (-0.1, 0.105):
+        for y in (-0.145,):
+            torso.box((0.02, 0.02, 0.27), (x, y, 0.13), mat="steel", bevel=0)
+    for z in (0.005, 0.262):
+        torso.box((0.22, 0.02, 0.02), (0, -0.145, z), mat="steel", bevel=0)
+        torso.box((0.02, 0.15, 0.02), (0.105, -0.07, z), mat="steel", bevel=0)
+        torso.box((0.02, 0.15, 0.02), (-0.1, -0.07, z), mat="steel", bevel=0)
+    torso.box((0.01, 0.1, 0.13), (0.102, -0.075, 0.155), mat="green", bevel=0)
+    for y, z, w, h, mat in ((-0.095, 0.185, 0.03, 0.03, "black"), (-0.05, 0.185, 0.025, 0.018, "black"), (-0.06, 0.13, 0.04, 0.025, "black"), (-0.105, 0.125, 0.014, 0.014, "glow_green"), (-0.105, 0.15, 0.014, 0.01, "gold")):
+        torso.box((0.014, w, h), (0.108, y, z), mat=mat, bevel=0)
+    wires(torso, (0.1, -0.06, 0.085), ((0.05, -0.05, -0.1, "red"), (0.055, 0.02, -0.11, "yellow"), (0.045, -0.02, -0.07, "cloth_blue")))
+    torso.coil((-0.06, -0.155, 0.03), (-0.06, -0.155, 0.23), 0.03, 7, 0.007, "copper", 4)
+    torso.cyl(0.024, 0.2, (0.03, -0.15, 0.13), mat="brass", seg=10)
+    # Tape, where it's meant to stop.
+    hazard(torso, 0.16, 0.04, (0.147, 0.075, 0.11), (0, 4, 0), 4, 0.008)
+    # Somebody has been throwing it at a wall.
+    for at, turn in (((0.0, 0.166, 0.13), (0, 0, 90)), ((-0.125, 0.085, 0.14), (0, 0, 180))):
+        base = Matrix.Translation(Vector(at)) @ Euler([math.radians(a) for a in turn]).to_matrix().to_4x4()
+
+        def target(p):
+            p.cyl(0.05, 0.01, axis="x", mat="yellow", seg=16, bevel=0)
+            for k in (0, 2):
+                line = [(0, 0)] + [(math.cos(math.radians(90 * k + 15 * j)) * 0.05, math.sin(math.radians(90 * k + 15 * j)) * 0.05) for j in range(7)]
+                p.slab(line, 0.013, plane="yz", mat="black", bevel=0)
+        torso._placed(target, base)
+    # Its head is a camera on a spring.
+    head = torso.part("head", (0.03, 0.02, 0.27))
+    head.sways("y", 6, 0.8)
+    head.coil((0, 0, -0.005), (0.01, 0, 0.07), 0.026, 4, 0.0065, "steel", 5)
+    head.box((0.15, 0.13, 0.11), (0.02, 0, 0.12), mat="white", bevel=0.016)
+    head.box((0.152, 0.03, 0.114), (0.02, 0.03, 0.12), mat="works_red", bevel=0.014)
+    head.cyl(0.05, 0.05, (0.105, 0, 0.12), axis="x", mat="steel_dark", seg=16)
+    head.dome(0.041, (0.122, 0, 0.12), axis="x", mat="glow_red", squash=(1, 1, 0.5), seg=14)
+    head.box((0.03, 0.03, 0.03), (0.07, -0.072, 0.15), mat="black", bevel=0.004)
+    head.dome(0.011, (0.085, -0.072, 0.15), axis="x", mat="glow_green", seg=8)
+    # Behind it, a tank of soap and a hoop to blow it through.
+    torso.lathe([(0, 0), (0.062, 0), (0.062, 0.02), (0, 0.02)], (-0.18, 0.05, 0.02), mat="steel", seg=14)
+    torso.cyl(0.05, 0.13, (-0.18, 0.05, 0.1), mat="pink", seg=14, bevel=0)
+    torso.cyl(0.058, 0.18, (-0.18, 0.05, 0.13), mat="glass_clear", seg=14, bevel=0)
+    torso.lathe([(0, 0), (0.062, 0), (0.062, 0.018), (0.03, 0.035), (0, 0.035)], (-0.18, 0.05, 0.22), mat="steel", seg=14)
+    torso.box((0.06, 0.04, 0.1), (-0.12, 0.05, 0.12), mat="iron", bevel=0.005)
+    hoop = torso.part("hoop", (-0.16, -0.06, 0.2))
+    hoop.sways("z", 7, 1.6)
+    hoop.rod((0.03, 0, -0.1), (0, 0, 0.16), 0.014, "steel_dark", seg=8)
+    hoop.cyl(0.026, 0.03, (0, 0, 0.16), mat="works_red", seg=10)
+    big = 0.145
+    hoop.ring(big, 0.013, (0, 0, 0.17 + big), axis="x", mat="copper", seg=26, sides=6)
+    for (y, z, _), _a in ring_of(8, big, 20):
+        hoop.box((0.032, 0.022, 0.022), (0, y, 0.17 + big + z), (math.degrees(math.atan2(z, y)), 0, 0), "steel_dark", 0)
+    hoop.dome(big - 0.008, (0.0, 0, 0.17 + big), axis="x", mat="glass_clear", squash=(1, 1, 0.75), seg=18)
+    hose(torso, [(-0.18, 0.05, 0.25), (-0.2, 0.03, 0.31), (-0.21, -0.04, 0.3), (-0.165, -0.06, 0.25)], 0.012, "pink", 6, 3)
+
+    # The gun, held on with a clamp and some tape.
+    shoulder = torso.part("gun_arm", (0.0, -0.165, 0.2))
+    shoulder.sways("y", 2.5, 2.2)
+    bead(shoulder, 0.042, (0, 0, 0), "iron", seg=10)
+    shoulder.beam((0, 0, 0), (0.02, -0.075, 0.02), (0.05, 0.05), "works_grey", 0.006)
+    gun = shoulder.part("gun", (0.02, -0.085, 0.02))
+    gun.box((0.2, 0.075, 0.085), (0.0, 0, 0), mat="works_red", bevel=0.01)
+    gun.box((0.09, 0.08, 0.025), (-0.02, 0, 0.05), mat="steel_dark", bevel=0.004)
+    gun.cyl(0.021, 0.3, (0.2, 0, 0), axis="x", mat="glow_cyan", seg=10, bevel=0)
+    for i in range(5):
+        gun.ring(0.034, 0.0105, (0.125 + i * 0.045, 0, 0), axis="x", mat="copper", seg=14, sides=5)
+    both(lambda s: gun.rod((0.1, 0, s * 0.045), (0.34, 0, s * 0.045), 0.007, "steel", seg=5))
+    gun.cyl(0.05, 0.03, (0.345, 0, 0), axis="x", mat="white", seg=14)
+    gun.dome(0.026, (0.358, 0, 0), axis="x", mat="glow_cyan", squash=(1, 1, 0.7), seg=10)
+    m.joint("muzzle", (0.39, 0, 0), on=gun)
+    gun.box((0.03, 0.082, 0.092), (0.065, 0, 0), mat="yellow", bevel=0.004)
+    hose(gun, [(-0.1, 0.0, 0.01), (-0.15, 0.03, -0.02), (-0.13, 0.08, -0.07), (-0.08, 0.1, -0.08)], 0.0105, "rubber", 6, 3)
+    # An arm that hasn't got anything to hold yet.
+    arm = torso.part("arm", (0.0, 0.18, 0.2))
+    arm.swings("y", 14, 0.5)
+    bead(arm, 0.042, (0, 0, 0), "iron", seg=10)
+    arm.rod((0, 0.01, 0), (-0.015, 0.04, -0.13), 0.018, "steel", seg=8)
+    arm.box((0.06, 0.02, 0.09), (-0.005, 0.045, -0.06), (-12, 0, 0), "white", 0.005)
+    fore = arm.part("fore", (-0.015, 0.04, -0.135))
+    fore.cyl(0.027, 0.055, axis="y", mat="iron", seg=10)
+    fore.rod((0, 0, 0), (0.11, 0, -0.03), 0.016, "steel", seg=8)
+    for a in (-1, 1):
+        fore.pipe([(0.105, a * 0.012, -0.03), (0.135, a * 0.04, -0.035), (0.175, a * 0.03, -0.045), (0.195, a * 0.006, -0.05)], 0.0105, "chrome", 5, 2)
+    works_leg(hips, -1, 0.09, 0.33)
+    # The other leg is a spring and a prayer.
+    hip = hips.part("hip_left", (0, 0.09, -0.03))
+    hip.cyl(0.036, 0.06, axis="y", mat="iron", seg=12)
+    bend, ankle = Vector((0.04, 0.012, -0.135)), Vector((-0.045, 0, -0.13))
+    both(lambda s: hip.rod((0, s * 0.02, 0), bend + Vector((0, s * 0.02, 0)), 0.0115, "steel", seg=7))
+    hip.coil((0.005, 0, -0.02), bend * 0.92, 0.021, 5, 0.006, "yellow", 5)
+    knee = hip.part("knee_left", bend)
+    knee.cyl(0.03, 0.07, axis="y", mat="brass", seg=12)
+    knee.cyl(0.012, 0.082, axis="y", mat="steel", seg=6, bevel=0)
+    knee.beam((0, 0, 0), ankle, (0.032, 0.036), "white", 0.006, (0.8, 0.8))
+    knee.ring(0.027, 0.006, ankle * 0.55, axis=ankle, mat="works_red", seg=12, sides=5)
+    foot = knee.part("foot_left", ankle)
+    foot.cyl(0.022, 0.06, axis="y", mat="iron", seg=10)
+    foot.box((0.18, 0.1, 0.02), (0.03, 0, -0.055), mat="steel", bevel=0.005)
+    foot.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((-0.03, 0.03, -0.045), (0.05, 0.03, -0.045), (-0.02, 0.022, 0.0), (0.02, 0.022, 0.0))], mat="works_grey", bevel=0.005)
+    foot.box((0.05, 0.09, 0.022), (0.09, 0, -0.036), mat="yellow", bevel=0.004)
+    stride(hip, knee, foot, 0.0, by=22, lift=36)
