@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Shedload
+Comment=Build a mech out of whatever you can find, and take it across hostile country
+Exec=AppRun
+Icon=shedload
+Terminal=false
+Categories=Game;StrategyGame;

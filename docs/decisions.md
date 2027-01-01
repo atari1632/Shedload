@@ -190,3 +190,13 @@ You found that one good mech walked through everything. Measured, it did: two lo
 | 118 | Grip, spikes and hovering stop the slide, and so do a web and the far edge. Turning on the spot isn't a move | There should be something to build for it, and you have to be able to aim | Easy, `slides` in `twist.rs` |
 | 119 | A slide never goes into water, a rock, a machine or off a ledge, but it can set off a mine or put you in the way of a shot | It should upset a plan, not do damage by itself. The screen shows every way it could go, and what the worst of them would cost | Easy, `slides_to` in `twist.rs` |
 | 120 | A slide can't be taken back | Otherwise you could try each move until it slid the right way | Easy, in `session.rs` |
+
+## Packing it up
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 121 | The game is released as an AppImage, for 64-bit Linux only | You asked for one. It's a single file with nothing to install | Easy, `package.sh` |
+| 122 | The rules are built inside Debian 12 for a release | Built on this computer, they'd only run on the very newest systems | Easy, `debian` in `package.sh` |
+| 123 | The AppImage shares its saves with `./play.sh` | They're the same game, so you can go from one to the other | Moderate: Godot names the folder after the game |
+| 124 | "Unlock everything" isn't in the garage in a release, unless it's started with `unlocked` | The button was only ever for trying things out | Easy, in `garage_screen.gd` |
+| 125 | The first release is 0.1.0 | It's the number the rules already had, and the README calls it an early build | |

@@ -8,7 +8,18 @@ It began as a pixel-art game, which is finished with. That version is still in t
 
 ## Play it
 
-This runs on 64-bit Linux. You need [Rust](https://rustup.rs) 1.95 or later, a C++ compiler, and two downloads that aren't in the repository:
+The quickest way is to download the AppImage from the [latest release](https://github.com/atari1632/Shedload/releases/latest). It's one file, with nothing to install, and runs on 64-bit Linux from about 2022 onwards, such as Ubuntu 22.04. Allow it to run, then open it:
+
+```bash
+chmod +x Shedload-*-x86_64.AppImage
+./Shedload-*-x86_64.AppImage
+```
+
+It takes the same words after its name as `./play.sh` does below, and uses the same saves.
+
+## Build it yourself
+
+This needs 64-bit Linux too. You need [Rust](https://rustup.rs) 1.95 or later, a C++ compiler, and two downloads that aren't in the repository:
 
 | Download | Put it in | Needed for |
 |---|---|---|
@@ -31,7 +42,23 @@ To go straight to a practice battle, name any of its parts, each as a list of co
 ./play.sh mission=warden chassis=crawler body=bulwark left=autocannon,twin_barrel,belt right=harpoon seed=4
 ```
 
-The game is saved after everything you do, in `~/.local/share/godot/app_userdata/Shedload`. Save 1 is in `saves`, and the others are in `saves_2` and `saves_3`. Each has its own unlocked garage, in `unlocked` inside it, which you can also open with "Unlock everything" in the garage. A file that can't be read is renamed, never deleted, and so is a save you throw away: take `.thrown-away-` and the number off the end of its name to get it back. The volume, the picture, and which save you last played are in `settings.cfg`. If it runs slowly, choose Low under Settings.
+The game is saved after everything you do, in `~/.local/share/godot/app_userdata/Shedload`. Save 1 is in `saves`, and the others are in `saves_2` and `saves_3`. Each has its own unlocked garage, in `unlocked` inside it, which you can also open with "Unlock everything" in the garage. The AppImage only has that button if you start it with `unlocked`. A file that can't be read is renamed, never deleted, and so is a save you throw away: take `.thrown-away-` and the number off the end of its name to get it back. The volume, the picture, and which save you last played are in `settings.cfg`. If it runs slowly, choose Low under Settings.
+
+## Make a release
+
+```bash
+./package.sh
+```
+
+This makes `target/Shedload-<version>-x86_64.AppImage`. The version comes from `bridge/Cargo.toml`. It takes about two minutes the first time and ten seconds after that, and needs a few more things:
+
+| What | Where it goes |
+|---|---|
+| Godot 4.7.2's export templates, from the same page as Godot. Only `version.txt` and `linux_release.x86_64` are used | `~/.local/share/godot/export_templates/4.7.2.stable/` |
+| [The AppImage runtime](https://github.com/AppImage/type2-runtime/releases/tag/20251108), `runtime-x86_64` | `tools/appimage/` |
+| [appimagetool](https://github.com/AppImage/appimagetool) and Podman | Anywhere your shell finds programs |
+
+The rules are built inside Debian 12, so that the game also runs on systems older than yours.
 
 ## Find your way around
 
@@ -44,6 +71,7 @@ The game is saved after everything you do, in `~/.local/share/godot/app_userdata
 | `rules/` | All the rules, in Rust, with automatic players in `rules/examples` |
 | `bridge/` | Connects the rules to Godot |
 | `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
+| `package/` | What goes into the AppImage beside the game, and the script that gathers other people's licences |
 | `models/` | Every model, as a short Python script that Blender builds |
 | `sound/` | The sounds as they came from PixelLab, and the scripts that turn them into the game's |
 | `game/content/` | The components, enemies, missions and areas, as Luau scripts |
