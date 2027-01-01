@@ -109,7 +109,7 @@ impl Mind<'_> {
 /// that leaves acid wherever it bites would never get near anybody if it minded that.
 fn nasty(battle: &Battle, me: &Unit, cell: Cell) -> bool {
     let wades = battle.foe_of(me).and_then(|f| f.attack).is_some_and(|a| a.pool > 0 && a.shape == Shape::Next);
-    battle.lying(cell, Lying::Fire) || !wades && battle.lying(cell, Lying::Acid) || battle.live(cell) || battle.rocks.contains(&cell)
+    battle.lying(cell, Lying::Fire) || !wades && battle.lying(cell, Lying::Acid) || battle.live(cell) || battle.rocks.contains(&cell) || battle.engulfed(cell)
 }
 
 pub(crate) fn plan(battle: &Battle, at: usize, covered: &mut Covered) -> Plan {

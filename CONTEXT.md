@@ -100,6 +100,10 @@ _Avoid_: Temperature
 How many moves the mech has each turn.
 _Avoid_: Action points, movement points
 
+**Action**:
+One order to the mech: a move, a turn on the spot, a shot or a gadget. There are three a turn, and moves still come out of its speed.
+_Avoid_: Action point, AP
+
 **Reload**:
 How many turns a weapon must wait once its feed is empty.
 _Avoid_: Cooldown, recharge
@@ -160,6 +164,10 @@ _Avoid_: Theme, tileset, terrain
 What an area does that no other does, such as the tide in Low Tide. It does change the rules. The first area has none.
 _Avoid_: Modifier, mechanic, gimmick, event
 
+**Cloud**:
+The storm that shows up behind the mech on the third turn, comes three squares further every turn after, and hurts whatever ends a turn in it. Each biome has its own name and look for it, and it does the same everywhere.
+_Avoid_: Storm (that's the Long Dry's twist), front (that's near facing), wall (that's rock)
+
 **Gap**:
 Two tiles of nothing across a road that has fallen in. It can be leapt, or gone round.
 _Avoid_: Pit, hole, chasm
@@ -173,7 +181,7 @@ What has to be done on a map: Cross, Find or Clear.
 _Avoid_: Quest, objective, goal
 
 **Turn**:
-The player's moves and shots, then everything the enemies do.
+The player's three actions, then everything the enemies do.
 _Avoid_: Round (that's one bullet), phase
 
 **Facing**:

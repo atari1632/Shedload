@@ -12,6 +12,7 @@ pub(crate) fn all(happened: Vec<Event>) -> Array<VarDictionary> {
 fn event(e: Event) -> VarDictionary {
     match e {
         Event::TurnStarted { turn } => vdict! { "type" => "turn_started", "turn" => turn },
+        Event::Swept { front, next } => vdict! { "type" => "swept", "front" => front, "next" => next },
         Event::Moved { unit, path, facing } => {
             vdict! { "type" => "moved", "unit" => unit, "path" => &points(&path), "facing" => facing as i64 }
         }
@@ -88,7 +89,7 @@ fn event(e: Event) -> VarDictionary {
     }
 }
 
-/// What did it: a kind of damage, or `acid`, `burnt`, `bumped`, `overheated` or `soaked`.
+/// What did it: a kind of damage, or `acid`, `burnt`, `bumped`, `overheated`, `soaked` or `cloud`.
 fn how_name(how: How) -> &'static str {
     match how {
         How::Shot(kind) => damage_name(kind),
@@ -97,5 +98,6 @@ fn how_name(how: How) -> &'static str {
         How::Bumped => "bumped",
         How::Overheated => "overheated",
         How::Soaked => "soaked",
+        How::Engulfed => "cloud",
     }
 }

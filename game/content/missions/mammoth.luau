@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Snow Globe", "Snow Golem" },
-		{ "Snow Golem", "any light", "any gun", "any fixed" },
-		{ "Mammoth", "any fixed", "Snow Globe", "Igloo" },
+		{ "Snow Globe", "Snow Golem" },
+		{ "Snow Golem", "any light" },
+		{ "Mammoth", "Snow Globe" },
 	},
 	tier = 3,
 	alarm = 18,

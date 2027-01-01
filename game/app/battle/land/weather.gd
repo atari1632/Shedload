@@ -19,6 +19,16 @@ const KINDS := {
 	"spores": {"count": 150, "goes": Vector3(0.12, 0.16, 0.05), "sways": 0.4, "size": Vector2(0.04, 0.04), "first": Color(0.76, 1, 0.42, 0.8), "other": Color(0.8, 0.56, 1, 0.7), "boost": 1.5},
 	"dust": {"count": 130, "goes": Vector3(0.08, 0.06, 0.05), "sways": 0.3, "size": Vector2(0.025, 0.025), "first": Color(0.6, 0.98, 0.95, 0.75), "other": Color(0.75, 0.7, 1, 0.5), "boost": 1.4},
 	"sparks": {"count": 90, "goes": Vector3(0.3, -1.5, 0.1), "sways": 0.1, "size": Vector2(0.016, 0.1), "first": Color(1, 0.86, 0.5, 0.95), "other": Color(1, 0.55, 0.2, 0.9), "boost": 2.6},
+	# What flies about inside the storm that comes up the strip: see `CloudWall`. All of it is going the mech's way.
+	"wall_pollen": {"count": 500, "goes": Vector3(1.6, 0.06, 0.4), "sways": 0.4, "size": Vector2(0.06, 0.06), "first": Color(1, 0.95, 0.45, 0.95), "other": Color(0.82, 1, 0.45, 0.85)},
+	"wall_sand": {"count": 900, "goes": Vector3(6.0, -0.2, 0.8), "sways": 0.2, "size": Vector2(0.03, 0.6), "first": Color(1, 0.85, 0.55, 0.7), "other": Color(0.9, 0.66, 0.38, 0.6)},
+	"wall_rain": {"count": 900, "goes": Vector3(3.0, -7.0, 0.3), "sways": 0.0, "size": Vector2(0.016, 0.36), "first": Color(0.86, 0.92, 1, 0.65), "other": Color(0.7, 0.8, 0.95, 0.5)},
+	"wall_snow": {"count": 900, "goes": Vector3(3.6, -0.8, 0.6), "sways": 0.25, "size": Vector2(0.065, 0.065), "first": Color(1, 1, 1, 0.95), "other": Color(0.8, 0.9, 1, 0.85)},
+	"wall_smog": {"count": 400, "goes": Vector3(1.0, 0.16, 0.3), "sways": 0.3, "size": Vector2(0.08, 0.08), "first": Color(0.18, 0.16, 0.1, 0.75), "other": Color(0.4, 0.33, 0.18, 0.65)},
+	"wall_acid": {"count": 900, "goes": Vector3(1.5, -7.0, 0.3), "sways": 0.0, "size": Vector2(0.018, 0.36), "first": Color(0.8, 1, 0.25, 0.85), "other": Color(0.6, 0.86, 0.2, 0.7), "boost": 1.4},
+	"wall_grit": {"count": 700, "goes": Vector3(3.0, -1.4, 0.5), "sways": 0.1, "size": Vector2(0.065, 0.065), "first": Color(0.56, 0.47, 0.38, 0.95), "other": Color(0.24, 0.22, 0.26, 0.95)},
+	"wall_cinders": {"count": 500, "goes": Vector3(2.2, -1.2, 0.4), "sways": 0.35, "size": Vector2(0.055, 0.075), "first": Color(1, 0.55, 0.16, 0.95), "other": Color(1, 0.28, 0.08, 0.9), "boost": 2.8},
+	"wall_sparks": {"count": 350, "goes": Vector3(2.0, -1.5, 0.3), "sways": 0.1, "size": Vector2(0.018, 0.14), "first": Color(1, 0.86, 0.5, 0.95), "other": Color(1, 0.55, 0.2, 0.9), "boost": 2.6},
 }
 
 var kind := "":
@@ -30,6 +40,17 @@ var middle := Vector3.ZERO:
 	set(value):
 		middle = value
 		_paint.set_shader_parameter("middle", value)
+
+## How big that place is.
+var box := Vector3(22, 7, 18):
+	set(value):
+		box = value
+		_paint.set_shader_parameter("box", value)
+## How much of the usual number to show.
+var share := 1.0:
+	set(value):
+		share = value
+		_thin_out()
 
 var _paint := ShaderMaterial.new()
 
@@ -75,4 +96,4 @@ func _fill() -> void:
 
 func _thin_out() -> void:
 	if multimesh != null:
-		multimesh.visible_instance_count = ceili(multimesh.instance_count * float(Picture.what("grass")))
+		multimesh.visible_instance_count = ceili(multimesh.instance_count * float(Picture.what("grass")) * share)

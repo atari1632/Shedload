@@ -34,6 +34,7 @@ fn battle(rows: &[&str], rig: [&str; 4], start: Cell, foes: &[(&str, Cell)]) -> 
     let mut mission = CONTENT.find_mission("cross").expect("a mission").clone();
     mission.alarm = 1000;
     let mut b = Battle::on(&CONTENT, map(rows), sample::rig(rig), start, Vec::new(), &mission, Rng::new(1));
+    b.calm = true;
     for (id, cell) in foes {
         let foe = CONTENT.foes.iter().position(|f| f.id == *id).expect("an enemy");
         let id = b.place(foe, 0, *cell);
@@ -466,7 +467,7 @@ fn a_side_with_no_working_weapon_rams() {
     }
     assert_eq!((b.unit(1).unwrap().armour[0], b.mech().unwrap().heat), (40, 80), "the second was too far away");
     b.act(Action::Move { to: at(2, 0), facing: Dir::East }).unwrap();
-    b.fired = [0; SIDES];
+    (b.fired, b.actions) = ([0; SIDES], ACTIONS);
     b.act(Action::Fire { side: LEFT, aim: way(Dir::East) }).unwrap();
     assert!(b.unit(1).is_none(), "into the water");
 }
@@ -1011,6 +1012,7 @@ fn meet(rows: &[&str], who: &str, mech: Cell, cell: Cell) -> (Battle, u32) {
     let mission = Mission { goal: Goal::Cross, alarm: 999, hunters: vec![vec![REAL.foe("mine_crab").unwrap()]], tough: 0, ..REAL.missions[0].clone() };
     let mut b = Battle::on(&REAL, crate::battle::tests::map(rows), rig, mech, vec![(REAL.foe(who).unwrap(), 0, cell)], &mission, Rng::new(3));
     b.units[1].awake = true;
+    b.calm = true;
     let id = b.units[1].id;
     (b, id)
 }
@@ -1130,7 +1132,7 @@ fn every_enemy_does_something() {
             let rows = ["............"; 7];
             let mission = &REAL.missions[0];
             let mut b = Battle::on(&REAL, map(&rows), sample::rig(RIG), at(0, 3), vec![(REAL.foe(&foe.id).unwrap(), 0, at(4, 3))], mission, Rng::new(seed));
-            b.alarm = 999;
+            (b.alarm, b.calm) = (999, true);
             let full: i32 = b.units[0].armour.iter().sum();
             for _ in 0..8 {
                 let _ = b.act(Action::EndTurn);
@@ -1425,3 +1427,116 @@ fn the_mech_goes_round_a_mine() {
 
 #[path = "twist_tests.rs"]
 mod twists;
+
+// ---- Actions ----
+
+#[test]
+fn a_turn_is_three_actions_whatever_they_are() {
+    let mut b = battle(&OPEN, ["legs", "hauler", "laser", "shotgun"], at(1, 2), &[]);
+    let go = |b: &mut Battle, x: i32, facing: Dir| b.act(Action::Move { to: at(x, 2), facing }).map(|_| ());
+    assert_eq!(b.actions, ACTIONS);
+    // Being told to stay as it is takes nothing.
+    go(&mut b, 1, Dir::East).unwrap();
+    assert_eq!(b.actions, 3);
+    go(&mut b, 2, Dir::East).unwrap();
+    fire(&mut b, LEFT, Dir::East).unwrap();
+    fire(&mut b, RIGHT, Dir::East).unwrap();
+    assert_eq!(b.actions, 0);
+    // There are moves left, but nothing left to spend on them.
+    assert!(b.moves > 0 && b.reach().is_none());
+    assert_eq!(go(&mut b, 3, Dir::East), Err(Refused::Spent));
+    assert_eq!(b.ready(LEFT).map(|_| ()), Err(Refused::Spent));
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!(b.actions, ACTIONS);
+    // A turn on the spot is an action, even where it costs no moves.
+    go(&mut b, 2, Dir::South).unwrap();
+    assert_eq!((b.actions, b.moves), (2, b.full_moves));
+}
+
+#[test]
+fn a_gadget_takes_an_action_too() {
+    let mut b = battle(&OPEN, ["legs", "scout", "laser", ""], at(1, 2), &[]);
+    b.rig = Arc::new({
+        let mut rig = (*b.rig).clone();
+        rig.body.gadgets[0] = Some(crate::Gadget { id: "turbo".into(), name: "Turbo".into(), trick: Trick::Turbo, power: 4, reach: 0, heat: 0, wait: 1 });
+        rig
+    });
+    b.act(Action::Gadget { slot: 0, aim: way(Dir::East) }).unwrap();
+    assert_eq!(b.actions, 2);
+    b.actions = 0;
+    assert_eq!(b.gadget_ready(0), Err(Refused::Spent));
+}
+
+// ---- The storm ----
+
+const LONG: [&str; 3] = ["........................"; 3];
+
+/// A battle with a storm on the way, and nobody else about.
+fn stormy(start: i32) -> Battle {
+    let mut b = battle(&LONG, ["legs", "scout", "", ""], at(start, 1), &[]);
+    b.calm = false;
+    b
+}
+
+fn body(b: &Battle) -> i32 {
+    b.mech().map_or(0, |m| m.armour[Part::Body as usize])
+}
+
+#[test]
+fn the_storm_shows_up_on_turn_three_and_takes_three_columns_a_turn() {
+    let mut b = stormy(20);
+    assert_eq!([1, 2, 3, 4, 5].map(|turn| b.cloud_on(turn)), [0, 0, 0, 3, 6]);
+    assert_eq!(b.cloud_on(i32::MAX), 24, "the whole strip, on a map to cross");
+    b.goal = Goal::Clear;
+    assert_eq!(b.cloud_on(99), 24 - b.map.width, "but it leaves somewhere to fight");
+    b.goal = Goal::Cross;
+    b.act(Action::EndTurn).unwrap();
+    assert!(b.act(Action::EndTurn).unwrap().contains(&Event::Swept { front: 0, next: 3 }));
+    assert!(b.act(Action::EndTurn).unwrap().contains(&Event::Swept { front: 3, next: 6 }));
+}
+
+#[test]
+fn three_turns_in_the_storm_is_the_end() {
+    let mut b = stormy(0);
+    let full = body(&b);
+    for _ in 0..3 {
+        b.act(Action::EndTurn).unwrap();
+    }
+    assert_eq!((b.turn, body(&b)), (4, full), "it bites when a turn ends, not when it comes");
+    assert_eq!(b.forecast().0.mech().unwrap().armour[0], full - (full + 3) / 4);
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!(body(&b), full - (full + 3) / 4);
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!(body(&b), full - (full + 3) / 4 - (full + 1) / 2);
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!((b.mech(), b.ended), (None, Some(Outcome::Lost)));
+}
+
+#[test]
+fn getting_out_of_the_storm_starts_the_count_again() {
+    let mut b = stormy(2);
+    let full = body(&b);
+    for _ in 0..4 {
+        b.act(Action::EndTurn).unwrap();
+    }
+    assert_eq!((b.mech().unwrap().caught, body(&b)), (1, full - (full + 3) / 4));
+    // Out in front of it, and then caught again.
+    b.units[0].cell = at(8, 1);
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!(b.mech().unwrap().caught, 0);
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!((b.mech().unwrap().caught, body(&b)), (1, full - 2 * ((full + 3) / 4)));
+}
+
+#[test]
+fn the_storm_takes_enemies_and_leaves_nothing_behind() {
+    let mut b = battle(&LONG, ["legs", "scout", "", ""], at(20, 1), &[("sentry_gun", at(1, 1))]);
+    b.calm = false;
+    (b.goal, b.units[1].carries) = (Goal::Clear, Some(0));
+    for _ in 0..5 {
+        b.act(Action::EndTurn).unwrap();
+        assert!(b.unit(1).is_some() && b.ended.is_none());
+    }
+    b.act(Action::EndTurn).unwrap();
+    assert_eq!((b.unit(1), b.scrap, b.drops.len(), b.ended), (None, 0, 0, Some(Outcome::Won)));
+}

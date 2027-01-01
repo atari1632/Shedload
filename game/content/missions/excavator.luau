@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Cave Moth", "Geode", "Crystal Gun" },
-		{ "Geode", "any light", "Crystal Gun", "any fixed" },
-		{ "The Excavator", "Crystal Gun", "Cave Moth", "any helper" },
+		{ "Cave Moth", "Geode" },
+		{ "Geode", "Crystal Gun" },
+		{ "The Excavator", "Crystal Gun" },
 	},
 	tier = 3,
 	alarm = 18,

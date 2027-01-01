@@ -39,8 +39,8 @@ A laser is light, but it's hot and draws power. An autocannon is heavy and cool.
 ## A turn
 
 1. Every awake enemy has already shown its threat: the tiles it will hit, and how hard.
-2. You move up to your speed, fire what's loaded and use your gadgets, in any order, and you can split your moves around your shots. Moves can be undone until you do something else.
-3. The threats land, on whatever is there now.
+2. You get **three actions.** A move, a turn on the spot, a shot and a gadget take one each, in any order, and three diamonds at the bottom of the screen show what's left. Moving and both guns is all three. Moves still come out of your speed, so two moves go no further than one. Moves can be undone until you do something else.
+3. The threats land, on whatever is there now, and the storm bites whatever has ended the turn in it.
 4. Enemies move, and show their next threat.
 
 **Nothing in a battle is left to chance.** No shot misses and no damage is rolled. You see what a shot will do before you fire it, and what the enemies will do to you before you end the turn. If something goes wrong, it was a decision.
@@ -155,7 +155,27 @@ A beaten mech drops the best component of each part that still worked. So the wa
 
 ## Keeping it moving
 
-A map can't be won by waiting. From the turn of the alarm, hunters arrive behind you every few turns.
+A map can't be won by waiting. **On turn 3 a storm shows up behind you, and comes three squares further up the map every turn after.** Dots mark the squares it takes next.
+
+- **It bites when a turn ends.** The first turn you end in it takes a quarter of a whole body's armour, the second in a row takes half, and the third finishes you. Get out and the count starts again. Plating and domes don't help. So it can be clipped and lived through, and can't be lived in.
+- **It takes enemies as well,** on the same count. One that it finishes off leaves no scrap and no components.
+- **Where everything has to be beaten, it stops a screen short of the far end.** Anywhere else it takes the lot, so a cache left behind is one you have to go back into the storm for.
+- **Every country has its own,** and they all do the same:
+
+| Area | Behind you |
+|---|---|
+| Overgrown War | A pollen storm |
+| The Long Dry | A dust wall |
+| Low Tide | A sea squall |
+| Bad Water | An acid cloud |
+| Rush Hour | A smog bank |
+| Whiteout | An ice storm |
+| Cinder Peak | An ash cloud |
+| High Wires | A thunderstorm |
+| Lights Out | Rockfall dust |
+| The Works | Scalding steam |
+
+From the turn of the alarm, hunters arrive behind you as well, every few turns, just ahead of it.
 
 ## Missions
 
@@ -226,30 +246,30 @@ You can stop at any time. The run is saved after every choice, and waits for you
 
 ## Whom it's balanced for
 
-An automatic player called **ordinary** plays carefully, but every third turn it stops looking at the threats. That's a guess at a person, and it hasn't been checked against any. The target is that it wins 50 to 70% of runs, starting with a random mech made only of plain components.
+An automatic player called **ordinary** plays carefully, but every third turn it stops looking at the threats. That's a guess at a person. The target is that it wins 20 to 40% of runs, starting with a random mech made only of plain components. The target was 50 to 70%, and that played as super easy, so take these players as a rough guide and no more.
 
 | Player | Runs won, of 600 |
 |---|---|
-| Ordinary | 56% |
-| Careful, every turn | 66% |
-| Expert, who also works out what the enemies will do next | 72% |
-| Clumsy, who never looks at threats | 26% |
+| Ordinary | 36% |
+| Careful, every turn | 47% |
+| Expert, who also works out what the enemies will do next | 48% |
+| Clumsy, who never looks at threats | 14% |
 
 All of them build their first mech at random, which no person would. You should do better.
 
-Those are runs in Overgrown War, from an empty garage. Later areas are measured by playing whole games, with the garage carried over from run to run. All of 80 games got to the end, in 17 runs each on average:
+Those are runs in Overgrown War, from an empty garage. Later areas are measured by playing whole games, with the garage carried over from run to run. 76 of 80 games got to the end, in 35 runs each on average:
 
 | Area | Runs won | Tries before a win |
 |---|---|---|
-| Overgrown War | 76% | 1.3 |
-| Low Tide | 73% | 1.4 |
-| The Long Dry | 73% | 1.4 |
-| Bad Water | 59% | 1.7 |
-| Rush Hour | 61% | 1.6 |
-| Whiteout | 54% | 1.9 |
-| Cinder Peak | 53% | 1.9 |
-| High Wires | 46% | 2.2 |
-| Lights Out | 57% | 1.8 |
-| The Works | 52% | 1.9 |
+| Overgrown War | 48% | 2.1 |
+| Low Tide | 25% | 4.0 |
+| The Long Dry | 26% | 3.8 |
+| Bad Water | 16% | 5.9 |
+| Rush Hour | 21% | 4.6 |
+| Whiteout | 31% | 3.2 |
+| Cinder Peak | 35% | 2.8 |
+| High Wires | 33% | 2.9 |
+| Lights Out | 36% | 2.7 |
+| The Works | 32% | 3.0 |
 
-The first area is won more often here than in the table above, because whatever a lost run brought home is there for the next try. After the first three it gets harder, but slowly, and High Wires is the hardest.
+The first area is won more often here than in the table above, because whatever a lost run brought home is there for the next try. The rest are harder than the first, and Bad Water is the hardest.

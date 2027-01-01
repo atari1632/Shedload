@@ -200,3 +200,26 @@ You found that one good mech walked through everything. Measured, it did: two lo
 | 123 | The AppImage shares its saves with `./play.sh` | They're the same game, so you can go from one to the other | Moderate: Godot names the folder after the game |
 | 124 | "Unlock everything" isn't in the garage in a release, unless it's started with `unlocked` | The button was only ever for trying things out | Easy, in `garage_screen.gd` |
 | 125 | The first release is 0.1.0 | It's the number the rules already had, and the README calls it an early build | |
+
+## Making it harder
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 126 | The mech gets three actions a turn. A move, a turn on the spot, a shot and a gadget take one each | You asked for it. With the enemy's moves shown, there was time to dodge everything and shoot as well | Easy, `ACTIONS` in `battle.rs` |
+| 127 | **Check this.** Moves still come out of one pool of speed, so two short moves go no further than one long one | If every move were a full one, a fast mech would be across a map before the storm showed up, and getting out of the way would be easier still | Moderate, `walk` in `battle.rs` |
+| 128 | A storm follows every mech up every map. It shows up on turn 3, and comes 3 squares further every turn after | You asked for it, to force the pace. "Starts on turn 3" is read as showing up then: taking its first squares on turn 3 as well left the ordinary player winning 10%, before anything else was eased | Easy, `CLOUD_FROM` and `CLOUD_PACE` in `cloud.rs` |
+| 129 | It takes a quarter of a whole body's armour, then half, and the third turn running finishes the mech. Plating and domes don't stop it | You asked for a chunk, then a lot, then the end. It can be clipped and lived through | Easy, `BITES` in `cloud.rs` |
+| 130 | It takes enemies too, on the same count, and one that it finishes off leaves nothing behind | So that something left behind can't stop a map being cleared, and running away doesn't pay out | Easy, `cloud.rs` and `destroy` |
+| 131 | **Check this.** It stops a screen short of the far end only where everything has to be beaten. On maps with caches to open it takes the lot | A fight to clear a map needs somewhere to happen. With cache maps stopping short as well, the ordinary player won 43% of first-area runs, over the target | Easy, `cloud_stops` |
+| 132 | The automatic ordinary player should win 20 to 40% of runs, where it was 50 to 70 | You found 50 to 70 super easy when you played it | |
+| 133 | Runs that were under way can't be carried on with | The same choices would lead somewhere else now. The garage is kept | |
+| 134 | **Check this.** Every chassis has one more move than it had, so a strider or a crawler has 3 where it had 2 | The storm takes 3 squares a turn and most chassis had 2, so they could never keep ahead of it. It does make dodging easier, which you wanted less of | Easy, `speed` in `frames_chassis.luau`, but the later areas are near impossible without it |
+| 135 | **Check this.** The nine later areas have up to two fewer enemies in each cluster, and never fewer than two. The first area's maps are as they were | With the storm and three actions, the automatic player won 1 to 10% of runs there | Easy, the `groups` in each mission |
+
+## The piano
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 136 | A piano load drops an upright piano out of the sky, whatever weapon it's in, and no shell is seen | You asked for it. The description had promised one | Easy, `_drop_pianos` in `battle_screen.gd` |
+| 137 | The piano is boxes put together by `piano.gd`, and its noise is sums in `blips.py` | There was no Blender here to model one, and no recording of one | Easy, swap in a model or a recording |
+| 138 | The second release is 0.2.0 | The rules of a battle have changed, and runs from 0.1.0 can't be carried on with | |

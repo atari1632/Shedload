@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "clear",
 	length = 30,
 	groups = {
-		{ "any light", "any gun", "Prototype", "Flat Pack" },
-		{ "any gun", "any heavy", "Safety Officer", "Prototype", "any light" },
-		{ "any fixed", "Rival", "any gun", "Flat Pack" },
+		{ "Prototype", "Flat Pack" },
+		{ "any gun", "Safety Officer", "Prototype" },
+		{ "Rival", "Flat Pack" },
 	},
 	tier = 3,
 	alarm = 18,

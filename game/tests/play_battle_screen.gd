@@ -228,6 +228,9 @@ func _over(screen: BattleScreen, cell: Vector2i) -> Vector2:
 
 func _play(screen: BattleScreen, runs: bool) -> void:
 	while screen.view.ended == "" and screen.view.turn < (LONGEST if Motion.off() else SHORTER) and screen.mistakes.is_empty():
+		# Mostly out of the storm's way, or there'd be no battle to look at.
+		if not runs and screen.view.cloud.next >= screen._mech().cell.x and _rng.randf() < 0.8:
+			await _run(screen)
 		for tries in 1 if runs else _rng.randi_range(1, 4):
 			if screen.view.ended != "":
 				break
@@ -237,6 +240,8 @@ func _play(screen: BattleScreen, runs: bool) -> void:
 				await _shoot(screen, _rng.randi() % 2)
 			else:
 				await _move(screen)
+			if screen.view.ended == "" and screen.hud.pips.left != screen.view.actions:
+				screen.mistakes.append("The diamonds showed %d actions, and there were %d." % [screen.hud.pips.left, screen.view.actions])
 		if screen.view.ended == "":
 			screen._guard = PressGuard.new()
 			var turn: int = screen.view.turn

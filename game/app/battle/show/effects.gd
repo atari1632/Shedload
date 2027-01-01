@@ -4,9 +4,9 @@ extends Node3D
 ##
 ##     effects.play("line", 0.24, [from, to], colour)
 ##
-## `what` is "line", "beam", "lob", "tiles", "flash", "spark", "glow", "burst", "blast" or
-## "splash". A blast is a burst with a fireball in it, a spark is metal being hit, and a glow
-## is where a laser lands.
+## `what` is "line", "beam", "lob", "tiles", "flash", "spark", "glow", "burst", "blast",
+## "splash" or "piano". A blast is a burst with a fireball in it, a spark is metal being hit,
+## a glow is where a laser lands, and a piano is what it sounds like.
 
 ## Those that change as they go: {node, age, life, step}. `step` is given how far it's got, 0 to 1.
 var _going: Array[Dictionary] = []
@@ -75,6 +75,7 @@ func play(what: String, seconds: float, points: Array, colour := Look.LAMP, land
 			if colour != Look.BONE:
 				Puffs.burst(self, at, Puffs.STARS, colour)
 		"blast": _blast(at, life, colour)
+		"piano": _piano(at, life)
 		"splash":
 			Puffs.burst(self, at, Puffs.DROPS, Color.WHITE.lerp(colour, 0.4), 1.2)
 			_ring(at, life, colour)
@@ -102,6 +103,25 @@ func _shape(mesh: Mesh, material: Material) -> MeshInstance3D:
 	made.material_override = material
 	made.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	return made
+
+
+## A piano comes down out of the sky, and that's the end of it.
+func _piano(at: Vector3, life: float) -> void:
+	var piano := Piano.new()
+	piano.position = at
+	var eye := get_viewport().get_camera_3d()
+	if eye != null:
+		# Keys towards whoever's watching.
+		var way := eye.global_position - at
+		piano.rotation.y = atan2(way.x, way.z)
+	var landed := [false]
+	_add(piano, life, func(t: float) -> void:
+		var since := t * Piano.LASTS
+		piano.stage(since)
+		if since >= Piano.FALLS and not landed[0]:
+			landed[0] = true
+			Puffs.burst(self, at + Vector3(0, 0.1, 0), Puffs.DUST, Color.WHITE, 1.7)
+			Puffs.burst(self, at + Vector3(0, 0.35, 0), Puffs.STARS, Look.BONE))
 
 
 ## Lays a tube from one point to another.

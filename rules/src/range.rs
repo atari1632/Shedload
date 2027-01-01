@@ -45,7 +45,9 @@ pub fn range(content: &Arc<Content>, rig: Rig) -> (Battle, Mission) {
     let stand = |who: Option<usize>, all: &[(i32, i32)]| all.iter().filter_map(|c| Some((who?, 0, Cell::new(c.0, c.1)))).collect::<Vec<_>>();
     let mut placed = stand(soft, &[(6, 4), (7, 4), (6, 5), (6, 8), (13, 4)]);
     placed.extend(stand(plated, &[(4, 2), (10, 4)]));
-    (Battle::on(content, map, rig, Cell::new(2, 4), placed, &mission, Rng::new(1)), mission)
+    let mut battle = Battle::on(content, map, rig, Cell::new(2, 4), placed, &mission, Rng::new(1));
+    battle.calm = true;
+    (battle, mission)
 }
 
 #[cfg(test)]

@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "clear",
 	length = 30,
 	groups = {
-		{ "any light", "any gun", "Jellyfish", "Anchor Crab" },
-		{ "any gun", "Starfish", "any helper", "Jellyfish", "any light" },
-		{ "any fixed", "Rival", "any gun", "Anchor Crab" },
+		{ "Jellyfish", "Anchor Crab" },
+		{ "any gun", "Starfish", "Jellyfish" },
+		{ "Rival", "Anchor Crab" },
 	},
 	tier = 3,
 	alarm = 18,

@@ -9,7 +9,7 @@ It needs ffmpeg. The game doesn't need this, only whoever adds a sound.
 Each one has the quiet cut off both ends, so that it starts when it's asked for, and is
 made as loud as all the others. How loud each is in the game is in game/ui/sound.gd.
 
-The button sounds aren't in sound/source. They're made in blips.py.
+The button sounds and the piano aren't in sound/source. They're made in blips.py.
 """
 import array
 import math

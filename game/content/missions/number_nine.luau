@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Courier", "Tow Truck" },
-		{ "Minibus", "any light", "any gun", "any fixed" },
-		{ "Number Nine", "any fixed", "Courier", "any helper" },
+		{ "Courier", "Tow Truck" },
+		{ "Minibus", "any light" },
+		{ "Number Nine", "Courier" },
 	},
 	tier = 3,
 	alarm = 14,

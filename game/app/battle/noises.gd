@@ -33,7 +33,7 @@ const DRIVES := {"legs": "step_legs", "wheels": "step_wheels", "tracks": "step_t
 const STEPS: Array[String] = ["step_legs", "step_lads"]
 ## Everything that always sounds the same.
 const EVENTS := {
-	"blocked": "hit_blocked", "wrecked": "wrecked", "overheated": "too_hot", "crushed": "tree_falls", "felled": "tree_falls", "jumped": "shot_zap",
+	"blocked": "hit_blocked", "wrecked": "wrecked", "overheated": "too_hot", "crushed": "tree_falls", "felled": "tree_falls", "jumped": "shot_zap", "swept": "jets",
 	"collided": "hit_bump", "drowned": "splash", "burst": "blast", "opened": "cache", "woke": "wakes", "arrived": "arrives", "hatched": "wakes",
 	"fell": "wrecked", "grew": "wakes", "popped": "hit_energy", "bubbled": "dome", "dodged": "step_air", "slid": "step_air", "returned": "shot_zap", "freed": "hit_metal", "learnt": "wakes",
 	"turned": "hungry", "took": "picked_up", "stole": "stolen", "mended": "repair", "survived": "dome",

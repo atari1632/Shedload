@@ -3,7 +3,7 @@ extends Screen
 ## One battle. It shows how things stand, offers what the rules allow, and plays out
 ## what they say happened. It never works out a result for itself.
 
-const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nA dashed line is a gun that follows you. Get out of its sight, or turn something thick towards it.\nClick a lit tile to move there, the way the arrows show. It goes round mines. Hold and drag, or press Q and E, to choose which way to face.\n1, 2 and 3 aim a weapon, and 4, 5 and 6 a gadget. Click to fire, right-click to stop aiming.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nDrag with the middle button to swing the view round, or press V for a quarter turn. M turns the sound off and on."
+const HELP := "Red stripes show what will be hit when you end the turn. Step off them, and enemies may hit each other.\nA dashed line is a gun that follows you. Get out of its sight, or turn something thick towards it.\nClick a lit tile to move there, the way the arrows show. It goes round mines. Hold and drag, or press Q and E, to choose which way to face.\n1, 2 and 3 aim a weapon, and 4, 5 and 6 a gadget. Click to fire, right-click to stop aiming.\nYou get 3 actions a turn, the diamonds at the bottom. A move, a turn on the spot, a shot and a gadget take one each.\nOn turn 3 a storm shows up behind you, and comes 3 squares further every turn after. Dots show where it gets to next. End a turn in it and it takes a quarter of your body, then half, and the third turn running finishes you.\nSpace ends the turn. Z takes back a move.\nThe wheel zooms. Drag with the right button, or use the arrow keys, to look around. C goes back to your mech.\nDrag with the middle button to swing the view round, or press V for a quarter turn. M turns the sound off and on."
 
 ## Whatever is aimed has a number: the weapons first, and then the gadgets.
 const GADGETS := 3
@@ -94,6 +94,7 @@ func _build() -> void:
 	field.biome = area.get("biome", Biome.PLAIN)
 	hud.weather_colour = Biome.tint(area) if not area.is_empty() else Look.GUARD
 	hud.weather = "\n".join(Biome.weather(area)) if not area.is_empty() else ""
+	hud.biome = field.biome
 	field.build(game.map_size(), game.tiles())
 	refresh()
 	field.far_edge = view.goal != "clear"
@@ -128,6 +129,7 @@ func refresh() -> void:
 	field.show_hazards(view.hazards)
 	field.show_drops(view.drops)
 	field.expect(view.twist)
+	field.brew(view.cloud)
 	field.danger = _coming()
 	for unit: Dictionary in view.units:
 		for each: Dictionary in unit.danger:
@@ -176,6 +178,7 @@ func _look() -> void:
 		return
 	hud.show_losses(view, game.forecast())
 	hud.mech.adding = 0
+	hud.pips.taking = 0
 	_watch(_mech().cell)
 	_describe(_hover)
 	if arm >= 0:
@@ -196,6 +199,7 @@ func _look_at_move() -> void:
 	var mech := _mech()
 	if there.is_empty() or _hover == mech.cell and _going == mech.facing:
 		return
+	hud.pips.taking = 1
 	field.path = there.path
 	field.show_way(there.path, there.happens.any(func(e: Dictionary) -> bool: return e.type == "hit" and e.unit == 0))
 	var unit := mech.duplicate()
@@ -224,6 +228,7 @@ func _look_at_shot() -> void:
 	hud.mech.adding = _gadget(arm).get("heat", 0) if arm >= GADGETS else view.arms[arm].weapon.get("heat", 0)
 	hud.mech.queue_redraw()
 	_aim = _aim_at(_hover)
+	hud.pips.taking = 0 if _aim.is_empty() else 1
 	if _aim.is_empty():
 		return
 	for cell: Vector2i in _aim.cells:
@@ -357,6 +362,11 @@ func _describe(cell: Vector2i) -> void:
 	if field.danger.has(cell):
 		words.append("%d damage is aimed here." % field.danger[cell])
 	var called := Biome.of(field.biome)
+	var storm: String = called.cloud.name
+	if cell.x < field.clouded:
+		words.push_front("In the %s. It takes a quarter of your body the first turn you end in it, half the next, and the third finishes you." % storm)
+	elif cell.x < field.clouding:
+		words.push_front("The %s gets here next turn." % storm)
 	var title: String = called.ground[field.ground(cell)] if field.feature(cell) == 0 else called.things[field.feature(cell) - 1]
 	if deep:
 		title = "Gap"
@@ -487,7 +497,7 @@ func stop_aiming() -> void:
 	field.aims = {}
 	field.reach = _places
 	hud.show_arm(-1)
-	hud.note("")
+	hud.note("No actions left. Space ends the turn." if view.get("ended") == "" and view.actions == 0 else "", Look.HAZARD)
 	_look()
 
 
@@ -586,6 +596,8 @@ func _button(event: InputEventMouseButton) -> void:
 					press()
 				elif _places.has(_hover):
 					_held = _hover
+				elif view.ended == "" and view.actions == 0 and field.has(_hover):
+					_refuse("No actions left. Space ends the turn.")
 			elif _held.x >= 0:
 				_held = Vector2i(-1, -1)
 				press()
@@ -645,6 +657,10 @@ func _perform(events: Array) -> void:
 	_save()      # Before it's shown, in case the game is closed while it is.
 	hud.lock(true)
 	hud.note("")
+	hud.pips.taking = 0
+	# What was just spent goes at once. A new turn's worth waits until the turn starts.
+	if not events.any(func(e: Dictionary) -> bool: return e.type == "turn_started"):
+		hud.pips.show_actions(game.view().actions, view.full_actions)
 	field.reach = {}
 	field.aims = {}
 	_look()
@@ -774,7 +790,7 @@ func _play_one(e: Dictionary) -> void:
 			shown.unit.armour[e.part] = e.left
 			var mech: bool = e.unit == 0
 			var part: String = "" if shown.unit.rig.is_empty() else " " + Words.PARTS[e.part].to_lower()
-			var colour: Color = {"acid": Kit.COLOURS.chemical, "burnt": Look.HEAT, "overheated": Look.HEAT, "soaked": Color("8fd6e8")}.get(e.how, Look.HARM if mech else Look.LAMP)
+			var colour: Color = {"acid": Kit.COLOURS.chemical, "burnt": Look.HEAT, "overheated": Look.HEAT, "soaked": Color("8fd6e8"), "cloud": Biome.of(field.biome).cloud.mark}.get(e.how, Look.HARM if mech else Look.LAMP)
 			# The rounds of one shot add up to one number.
 			tags.tally([_volley, e.unit, e.part, e.how], e.cell, e.amount, part, colour)
 			_flash(shown)
@@ -988,7 +1004,16 @@ func _play_one(e: Dictionary) -> void:
 			field.drop(e.cell, e.piece, false)
 			tags.rise(e.cell, Words.STOLEN[e.unit % Words.STOLEN.size()], Look.HARM, 22)
 			await Motion.wait(self, 0.35)
-		"turn_started": await Motion.wait(self, 0.05)
+		"swept":
+			var arrives: bool = e.front == 0
+			field.brew({"front": e.front, "next": e.next})
+			if arrives:
+				hud.note("The %s is coming. Keep ahead of it." % Biome.of(field.biome).cloud.name, Look.HARM)
+				field.shake(0.08)
+			await Motion.wait(self, 0.9 if arrives else 0.5)
+		"turn_started":
+			hud.pips.show_actions(view.full_actions, view.full_actions)
+			await Motion.wait(self, 0.05)
 
 
 ## Most things are heard as they start.
@@ -1101,7 +1126,9 @@ func _play_shot(e: Dictionary) -> void:
 		if e.side >= 0:
 			kick.parallel().tween_method(func(t: float) -> void: shown.kick = {slot: 0.13 * t}, 1.0, 0.0, Motion.time(0.14))
 		shown.set_meta("walk", kick)
+	var piano: bool = shown != null and e.side >= 0 and shown.unit.rig.get(slot, {}).get("pieces", []).has("piano")
 	match e.shape:
+		_ when piano: await _drop_pianos(e)
 		"line", "beam", "cross":
 			for way: Vector2i in _ends(e.from, e.cells):
 				field.effect("beam" if e.shape == "beam" or e.kind == "energy" else "line", 0.24 * pace, [from, field.over(way, 0.4)], _colour)
@@ -1132,6 +1159,21 @@ func _play_shot(e: Dictionary) -> void:
 	# A round that shoves can have finished it off.
 	if shown != null and field.units.has(e.unit):
 		_settle(shown, shown.cell, shown.facing)
+
+
+## A piano load doesn't arrive by the barrel. It comes straight down on wherever the shot was
+## going, whatever the weapon.
+func _drop_pianos(e: Dictionary) -> void:
+	var spots: Array = [e.spot] if e.shape == "lob" else _ends(e.from, e.cells)
+	if spots.is_empty():
+		return
+	SoundBox.cue("piano_falls")
+	for spot: Vector2i in spots:
+		field.effect("piano", Piano.LASTS, [field.over(spot)])
+	await Motion.wait(self, Piano.FALLS)
+	SoundBox.cue("piano_lands")
+	_shake(9.0)
+	field.effect("tiles", 0.35, e.cells, _colour)
 
 
 ## An ally goes through the air, running all the way.

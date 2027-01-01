@@ -24,6 +24,9 @@ impl Battle {
     pub fn gadget_ready(&self, slot: usize) -> Result<Gadget, Refused> {
         let mech = self.mech().filter(|_| self.ended.is_none()).ok_or(Refused::Over)?;
         let g = self.gadget(slot).ok_or(Refused::Nothing)?;
+        if self.actions == 0 {
+            return Err(Refused::Spent);
+        }
         if self.waits[slot] > 0 {
             return Err(Refused::Reloading(self.waits[slot]));
         }
@@ -157,6 +160,7 @@ impl Battle {
         };
         let cells = self.covers(slot, aim);
         self.waits[slot] = g.wait + 1;
+        self.actions -= 1;
         self.tell(|| Event::Used { slot, trick: g.trick, cell: mech.cell, cells: cells.clone() });
         match g.trick {
             Trick::Turbo => {

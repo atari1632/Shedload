@@ -69,6 +69,10 @@ var _weather := Weather.new()
 var _usual_air := ""
 ## The sea and the wires.
 var upheaval := Upheaval.new()
+## The storm coming up the strip, and how many columns it has now and will have next turn.
+var wall := CloudWall.new()
+var clouded := 0
+var clouding := 0
 var _machines := Node3D.new()
 
 
@@ -77,7 +81,7 @@ func _init() -> void:
 	camera.fov = 34.0
 	camera.near = 0.4
 	camera.far = 140.0
-	for each: Node3D in [_daylight, _land, upheaval, _litter, _trail, _machines, _effects, _weather, camera]:
+	for each: Node3D in [_daylight, _land, upheaval, _litter, _trail, _machines, _effects, _weather, wall, camera]:
 		add_child(each)
 
 
@@ -107,6 +111,9 @@ func build(map_size: Vector2i, tiles: PackedInt32Array) -> void:
 	_weather.kind = _usual_air
 	_land.build(self)
 	upheaval.build(self, _land.water_paint())
+	clouded = 0
+	clouding = 0
+	wall.build(self)
 	safe = {}
 	ghost = UnitView.new()
 	ghost.ghost = true
@@ -137,6 +144,14 @@ func change_tiles(tiles: PackedInt32Array) -> void:
 
 func mark() -> void:
 	_land.mark(self)
+
+
+## The storm, as the rules have it now: see the view's `cloud`.
+func brew(cloud: Dictionary) -> void:
+	clouded = cloud.front
+	clouding = cloud.next
+	wall.come_to(cloud)
+	mark()
 
 
 ## Shows the way over these tiles, starting from where the mech stands. None clears it.

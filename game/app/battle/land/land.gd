@@ -18,7 +18,7 @@ const ROUND := 2
 ## Where the lines of the grid are in a tile.
 const LINES: Array[float] = [0.0, 0.06, 0.14, 0.3, 0.5, 0.7, 0.86, 0.94]
 ## The marks, as `marks.gdshaderinc` has them.
-enum { REACH = 1, DANGER = 2, PICKED = 4, AIMS = 8, COVERED = 16, PATH = 32, HOVER = 64, FAR_EDGE = 128, SAFE = 256 }
+enum { REACH = 1, DANGER = 2, PICKED = 4, AIMS = 8, COVERED = 16, PATH = 32, HOVER = 64, FAR_EDGE = 128, SAFE = 256, CLOUD = 512, COMING = 1024 }
 ## How far down a gap goes, in ledges.
 const GAP := -4.4
 
@@ -75,6 +75,7 @@ func build(field: Field) -> void:
 	Biome.paint(_river, look.get("water", {}))
 	for material: ShaderMaterial in [_earth, _river]:
 		material.set_shader_parameter("guard", look.get("reach", Look.GUARD))
+		material.set_shader_parameter("storm_tint", look.cloud.mark)
 	_survey()
 	_ground.mesh = skin(_size, lie)
 	_water.mesh = _sheet()
@@ -311,6 +312,10 @@ func mark(field: Field) -> void:
 		for x in _size.x:
 			if dots[y * _size.x + x] != 0 and field.feature(Vector2i(x, y)) == 3:
 				dots[y * _size.x + x] = 0
+	# The storm is over everything, walls and all.
+	for y in _size.y:
+		for x in mini(maxi(field.clouded, field.clouding), _size.x):
+			dots[y * _size.x + x] |= CLOUD if x < field.clouded else COMING
 	var halves := PackedByteArray()
 	halves.resize(dots.size() * 2)
 	for i in dots.size():

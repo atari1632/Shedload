@@ -3,7 +3,7 @@
 //! It plans one turn at a time from what a person can see: the map, and the threats. For
 //! each plan it's keen on, it also works out what the enemies would do next.
 
-use crate::battle::{Action, Aim, Battle, Event, Outcome};
+use crate::battle::{ACTIONS, Action, Aim, Battle, CLOUD_PACE, Event, Outcome};
 use crate::grid::Cell;
 use crate::build::{Bench, Tinker};
 use crate::content::Content;
@@ -34,8 +34,8 @@ pub const ORDINARY: Player = Player { lapses: 3, ..CAREFUL };
 /// Does whatever looks best next, and doesn't look at the threats.
 pub const CLUMSY: Player = Player { beam: 1, careful: false, lapses: 0, foresees: false };
 
-/// A gadget, a move, two shots, and another move.
-const LONGEST_PLAN: usize = 5;
+/// Every action it gets.
+const LONGEST_PLAN: usize = ACTIONS as usize;
 /// What it's worth to burst a bubble.
 const POP: f64 = 6.0;
 /// A battle still going after this many turns counts as lost.
@@ -105,7 +105,8 @@ pub fn distances(battle: &Battle) -> Vec<u16> {
     match battle.goal {
         Goal::Find if !battle.caches.is_empty() => map.distances(drive, battle.caches.iter().copied()),
         Goal::Cross | Goal::Find => map.distances(drive, (0..map.width).map(|y| Cell::new(map.length - 1, y))),
-        Goal::Clear => map.distances(drive, battle.enemies().map(|u| u.cell)),
+        // Whatever the storm has, the storm can keep.
+        Goal::Clear => map.distances(drive, battle.enemies().map(|u| u.cell).filter(|c| !battle.engulfed(*c))),
     }
 }
 
@@ -286,6 +287,22 @@ fn caught_out(battle: &Battle, mech: &crate::Unit) -> f64 {
     worth * f64::from((near - battle.rig.speed() + 2).clamp(0, 3)) / 3.0
 }
 
+/// How bad it is to be close in front of the storm, or so far back that there's no getting
+/// out of it next turn.
+fn overtaken(battle: &Battle, mech: &crate::Unit) -> f64 {
+    let next = battle.cloud_on(battle.turn + 1);
+    if battle.ended.is_some() || next == 0 {
+        return 0.0;
+    }
+    let lead = mech.cell.x - next;
+    let crowded = 2.0 * f64::from((CLOUD_PACE - lead).clamp(0, 2 * CLOUD_PACE));
+    if lead + battle.rig.speed() >= 0 {
+        return crowded;
+    }
+    // The next bite is as good as taken.
+    crowded + [25.0, 50.0, 300.0][mech.caught.clamp(0, 2) as usize]
+}
+
 /// How good things are for the mech.
 fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     let Some(mech) = battle.mech() else { return -100_000.0 };
@@ -305,7 +322,7 @@ fn value(battle: &Battle, far: &[u16], nerve: f64) -> f64 {
     }
     total *= nerve;
     total -= 0.07 * f64::from(mech.heat) + f64::from(mech.waits.iter().sum::<i32>());
-    total -= caught_out(battle, mech);
+    total -= caught_out(battle, mech) + overtaken(battle, mech);
     // Whatever keeps it where it is will matter next turn.
     total -= if mech.held.is_some() { 5.0 } else { 0.0 } + if battle.lying(mech.cell, Lying::Web) && !battle.over_webs(mech) { 4.0 } else { 0.0 };
     // An enemy that can't move, or is standing over a mine, is worth something too.

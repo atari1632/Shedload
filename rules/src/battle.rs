@@ -42,6 +42,10 @@ pub const BROOD: usize = 3;
 /// How far off a thief keeps, once it has something.
 const FLEES: i32 = 8;
 
+/// Things the mech can be told to do in a turn: a move or a turn on the spot, a shot, or a
+/// gadget.
+pub const ACTIONS: i32 = 3;
+
 /// Where an attack is pointed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Aim {
@@ -104,6 +108,8 @@ pub struct Unit {
     pub age: i32,
     /// Who has it on a line, and how many tiles long that is.
     pub held: Option<(u32, i32)>,
+    /// Turns running that it has ended in the storm.
+    pub caught: i32,
 }
 
 /// A component that fell off an enemy, and hasn't been picked up yet.
@@ -133,6 +139,8 @@ pub enum How {
     Overheated,
     /// Left standing in the sea.
     Soaked,
+    /// Left behind in the storm.
+    Engulfed,
 }
 
 /// Something a hit leaves on whatever it hits, besides the damage.
@@ -203,6 +211,8 @@ pub enum Refused {
     Fired,
     /// It can't move this turn, whatever pushes it.
     Stuck,
+    /// Every action of the turn has been taken.
+    Spent,
     /// It would do nothing.
     Pointless,
     /// There's nothing fitted there.
@@ -224,6 +234,7 @@ impl Refused {
             Refused::Sprinting => "Not with the turbo on.".into(),
             Refused::Fired => "Not once you've fired something this turn.".into(),
             Refused::Stuck => "The mech can't move this turn.".into(),
+            Refused::Spent => "No actions left this turn.".into(),
             Refused::Pointless => "There's nothing for it to do yet.".into(),
             Refused::Nothing => "There's nothing fitted there.".into(),
             Refused::Jammed => "Something close by is jamming it.".into(),
@@ -235,6 +246,9 @@ impl Refused {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     TurnStarted { turn: i32 },
+    /// The storm has shown up or come further. It covers `front` columns now, and will cover
+    /// `next` of them in a turn's time.
+    Swept { front: i32, next: i32 },
     Moved { unit: u32, path: Vec<Cell>, facing: Dir },
     Crushed { cell: Cell },
     /// One round. `cells` are the tiles it passes through or lands on.
@@ -316,11 +330,15 @@ pub struct Battle {
     pub area: usize,
     pub goal: Goal,
     pub turn: i32,
+    /// Actions left this turn, out of [`ACTIONS`].
+    pub actions: i32,
     /// Moves left this turn, and how many it started with.
     pub moves: i32,
     pub full_moves: i32,
     pub scrap: i32,
     pub alarm: i32,
+    /// No storm comes. Only on the test range, and in tests that are about something else.
+    pub(crate) calm: bool,
     tough: i32,
     /// The ones that haven't been opened.
     pub caches: Vec<Cell>,
@@ -386,6 +404,7 @@ impl PartialEq for Battle {
             && (&self.rocks, self.learnt) == (&other.rocks, other.learnt)
             && (self.waits, self.sprinting, self.anchored, self.dome, self.survived)
                 == (other.waits, other.sprinting, other.anchored, other.dome, other.survived)
+            && (self.actions, self.calm) == (other.actions, other.calm)
             && (self.turn, self.moves, self.scrap, self.ended, self.next_hunter, self.next_id)
                 == (other.turn, other.moves, other.scrap, other.ended, other.next_hunter, other.next_id)
     }
@@ -436,6 +455,7 @@ impl Battle {
             dodged: false,
             age: 0,
             held: None,
+            caught: 0,
         };
         let mut battle = Battle {
             content: content.clone(),
@@ -445,6 +465,8 @@ impl Battle {
             area: mission.area,
             goal: mission.goal,
             turn: 0,
+            actions: 0,
+            calm: false,
             moves: 0,
             full_moves: 0,
             scrap: 0,
@@ -527,6 +549,7 @@ impl Battle {
             dodged: false,
             age: 0,
             held: None,
+            caught: 0,
         });
         id
     }
@@ -745,7 +768,7 @@ impl Battle {
 
     /// Where the mech can go now, and what each place costs.
     pub fn reach(&self) -> Option<Reach> {
-        let mech = self.mech().filter(|_| self.ended.is_none())?;
+        let mech = self.mech().filter(|_| self.ended.is_none() && self.actions > 0)?;
         Some(Reach::of(self, mech, self.moves, self.moves == self.full_moves))
     }
 
@@ -753,6 +776,9 @@ impl Battle {
     pub fn ready(&self, side: Side) -> Result<Attack, Refused> {
         let Some(mech) = self.mech().filter(|_| self.ended.is_none()) else { return Err(Refused::Over) };
         let at = side as usize;
+        if self.actions == 0 {
+            return Err(Refused::Spent);
+        }
         if self.sprinting {
             return Err(Refused::Sprinting);
         }
@@ -911,6 +937,7 @@ impl Battle {
         self.patch_up();
         self.let_loose();
         self.come_round();
+        self.engulf();
         self.snap();
     }
 
@@ -945,10 +972,17 @@ impl Battle {
     }
 
     fn walk(&mut self, to: Cell, facing: Dir) -> Result<(), Refused> {
+        if self.actions == 0 {
+            return Err(Refused::Spent);
+        }
         let reach = self.reach().ok_or(Refused::Over)?;
         let cost = reach.cost(to, facing).ok_or(Refused::CantReach)?;
         let mut path = reach.path(to, facing);
         self.moves -= cost;
+        // Being told to stay as it is takes nothing.
+        if self.mech().is_some_and(|m| (m.cell, m.facing) != (to, facing)) {
+            self.actions -= 1;
+        }
         // A mine is as far as it gets.
         let mine = self.cut_short(&mut path);
         let to = path.last().copied().unwrap_or(to);
@@ -1035,6 +1069,7 @@ impl Battle {
         let mech = *self.mech().ok_or(Refused::Over)?;
         let first = self.fired[at] == 0;
         self.fired[at] += 1;
+        self.actions -= 1;
         let Some(weapon) = self.working(&mech, side).cloned() else {
             self.perform(MECH, Source::Arm(side), attack, aim);
             return Ok(());
@@ -1314,10 +1349,12 @@ impl Battle {
         self.set_moves();
         let turn = self.turn;
         self.tell(|| Event::TurnStarted { turn });
+        self.sweep();
     }
 
     fn set_moves(&mut self) {
         let Some(mech) = self.mech().copied() else { return };
+        self.actions = ACTIONS;
         let road = if self.map.tile(mech.cell).ground == Ground::Road { self.rig.chassis.road } else { 0 };
         self.full_moves = if mech.left_of(Part::Chassis) > 0 { self.rig.speed() + road } else { 1 };
         if mech.stuck {
@@ -1351,9 +1388,10 @@ impl Battle {
         let foe = self.hunters[self.next_hunter % self.hunters.len()];
         self.next_hunter += 1;
         let far = self.map.distances(self.content.foes[foe].drive, [mech.cell]);
-        let behind = (mech.cell.x - 6).max(0);
+        let clear = self.cloud_on(self.turn + 1);
+        let behind = (mech.cell.x - 6).max(clear + 1).min(mech.cell.x).max(0);
         // As far behind as they can come from, but always somewhere they can get out of.
-        let spots: Vec<Cell> = (0..=behind)
+        let spots: Vec<Cell> = (clear..=behind)
             .rev()
             .flat_map(|x| (0..self.map.width).map(move |y| Cell::new(x, y)))
             .filter(|c| far[self.map.index(*c)] != u16::MAX && c.apart(mech.cell) > 2 && self.unit_at(*c).is_none())
@@ -1897,11 +1935,13 @@ impl Battle {
         // The body has just gone, but it was working a moment ago.
         let mut unit = self.units[at];
         unit.armour[Part::Body as usize] = unit.armour[Part::Body as usize].max(1);
-        let dropped: Vec<String> = self.carried(&unit).into_iter().map(|c| c.id.clone()).collect();
+        // Whatever the storm takes, it keeps.
+        let lost = unit.foe.is_some() && self.engulfed(unit.cell) && unit.caught as usize > cloud::BITES.len();
+        let dropped: Vec<String> = if lost { Vec::new() } else { self.carried(&unit).into_iter().map(|c| c.id.clone()).collect() };
         self.units.remove(at);
         let (id, cell) = (unit.id, unit.cell);
         let foe = self.foe_of(&unit);
-        let scrap = foe.map_or(0, |f| f.scrap);
+        let scrap = foe.filter(|_| !lost).map_or(0, |f| f.scrap);
         let burst = foe.filter(|f| f.nature.bursts && !drowned).and_then(|f| f.attack);
         self.scrap += scrap;
         if drowned && self.map.tile(cell).gap {
@@ -1971,6 +2011,9 @@ impl Battle {
     }
 }
 
+#[path = "cloud.rs"]
+mod cloud;
+pub use cloud::{CLOUD_FROM, CLOUD_PACE};
 #[path = "tricks.rs"]
 mod tricks;
 #[path = "twist.rs"]

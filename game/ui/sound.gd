@@ -27,6 +27,7 @@ const LEVELS := {
 	"click": -11.0, "tab": -11.0, "aim": -15.0, "refused": -15.0, "undo": -13.0, "end_turn": -10.0,
 	"shot_cannon": -4.0, "shot_scatter": -5.0, "shot_rail": -5.0, "shot_hum": -9.0, "shot_spray": -9.0, "shot_zap": -9.0,
 	"hit_acid": -11.0, "hit_energy": -10.0, "hit_blocked": -9.0,
+	"piano_falls": -13.0, "piano_lands": -3.0,
 	"blast": -3.0, "destroyed": -4.0, "wrecked": -5.0, "too_hot": -10.0,
 	"step_legs": -13.0, "step_lads": -11.0, "step_wheels": -14.0, "step_tracks": -14.0, "step_hover": -15.0, "step_air": -14.0,
 	"lay_fire": -9.0, "lay_acid": -10.0, "lay_smoke": -11.0, "lay_oil": -8.0, "lay_mine": -11.0,

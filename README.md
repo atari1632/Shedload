@@ -2,7 +2,7 @@
 
 A turn-based mech game for tinkerers, in 3D. You home-brew a war machine from barrels, engines, armour plate and whatever else you can find, cross a strip of hostile country in it a tile at a time, and take what you beat home to build with.
 
-It's an early build. There are ten areas to drive to on the world map, each with its own country, weather and enemies, and something large at the far end of it. All but the first also do something to you that calls for a different mech, such as a tide, a road with a hole in it, or pitch darkness. An area is a run of four maps, with a workshop between them and a garage to come home to. There are 275 components to build with and 101 enemies to try them on, each with its own model. You can keep three games going at once. It makes all the right noises, but there's no music.
+It's an early build. There are ten areas to drive to on the world map, each with its own country, weather and enemies, and something large at the far end of it. All but the first also do something to you that calls for a different mech, such as a tide, a road with a hole in it, or pitch darkness. An area is a run of four maps, with a workshop between them and a garage to come home to. A turn is three actions, and from the third turn a storm comes up behind you, so there's no standing still. There are 275 components to build with and 101 enemies to try them on, each with its own model. You can keep three games going at once. It makes all the right noises, but there's no music.
 
 It began as a pixel-art game, which is finished with. That version is still in this repository's history, up to commit `b038566`. This is the one that's carried on.
 

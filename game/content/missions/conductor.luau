@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Storm Kite", "Cable Spider" },
-		{ "any heavy", "any light", "any gun", "any fixed" },
-		{ "The Conductor", "any fixed", "Storm Kite", "Insulator" },
+		{ "Storm Kite", "Cable Spider" },
+		{ "any heavy", "any light" },
+		{ "The Conductor", "Storm Kite" },
 	},
 	tier = 3,
 	alarm = 18,

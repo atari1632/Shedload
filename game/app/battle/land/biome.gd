@@ -11,6 +11,10 @@ extends RefCounted
 ## `reach` marks where the mech can go, where the usual colour wouldn't show. `air` is what drifts
 ## about, if anything does: see `Weather`.
 ##
+## `cloud` is the storm that comes up the strip from behind the mech: what it's called, the two
+## colours of its puffs, the colour it marks the ground with, what flies about in it and whether
+## there's lightning. See `CloudWall`.
+##
 ## `trees`, `scrub` and `walls` are models, without "prop_". So is the last of each of `trifles`,
 ## which are only for show: [kind of ground, how likely on one tile, how many, model]. `shore` stands in
 ## the edge of the water, and `afloat` floats on it. `tufts` is how much grass there is on a tile
@@ -25,6 +29,7 @@ const PLAIN := "grass"
 
 const ALL := {
 	"grass": {
+		"cloud": {"name": "pollen storm", "first": Color(0.8, 0.76, 0.4, 0.6), "other": Color(0.56, 0.62, 0.32, 0.56), "mark": Color(0.9, 0.82, 0.25), "specks": "wall_pollen"},
 		"ground": ["Grass", "Road", "Mud", "Water"], "things": ["Scrub", "Tree", "Ruin"], "air": "",
 		"trees": ["tree_oak", "tree_leaning", "tree_pine", "tree_mossy", "tree_wide", "tree_autumn", "tree_willow", "tree_twin"],
 		"scrub": ["scrub_bush", "scrub_fern", "scrub_round", "scrub_flowers", "scrub_brambles"],
@@ -33,6 +38,7 @@ const ALL := {
 		"shore": "reeds", "afloat": "lily", "tufts": [19, 2, 2, 0],
 	},
 	"dunes": {
+		"cloud": {"name": "dust wall", "first": Color(0.88, 0.66, 0.36, 0.74), "other": Color(0.66, 0.44, 0.23, 0.7), "mark": Color(0.85, 0.4, 0.12), "specks": "wall_sand"},
 		"ground": ["Sand", "Old road", "Soft sand", "Tar"], "things": ["Thorns", "Tree or cactus", "Rock"], "air": "sand",
 		"trees": ["tree_saguaro", "tree_saguaro", "tree_barrel_cactus", "tree_bleached"],
 		"scrub": ["scrub_thorns", "scrub_prickly_pear", "scrub_tumbleweed"],
@@ -45,6 +51,7 @@ const ALL := {
 		"sky": {"sun": Color("fff0cc"), "energy": 1.95, "turned": Vector3(-56, -34, 0), "top": Color("6fa0b8"), "horizon": Color("ecd3a0"), "below": Color("a87c50"), "ambient": 0.85},
 	},
 	"coast": {
+		"cloud": {"name": "sea squall", "first": Color(0.5, 0.62, 0.72, 0.76), "other": Color(0.24, 0.36, 0.5, 0.74), "mark": Color(0.16, 0.42, 0.66), "specks": "wall_rain"},
 		"ground": ["Beach", "Boardwalk", "Wet silt", "Sea"], "things": ["Dune grass", "Palm", "Rock"], "air": "", "reach": Color("0f6f8c"),
 		"trees": ["tree_palm", "tree_palm_bent", "tree_palm", "tree_torn_sail"],
 		"scrub": ["scrub_dune_grass", "scrub_dune_grass", "scrub_seaweed"],
@@ -57,6 +64,7 @@ const ALL := {
 		"sky": {"sun": Color("fff2d8"), "energy": 1.8, "turned": Vector3(-52, -30, 0), "top": Color("4f9cc8"), "horizon": Color("d4ecec"), "below": Color("3a8494"), "ambient": 0.95},
 	},
 	"snow": {
+		"cloud": {"name": "ice storm", "first": Color(0.9, 0.95, 1.0, 0.8), "other": Color(0.52, 0.68, 0.9, 0.76), "mark": Color(0.2, 0.44, 0.86), "specks": "wall_snow"},
 		"ground": ["Snow", "Cleared road", "Slush", "Icy water"], "things": ["Frozen scrub", "Fir", "Rock and ice"], "air": "snow", "reach": Color("0f6f8c"),
 		"trees": ["tree_fir", "tree_fir_twin", "tree_fir", "tree_bare_snow"],
 		"scrub": ["scrub_snow_bush", "scrub_frozen_twigs"],
@@ -69,6 +77,7 @@ const ALL := {
 		"sky": {"sun": Color("f0ecff"), "energy": 1.4, "turned": Vector3(-34, -48, 0), "top": Color("7c9cc0"), "horizon": Color("d6e0ec"), "below": Color("7c94b0"), "ambient": 0.85, "saturation": 1.0},
 	},
 	"city": {
+		"cloud": {"name": "smog bank", "first": Color(0.62, 0.54, 0.34, 0.72), "other": Color(0.4, 0.35, 0.26, 0.7), "mark": Color(0.9, 0.7, 0.18), "specks": "wall_smog"},
 		"ground": ["Pavement", "Road", "Rubble", "Canal"], "things": ["Hedge and litter", "Tree or post", "Ruin"], "air": "",
 		"trees": ["tree_lamp_post", "tree_street_tree", "tree_street_tree", "tree_road_sign"],
 		"scrub": ["scrub_hedge", "scrub_bin_bags", "scrub_hedge"],
@@ -81,6 +90,7 @@ const ALL := {
 		"sky": {"sun": Color("ffe8cc"), "energy": 1.6, "turned": Vector3(-40, -44, 0), "top": Color("7c8c9c"), "horizon": Color("d4ccc0"), "below": Color("6c6862"), "ambient": 0.9, "saturation": 0.96},
 	},
 	"bog": {
+		"cloud": {"name": "acid cloud", "first": Color(0.68, 0.92, 0.18, 0.62), "other": Color(0.38, 0.6, 0.1, 0.64), "mark": Color(0.78, 1.0, 0.18), "specks": "wall_acid"},
 		"ground": ["Moss", "Boards", "Black mud", "Acid"], "things": ["Reeds", "Giant toadstool", "Ruin"], "air": "spores",
 		"trees": ["tree_giant_toadstool", "tree_pale_toadstools", "tree_hung_tree", "tree_giant_toadstool"],
 		"scrub": ["scrub_bulrushes", "scrub_violet_fern"],
@@ -93,6 +103,7 @@ const ALL := {
 		"sky": {"sun": Color("e6e4a4"), "energy": 1.25, "turned": Vector3(-46, -38, 0), "top": Color("5c5470"), "horizon": Color("9aa070"), "below": Color("4a4a52"), "ambient": 0.85, "lamp": 0.4},
 	},
 	"moor": {
+		"cloud": {"name": "thunderstorm", "first": Color(0.36, 0.34, 0.48, 0.76), "other": Color(0.21, 0.21, 0.31, 0.74), "mark": Color(0.62, 0.55, 1.0), "specks": "wall_rain", "flashes": true},
 		"ground": ["Heather", "Track", "Peat", "Black water"], "things": ["Gorse", "Tree or pole", "Standing stone"], "air": "rain",
 		"trees": ["tree_pole", "tree_wind_tree", "tree_wind_tree", "tree_small_pylon"],
 		"scrub": ["scrub_heather", "scrub_gorse", "scrub_heather"],
@@ -105,6 +116,7 @@ const ALL := {
 		"sky": {"sun": Color("d8dcf4"), "energy": 1.25, "turned": Vector3(-42, -52, 0), "top": Color("4a4e66"), "horizon": Color("a49eb4"), "below": Color("4c4a5c"), "ambient": 0.95, "lamp": 0.5},
 	},
 	"mine": {
+		"cloud": {"name": "rockfall dust", "first": Color(0.46, 0.4, 0.36, 0.76), "other": Color(0.25, 0.24, 0.3, 0.76), "mark": Color(0.86, 0.72, 0.55), "specks": "wall_grit"},
 		"ground": ["Bare rock", "Haul road", "Spoil", "Deep water"], "things": ["Rubble", "Crystal or pillar", "Boulder"], "air": "dust",
 		"trees": ["tree_crystals", "tree_crystals_violet", "tree_stalagmites", "tree_pit_prop"],
 		"scrub": ["scrub_spoil", "scrub_glow_mushrooms", "scrub_spoil"],
@@ -117,6 +129,7 @@ const ALL := {
 		"sky": {"sun": Color("bcd4ff"), "energy": 1.0, "turned": Vector3(-58, -30, 0), "top": Color("1c2438"), "horizon": Color("46587c"), "below": Color("0e1420"), "ambient": 1.15, "exposure": 1.12, "saturation": 1.12, "lamp": 1.3},
 	},
 	"ash": {
+		"cloud": {"name": "ash cloud", "first": Color(0.24, 0.2, 0.2, 0.8), "other": Color(0.42, 0.22, 0.15, 0.72), "mark": Color(1.0, 0.42, 0.1), "specks": "wall_cinders"},
 		"ground": ["Ash", "Old road", "Hot cinders", "Lava"], "things": ["Burnt scrub", "Burnt tree", "Black rock"], "air": "embers",
 		"trees": ["tree_burnt", "tree_burnt", "tree_burnt_stump", "tree_smoker"],
 		"scrub": ["scrub_burnt_bush", "scrub_ember_plant"],
@@ -129,6 +142,7 @@ const ALL := {
 		"sky": {"sun": Color("ffd4b0"), "energy": 1.45, "turned": Vector3(-38, -46, 0), "top": Color("3c2c34"), "horizon": Color("c4704a"), "below": Color("2c1a1c"), "ambient": 0.85, "lamp": 1.2},
 	},
 	"works": {
+		"cloud": {"name": "scalding steam", "first": Color(0.92, 0.9, 0.86, 0.62), "other": Color(0.7, 0.66, 0.6, 0.6), "mark": Color(1.0, 0.62, 0.22), "specks": "wall_sparks"},
 		"ground": ["Steel plate", "Works road", "Oily floor", "Coolant"], "things": ["Scrap", "Tall machinery", "Machine"], "air": "sparks",
 		"trees": ["tree_works_lamp", "tree_robot_arm", "tree_valve_stack"],
 		"scrub": ["scrub_cable_coil", "scrub_scrap_bits"],
@@ -203,6 +217,27 @@ static func next(t: Dictionary) -> String:
 	var when: String = "As this turn ends, %s." if t.in == 0 else "Next turn, %s." if t.in == 1 else "%d turns until %%s." % t.in
 	var does: String = {"tide": "Be up on a ledge, or float.", "storm": "Nothing shoots past %d tiles. Stand behind something solid." % t.get("reach", 0), "rain": "Be beside a tree.", "eruption": "One is for you.", "wires": "Don't be under a wire."}[t.kind]
 	return "%s %s" % [when % what, does]
+
+
+## What the storm coming up the strip is doing, for a mech in column `x`, and whether it's bad
+## news. Empty where none comes.
+static func brewing(id: String, cloud: Dictionary, x: int) -> Array:
+	var name: String = of(id).cloud.name
+	var said := name.left(1).to_upper() + name.substr(1)
+	if cloud.stops == 0:
+		return ["", false]
+	if cloud.front == 0 and cloud.next == 0:
+		return ["%s on turn %d. Keep moving." % [said, cloud.from], false]
+	if x < cloud.front:
+		var does: String = ["End the turn here and it takes a quarter of your body.", "Ending here again takes half your body.", "One more turn in it finishes you."][mini(cloud.caught, 2)]
+		return ["You're in the %s. %s" % [name, does], true]
+	if x < cloud.next:
+		return ["The %s covers this square next turn. Move on." % name, true]
+	if cloud.front == 0:
+		return ["%s next turn, over the first %d squares." % [said, cloud.next], false]
+	if cloud.front >= cloud.stops:
+		return ["The %s has stopped." % name, false]
+	return ["The %s is %s behind you." % [name, Words.count(x - int(cloud.front) + 1, "square")], false]
 
 
 static func nth(n: int) -> String:

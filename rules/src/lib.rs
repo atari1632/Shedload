@@ -26,7 +26,8 @@ mod script;
 mod session;
 mod shots;
 
-pub use battle::{Action, Ailment, Aim, Battle, Drop, Event, How, MECH, Outcome, Refused, SIGHT, Source, Threat, Unit};
+pub use battle::{CLOUD_FROM, CLOUD_PACE};
+pub use battle::{ACTIONS, Action, Ailment, Aim, Battle, Drop, Event, How, MECH, Outcome, Refused, SIGHT, Source, Threat, Unit};
 pub use build::{Bench, Item, LONGEST_NAME, Tinker, any_item, any_mech};
 pub use components::{Component, Good, Place, Size, Stat, Sums};
 pub use content::{Content, read_scripts};

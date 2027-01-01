@@ -19,7 +19,7 @@ impl Battle {
     }
 
     /// The turn that whatever is being planned now would land on. Enemies plan a turn ahead.
-    fn lands(&self) -> i32 {
+    pub(super) fn lands(&self) -> i32 {
         self.turn + i32::from(self.planning)
     }
 

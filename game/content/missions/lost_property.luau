@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "find",
 	length = 32,
 	groups = {
-		{ "any light", "any gun", "Tow Truck", "any gun" },
-		{ "any fixed", "any gun", "Courier", "any helper", "any light" },
-		{ "Minibus", "any gun", "any fixed", "Courier", "any light" },
+		{ "any light", "Tow Truck" },
+		{ "any fixed", "any gun", "Courier" },
+		{ "Minibus", "any gun", "Courier" },
 	},
 	caches = 3,
 	tier = 2,

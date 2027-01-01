@@ -10,6 +10,7 @@ uniform vec3 hazard : source_color;
 uniform vec3 lamp : source_color;
 uniform vec3 bone : source_color;
 uniform vec3 mend : source_color;
+uniform vec3 storm_tint : source_color = vec3(0.5);
 
 const int REACH = 1;
 const int DANGER = 2;
@@ -20,6 +21,8 @@ const int PATH = 32;
 const int HOVER = 64;
 const int FAR_EDGE = 128;
 const int SAFE = 256;
+const int CLOUD = 512;
+const int COMING = 1024;
 
 int marks_on(ivec2 c) {
 	if (c.x < 0 || c.y < 0 || c.x >= int(map_size.x) || c.y >= int(map_size.y)) {
@@ -78,6 +81,21 @@ vec4 marks(vec2 p, float time) {
 		// Arrows that run off the edge.
 		float v = fract(f.x - abs(f.y - 0.5) * -0.7 - time * 0.45);
 		lay_over(all, mend, 0.16 + 0.44 * smoothstep(0.55, 0.62, v) * smoothstep(1.0, 0.93, v));
+	}
+	if ((me & CLOUD) != 0) {
+		// Where the storm is, with a solid line down its front.
+		lay_over(all, storm_tint * 0.4, 0.4);
+		if ((e & CLOUD) == 0) {
+			lay_over(all, storm_tint, 0.95 * smoothstep(0.9 - soft, 0.9, f.x));
+		}
+	}
+	if ((me & COMING) != 0) {
+		// Where it gets to next turn: dots, and a broken line.
+		float spot = 1.0 - smoothstep(0.17, 0.17 + soft * 3.0, length(fract(p * 3.0) - 0.5));
+		lay_over(all, storm_tint, 0.1 + 0.55 * spot);
+		if ((e & (CLOUD | COMING)) == 0) {
+			lay_over(all, storm_tint, 0.95 * step(0.4, fract(p.y * 3.0)) * smoothstep(0.88 - soft, 0.88, f.x));
+		}
 	}
 	if ((me & SAFE) != 0) {
 		// A plus in the middle, and an edge round all of them.

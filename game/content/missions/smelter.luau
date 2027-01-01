@@ -7,9 +7,9 @@ return rules.mission({
 	goal = "clear",
 	length = 28,
 	groups = {
-		{ "any light", "Phoenix", "Obsidian Guard" },
-		{ "Obsidian Guard", "any light", "any gun", "any fixed" },
-		{ "The Smelter", "any fixed", "Phoenix", "any helper" },
+		{ "Phoenix", "Obsidian Guard" },
+		{ "Obsidian Guard", "any light" },
+		{ "The Smelter", "Phoenix" },
 	},
 	tier = 3,
 	alarm = 18,

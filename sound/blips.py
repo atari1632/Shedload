@@ -1,4 +1,5 @@
-"""The button sounds, which are too small to be worth recording. Each is a few sums.
+"""The button sounds, which are too small to be worth recording, and a piano, which nobody was
+going to drop for us. Each is a few sums.
 
 A blip is a function that gives samples from -1 to 1, at RATE a second. pack.py makes them
 all equally loud, so only the balance inside each one matters.
@@ -46,6 +47,22 @@ def mixed(*layers):
     return out
 
 
+def string(start, long, pitch, loud, dies):
+    """A piano string, hit hard: its note and a few above it, each a little sharp, and the high ones gone first."""
+    for n in range(1, 6):
+        each = math.tau * _high * pitch * n * math.sqrt(1 + 0.0006 * n * n) / RATE
+        for i in range(int(long * RATE)):
+            yield int(start * RATE) + i, math.sin(each * i) * loud / n * math.exp(-i / RATE * dies * (1 + 0.5 * n)) * min(i / 60, 1.0) * min((long * RATE - i) / 900, 1.0)
+
+
+def piano():
+    """Every string at once, the case giving way, and after a moment one last note."""
+    luck = random.Random(f"piano {_high}")
+    strings = [string(luck.uniform(0, 0.035), luck.uniform(0.5, 0.95), 55 * 2 ** (luck.randrange(48) / 12), 0.22, 2.0) for _ in range(16)]
+    wood = [tick(0, 0.1, 1600, 3.2), tick(0.03, 0.07, 4400, 1.6), tick(0.11, 0.12, 900, 1.8), tick(0.22, 0.05, 2600, 1.1), tick(0.34, 0.04, 3400, 0.8), tick(0.47, 0.03, 4200, 0.5)]
+    return mixed(*strings, *wood, tone(0, 0.26, 110, 36, 1.9), string(1.15, 0.5, 784, 0.55, 4.0))
+
+
 ONCE = {
     # A big switch: down, and back up.
     "click": lambda: mixed(tick(0, 0.02, 3800, 1.6), tone(0, 0.05, 420, 260, 0.5), tick(0.045, 0.02, 2600, 0.8)),
@@ -59,6 +76,9 @@ ONCE = {
     "undo": lambda: mixed(tone(0, 0.06, 760, 700, 0.6, 0.3), tone(0.06, 0.13, 520, 420, 0.6, 0.3), tick(0, 0.015, 3000, 0.6)),
     # A heavy lever.
     "end_turn": lambda: mixed(tick(0, 0.03, 2400, 1.3), tone(0.05, 0.22, 170, 62, 1.2, 0.2), tick(0.05, 0.05, 1500, 2.2), tone(0.05, 0.16, 392, 388, 0.2)),
+    # Something heavy whistling down, as heard from underneath.
+    "piano_falls": lambda: mixed(tone(0, 0.65, 1500, 430, 0.8, 0.15, 0.35)),
+    "piano_lands": piano,
 }
 
 

@@ -23,6 +23,7 @@ fn somewhere(twist: Twist, rows: &[&str], rig: [&str; 4], start: Cell, foes: &[(
         (u.cell, u.awake, u.age, u.threats) = (*cell, true, 0, [None; SIDES]);
     }
     b.hazards.clear();
+    b.calm = true;
     b
 }
 

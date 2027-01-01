@@ -2,7 +2,7 @@
 
 use godot::prelude::*;
 use rules::{
-    Area, Attack, Battle, Body, Cell, Chassis, Content, Damage, Ending, Foe, GADGETS, Garage, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, SIGHT, Session, Side, Stage,
+    ACTIONS, CLOUD_FROM, Area, Attack, Battle, Body, Cell, Chassis, Content, Damage, Ending, Foe, GADGETS, Garage, Goal, Mission, Offer, PARTS, Part, Refused, Rig, Run, SIGHT, Session, Side, Stage,
     Twist, Unit, Weapon,
 };
 
@@ -269,6 +269,16 @@ fn gadget(b: &Battle, slot: usize) -> VarDictionary {
     }
 }
 
+/// The storm coming up the strip: how many columns it covers, how many it will next turn,
+/// where it stops, the turn it comes on, and how many turns running the mech has ended in it.
+/// `stops` is 0 where none comes.
+fn cloud(b: &Battle) -> VarDictionary {
+    vdict! {
+        "front" => b.cloud_on(b.turn), "next" => b.cloud_on(b.turn + 1), "stops" => if b.cloud_on(i32::MAX / 8) > 0 { b.cloud_stops() } else { 0 },
+        "from" => CLOUD_FROM, "caught" => b.mech().map_or(0, |m| m.caught),
+    }
+}
+
 pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
     let b = s.battle();
     let goal = match b.goal {
@@ -285,6 +295,7 @@ pub(crate) fn battle(s: &Session, mission: &Mission) -> VarDictionary {
         "area" => area.map_or("", |a| a.name.as_str()), "biome" => area.map_or("", |a| a.biome.as_str()), "weather" => area.map_or(0, |a| a.cooling),
         "twist" => &twist_now(b),
         "mission" => mission.name.as_str(), "goal_text" => mission.text.as_str(), "goal" => goal, "turn" => b.turn, "alarm" => b.alarm,
+        "actions" => b.actions, "full_actions" => ACTIONS, "cloud" => &cloud(b),
         "moves" => b.moves, "full_moves" => b.full_moves, "scrap" => b.scrap, "ended" => b.ended.map_or("", outcome_name),
         "can_undo" => s.can_undo(), "heat" => heat, "heat_limit" => limit, "cooling" => cooling,
         "arms" => &Side::ALL.iter().map(|side| arm(b, *side)).collect::<Array<VarDictionary>>(),

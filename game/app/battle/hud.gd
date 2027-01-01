@@ -16,6 +16,7 @@ var weapons: Array[WeaponButton] = [WeaponButton.new(0), WeaponButton.new(1), We
 var gadgets: Array[GadgetButton] = [GadgetButton.new(0), GadgetButton.new(1), GadgetButton.new(2)]
 var end_turn := Button.new()
 var undo := Button.new()
+var pips := ActionPips.new()
 
 ## Where in the run this is.
 var place := ""
@@ -24,8 +25,13 @@ var weather := ""
 var weather_colour := Look.GUARD
 ## What the area does next: see `Biome.next`.
 var _coming := Label.new()
+## Which biome it is, for what the storm behind is called, and what it's doing: see `Biome.brewing`.
+var biome := Biome.PLAIN
+var _storm := Label.new()
 
 const EDGE := 16.0
+## The room under the weapons for the action pips.
+const UNDER := 32.0
 
 var _place := PanelContainer.new()
 var _buttons := HBoxContainer.new()
@@ -71,7 +77,8 @@ func _ready() -> void:
 	_title.theme_type_variation = "HeadingLabel"
 	_turn.theme_type_variation = "FaintLabel"
 	_coming.add_theme_font_override("font", Look.BOLD)
-	for label: Label in [_title, _goal, _turn, _coming, _weather]:
+	_storm.add_theme_font_override("font", Look.BOLD)
+	for label: Label in [_title, _goal, _turn, _storm, _coming, _weather]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		label.custom_minimum_size.x = 268
 		column.add_child(label)
@@ -100,7 +107,7 @@ func _ready() -> void:
 
 	_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_shadowed(_note, 19)
-	for each: Control in [mech, _forecast, end_turn, undo, _place, _buttons, _about, _note] + weapons + gadgets:
+	for each: Control in [mech, _forecast, end_turn, undo, pips, _place, _buttons, _about, _note] + weapons + gadgets:
 		add_child(each)
 	resized.connect(_arrange)
 	_arrange()
@@ -116,6 +123,7 @@ func _arrange() -> void:
 	_put(_forecast, Vector2(right - 340, low - 118), Vector2(340, 50))
 	_put(_place, Vector2(EDGE, EDGE), Vector2(300, 0))
 	_put(_buttons, Vector2(right - 400, EDGE), Vector2(400, 0))
+	_put(pips, Vector2(size.x / 2 - 60, low - 28), Vector2(120, 34))
 	_put(_about, Vector2(right - 300, 68), Vector2(300, 0))
 	_put_weapons()
 
@@ -127,13 +135,13 @@ func _put_weapons() -> void:
 	var shown := weapons.filter(func(b: WeaponButton) -> bool: return b.visible)
 	var wide := minf((room - 10 * (shown.size() - 1)) / maxf(shown.size(), 1), 330.0)
 	for i in shown.size():
-		_put(shown[i], Vector2(from + i * (wide + 10), size.y - EDGE - 114), Vector2(wide, 114))
+		_put(shown[i], Vector2(from + i * (wide + 10), size.y - EDGE - UNDER - 114), Vector2(wide, 114))
 	var fitted := 0
 	for button in gadgets:
 		if button.visible:
-			_put(button, Vector2(from + fitted * 181, size.y - EDGE - 164), Vector2(172, 42))
+			_put(button, Vector2(from + fitted * 181, size.y - EDGE - UNDER - 164), Vector2(172, 42))
 			fitted += 1
-	_put(_note, Vector2(from, size.y - EDGE - 114 - (84 if fitted > 0 else 34)), Vector2(shown.size() * (wide + 10) - 10, 28))
+	_put(_note, Vector2(from, size.y - EDGE - UNDER - 114 - (84 if fitted > 0 else 34)), Vector2(shown.size() * (wide + 10) - 10, 28))
 
 
 static func _put(what: Control, at: Vector2, area: Vector2) -> void:
@@ -157,6 +165,10 @@ func show_view(view: Dictionary, losses: Dictionary) -> void:
 	_coming.text = Biome.next(view.twist) if view.ended == "" else ""
 	_coming.visible = _coming.text != ""
 	_coming.add_theme_color_override("font_color", Look.HARM if view.twist.in == 0 else Look.HAZARD)
+	var storm: Array = Biome.brewing(biome, view.cloud, view.units[0].cell.x) if view.ended == "" else ["", false]
+	_storm.text = storm[0]
+	_storm.visible = _storm.text != ""
+	_storm.add_theme_color_override("font_color", Look.HARM if storm[1] else Look.HAZARD)
 	_goal.text = view.goal_text
 	var turns: int = view.alarm - view.turn
 	var quiet: bool = view.alarm > 9999
@@ -174,7 +186,9 @@ func show_view(view: Dictionary, losses: Dictionary) -> void:
 		if not view.arms[button.side].is_empty():
 			button.show_arm(view.arms[button.side])
 	for i in gadgets.size():
+		gadgets[i].spent = view.actions == 0
 		gadgets[i].show_gadget(view.gadgets[i])
+	pips.show_actions(view.actions, view.full_actions)
 	_put_weapons()
 	undo.disabled = not view.can_undo
 	show_losses(view, losses)

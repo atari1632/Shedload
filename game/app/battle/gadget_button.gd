@@ -5,6 +5,8 @@ extends Button
 ## Its number among everything that can be aimed. The gadgets come after the weapons.
 var which := 0
 var gadget := {}
+## There are no actions left to use it with.
+var spent := false
 
 var _thumb := Thumb.new()
 
@@ -38,6 +40,8 @@ func _draw() -> void:
 	var state := "Ready"
 	if gadget.wait > 0:
 		state = "%d more turns" % gadget.wait if gadget.wait > 1 else "Ready next turn"
+	elif spent:
+		state = "No actions left"
 	elif gadget.heat > 0:
 		state = "+%d heat" % gadget.heat
 	var colour := Look.FAINT if disabled else (Look.HEAT if gadget.heat > 0 else Look.BONE)
