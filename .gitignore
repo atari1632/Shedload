@@ -1,6 +1,7 @@
 /target
 /tools
 /game/.godot
+/game/content.baked
 /.worktrees
 __pycache__/
 /sound/listen.html

@@ -39,6 +39,8 @@ func open(game: Game, which := 1) -> void:
 	_protected.clear()
 	notices.clear()
 	keep("saves", {folder.get_file(): slot})
+	if not OS.is_userfs_persistent():
+		notices.append("Your browser isn't letting the game keep anything, so this garage will be gone when you close the page. A private window does that, and so does blocking cookies.")
 	# The other garage starts with the mech from the real one.
 	if everything and not FileAccess.file_exists(_path(GARAGE)) and FileAccess.file_exists(_real(GARAGE, slot)):
 		DirAccess.copy_absolute(_real(GARAGE, slot), _path(GARAGE))
@@ -150,7 +152,11 @@ static func _set_aside(path: String, why: String) -> bool:
 	var kept := "%s.%s-%d" % [path, why, int(Time.get_unix_time_from_system())]
 	while FileAccess.file_exists(kept):
 		kept += "x"
-	return DirAccess.rename_absolute(path, kept) == OK
+	var ok := DirAccess.rename_absolute(path, kept) == OK
+	# A browser only puts files away for good after one has been written, and a new name isn't that.
+	if OS.has_feature("web"):
+		FileAccess.open("user://tidied", FileAccess.WRITE).store_string("1")
+	return ok
 
 
 ## The settings are beside the saves and not among them, and every garage shares them. A

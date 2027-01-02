@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabled;
 // One soft puff that always faces the viewer: smoke, dust, sparks and flames are made of these.
+#include "res://app/light.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform float boost = 1.0;      // Over 1, it glows.
@@ -28,6 +29,7 @@ void fragment() {
 	float r = length(p);
 	float torn = texture(grain, UV * 0.33 + vec2(turned, turned * 1.7)).r;
 	float much = smoothstep(1.0, 0.25, r) * mix(1.0, smoothstep(0.25, 0.7, torn + (1.0 - r) * 0.35), lumpy);
-	ALBEDO = COLOR.rgb * boost * (0.8 + 0.4 * (0.5 - p.y * 0.5) * step(boost, 1.01) + 0.0);
+	// The colours of puffs count as light as they are.
+	ALBEDO = from_light(COLOR.rgb * boost * (0.8 + 0.4 * (0.5 - p.y * 0.5) * step(boost, 1.01) + 0.0));
 	ALPHA = clamp(COLOR.a * much, 0.0, 1.0);
 }

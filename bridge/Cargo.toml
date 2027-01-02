@@ -1,13 +1,20 @@
 [package]
 name = "bridge"
-version = "0.3.0"
+version = "0.4.0"
 edition = "2024"
 description = "Lets Godot talk to the rules. Decides nothing itself."
 
 [lib]
 crate-type = ["cdylib"]
 
+[features]
+default = ["luau"]
+# Without it, the scripts are baked before the game is packed. See docs/adr/0004.
+luau = ["rules/luau"]
+# For browsers, in one thread. Only package-web.sh uses it.
+web = ["godot/experimental-wasm", "godot/experimental-wasm-nothreads", "godot/lazy-function-tables"]
+
 [dependencies]
 # Fixed on purpose: see docs/adr/0001. Upgrade together with Godot.
 godot = { version = "=0.5.6", features = ["api-4-7"] }
-rules = { path = "../rules" }
+rules = { path = "../rules", default-features = false }

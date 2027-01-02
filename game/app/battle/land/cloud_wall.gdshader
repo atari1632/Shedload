@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, blend_mix;
 // The bank of cloud that `CloudWall` is made of. Each puff has its own place behind the front,
 // rolls about it and drifts across the strip. It all happens here, so it costs next to nothing.
+#include "res://app/light.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform float front = 0.0;		// Where its front is, in tiles from the near end of the strip.
@@ -30,6 +31,7 @@ void vertex() {
 	vec3 at = vec3(front - back - size * 0.32 + sin(roll) * 0.2, 0.15 + luck.z * luck.z * tall + cos(roll * 0.8) * 0.18, z);
 
 	shade = mix(first, other, step(0.5, fract(luck.w * 7.0)));
+	shade.rgb = to_light(shade.rgb);
 	shade.a *= smoothstep(-1.5, 0.2, z) * smoothstep(deep + 1.5, deep - 0.2, z);
 	shade.a *= 1.0 - 0.35 * luck.z;
 	shade.a *= 1.0 - 0.6 * smoothstep(span * 0.6, span, back);
@@ -53,7 +55,7 @@ void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
 	float r = length(p);
 	float torn = texture(grain, UV * 0.33 + vec2(turned, turned * 1.7)).r;
-	ALBEDO = shade.rgb * (0.82 + 0.32 * (1.0 - UV.y));
+	ALBEDO = from_light(shade.rgb * (0.82 + 0.32 * (1.0 - UV.y)));
 	ALPHA = clamp(shade.a * smoothstep(1.0, 0.2, r) * smoothstep(0.2, 0.75, torn + (1.0 - r) * 0.4), 0.0, 1.0);
 	// Thinning towards the ground, or the ground would cut every puff off in a straight line.
 	ALPHA *= smoothstep(-0.05, 0.55, high_up);

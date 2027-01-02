@@ -245,3 +245,17 @@ Added after playing: there was too much to choose from at the very start, and be
 | 146 | The bins leave out plain components that go on nothing you have | A drill bit isn't a choice until there's a drill | Easy, `no_use` in `build.rs` |
 | 147 | Garages from before this keep everything in their bins. Runs that were under way can't be carried on with | Nobody should lose what they've found | |
 | 148 | The third release is 0.3.0 | A new game starts with less, and runs from 0.2.0 can't be carried on with | |
+
+## In a browser
+
+Added so that anyone can try the game without downloading it. [ADR 0004](adr/0004-the-web-version-is-the-same-game.md) has the technical side.
+
+| # | Decision | Reason | To undo |
+|---|---|---|---|
+| 149 | The game also runs in a browser, on GitHub Pages | It's free and it's where the code is. It can't send the headers that threads need, so the web version does everything in one | Easy, it's only a folder of files |
+| 150 | The web version is matched to the desktop's picture, and the desktop's isn't touched | The two are the same game, and only one of them had been tuned | Easy, whatever asks `Picture.plain()` |
+| 151 | **Check this.** Phones get a message, and can try anyway | Every choice is made by pointing at something before you press it, and a finger can't | Moderate: it would need controls of its own |
+| 152 | A second tab won't open the game | Two of them would save over each other | Easy, in `package/web.html` |
+| 153 | Automatic only ever makes the picture plainer in a browser | A browser doesn't say how hard the graphics are working, so there's no telling when there's room for more | Easy, in `picture.gd` |
+| 154 | It goes on the web only when somebody runs the workflow | A release can be looked at first | Easy, in `.github/workflows/pages.yml` |
+| 155 | The fourth release is 0.4.0 | The game runs in a browser, which is more than a mend | |

@@ -1,0 +1,35 @@
+godot-rust 0.5.6 can't be built for a browser. This is the fix from
+https://github.com/godot-rust/gdext/pull/1732, which the next version will have. Take it out of
+package-web.sh then.
+
+--- a/godot-codegen-0.5.6/src/generator/central_files.rs
++++ b/godot-codegen-0.5.6/src/generator/central_files.rs
+@@ -157,8 +157,14 @@ fn make_opaque_type(godot_original_name: &str, size: usize) -> TokenStream {
+ 
+     // Capitalize: "int" -> "Int".
+     let ident = format_ident!("Opaque{}{}", first.to_ascii_uppercase(), rest);
+-    quote! {
+-        pub type #ident = crate::opaque::Opaque<#size>;
++    if ident == "OpaqueVariant" || ident == "OpaqueCallable" || ident == "OpaqueSignal" {
++        quote! {
++            pub type #ident = crate::opaque::OpaqueAlign8<#size>;
++        }
++    } else {
++        quote! {
++            pub type #ident = crate::opaque::Opaque<#size>;
++        }
+     }
+ }
+ 
+--- a/godot-ffi-0.5.6/src/opaque.rs
++++ b/godot-ffi-0.5.6/src/opaque.rs
+@@ -26,3 +26,9 @@ pub struct Opaque<const N: usize> {
+     storage: [u8; N],
+     marker: std::marker::PhantomData<*const u8>, // disable Send/Sync
+ }
++
++#[repr(C, align(8))]
++pub struct OpaqueAlign8<const N: usize> {
++    storage: [u8; N],
++    marker: std::marker::PhantomData<*const u8>, // disable Send/Sync
++}

@@ -4,7 +4,9 @@
 
 use std::sync::Arc;
 
-use godot::classes::{DirAccess, FileAccess};
+#[cfg(feature = "luau")]
+use godot::classes::DirAccess;
+use godot::classes::FileAccess;
 use godot::global::Error;
 use godot::prelude::*;
 use rules::{
@@ -29,6 +31,7 @@ struct Game {
 
 /// Every script in a folder, with paths such as "weapons/laser.luau". Godot reads them,
 /// because it can also look inside an exported game.
+#[cfg(feature = "luau")]
 fn read_scripts(folder: &str) -> Result<Vec<(String, String)>, String> {
     if !DirAccess::dir_exists_absolute(folder) {
         return Err(format!("There's no folder called {folder}"));
@@ -48,6 +51,20 @@ fn read_scripts(folder: &str) -> Result<Vec<(String, String)>, String> {
         }
     }
     if scripts.is_empty() { Err(format!("There are no scripts in {folder}")) } else { Ok(scripts) }
+}
+
+#[cfg(feature = "luau")]
+fn read_content(folder: &str) -> Result<Content, String> {
+    Content::from_scripts(&read_scripts(folder)?)
+}
+
+/// What the scripts came to when the game was packed. It's in a file beside where they were.
+#[cfg(not(feature = "luau"))]
+fn read_content(folder: &str) -> Result<Content, String> {
+    let file = format!("{}.baked", folder.trim_end_matches('/'));
+    let text = FileAccess::get_file_as_string(&file).to_string();
+    let error = FileAccess::get_open_error();
+    if error == Error::OK { Content::from_baked(&text) } else { Err(format!("{file} can't be read ({})", error.as_str())) }
 }
 
 impl Game {
@@ -138,7 +155,7 @@ impl Game {
     #[func]
     fn load(&mut self, folder: GString) -> bool {
         self.problem.clear();
-        match read_scripts(&folder.to_string()).and_then(|s| Content::from_scripts(&s)) {
+        match read_content(&folder.to_string()) {
             Ok(content) => {
                 self.garage = Some(Garage::new(&content));
                 self.content = Some(Arc::new(content));

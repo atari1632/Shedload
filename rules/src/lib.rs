@@ -22,15 +22,19 @@ mod run;
 #[cfg(test)]
 mod sample;
 mod save;
+#[cfg(feature = "luau")]
 mod script;
 mod session;
 mod shots;
+mod table;
 
 pub use battle::{CLOUD_FROM, CLOUD_PACE};
 pub use battle::{ACTIONS, Action, Ailment, Aim, Battle, Drop, Event, How, MECH, Outcome, Refused, SIGHT, Source, Threat, Unit};
 pub use build::{Bench, Item, LONGEST_NAME, Tinker, any_item, any_mech};
 pub use components::{Component, Good, Place, Size, Stat, Sums};
-pub use content::{Content, read_scripts};
+pub use content::Content;
+#[cfg(feature = "luau")]
+pub use content::read_scripts;
 pub use garage::{Blueprint, Garage, Homecoming, MOST_BLUEPRINTS, Upgrade};
 pub use grid::{Cell, Dir};
 pub use hazards::{Hazard, Lying};

@@ -5,7 +5,11 @@ render_mode cull_disabled;
 #include "res://app/machines/surface.gdshaderinc"
 
 uniform float leafy = 0.0;
+#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
+uniform float fade = 1.0;
+#else
 instance uniform float fade = 1.0;
+#endif
 varying float far_off;
 
 void vertex() {
@@ -32,19 +36,20 @@ void fragment() {
 	vec4 fine = grain_at(4.0);
 	float open = COLOR.r;
 	float edge = smoothstep(0.62 - wear * 0.34, 0.72 - wear * 0.34, fine.g * 0.65 + g.r * 0.35) * COLOR.g * step(0.01, wear);
-	vec3 made = mix(colour * (0.86 + COLOR.b * 0.28) * (0.84 + g.g * 0.32), under * (0.85 + g.g * 0.3), clamp(edge, 0.0, 1.0));
+	vec3 paint = to_light(colour);
+	vec3 made = mix(paint * (0.86 + COLOR.b * 0.28) * (0.84 + g.g * 0.32), to_light(under) * (0.85 + g.g * 0.3), clamp(edge, 0.0, 1.0));
 	float dirt = clamp(smoothstep(0.42, 0.9, g.b * 0.6 + g.r * 0.4) * 0.5 + (1.0 - open) * 0.7, 0.0, 1.0) * grime;
 	made = mix(made, vec3(0.05, 0.048, 0.028), dirt * 0.6);
-	ALBEDO = made * mix(mix(0.35, 0.55, leafy), 1.0, open);
+	ALBEDO = from_light(made * mix(mix(0.35, 0.55, leafy), 1.0, open));
 	METALLIC = metal * (1.0 - dirt);
 	ROUGHNESS = clamp(rough + (fine.g - 0.5) * 0.15, 0.05, 1.0);
 	SPECULAR = mix(0.5, 0.25, leafy);
 	AO = open;
 	AO_LIGHT_AFFECT = 0.3;
-	EMISSION = colour * glow;
+	EMISSION = from_light(paint * glow);
 	if (leafy > 0.0) {
 		// Leaves let the sun through, and are lit the same from both sides.
-		BACKLIGHT = colour * vec3(0.75, 0.8, 0.3) * leafy;
+		BACKLIGHT = paint * vec3(0.75, 0.8, 0.3) * leafy;
 		if (!FRONT_FACING) {
 			NORMAL = -NORMAL;
 		}
