@@ -41,7 +41,7 @@ This makes `target/Shedload-<version>-x86_64.AppImage`. The version comes from `
 
 | What | Where it goes |
 |---|---|
-| Godot 4.7.2's export templates, from the same page as Godot. Only `version.txt` and `linux_release.x86_64` are used, and `windows_release_x86_64.exe` for Windows | `~/.local/share/godot/export_templates/4.7.2.stable/` |
+| Godot 4.7.2's export templates, from the same page as Godot. Only `version.txt` and `linux_release.x86_64` are used, and `windows_release_x86_64.exe` for Windows. The web has two of its own, below | `~/.local/share/godot/export_templates/4.7.2.stable/` |
 | [The AppImage runtime](https://github.com/AppImage/type2-runtime/releases/tag/20251108), `runtime-x86_64` | `tools/appimage/` |
 | [appimagetool](https://github.com/AppImage/appimagetool) and Podman | Anywhere your shell finds programs |
 
@@ -55,6 +55,41 @@ For Windows, run this:
 
 This makes `target/Shedload-<version>-windows-x86_64.zip`, for 64-bit Windows 10 or later. It needs Godot and its templates as above, Podman, and Rust's Windows library, which `rustup target add x86_64-pc-windows-gnu` adds. The first run also fetches the MinGW compiler from Debian into a Podman image of its own.
 
+## Make the web version
+
+```bash
+./package-web.sh
+```
+
+This makes `target/Shedload-<version>-web.zip`, and the same unpacked in `target/web/site`. It needs Godot and Podman as above, and:
+
+| What | Where it goes |
+|---|---|
+| From the same export templates, `web_dlink_nothreads_release.zip` and `web_dlink_nothreads_debug.zip` | `~/.local/share/godot/export_templates/4.7.2.stable/` |
+| The nightly Rust named in `package-web.sh`, with its source | `rustup toolchain install nightly-2026-04-15 --profile minimal -c rust-src` |
+
+The first run also fetches Emscripten, about 2 GB, as a Podman image. It has to be the version that Godot's own templates were built with, so look it up again with every new Godot. [ADR 0004](adr/0004-the-web-version-is-the-same-game.md) says what's different in a browser, and why.
+
+`package/godot-rust-web.patch` mends godot-rust 0.5.6, which can't be built for browsers. The next version won't need it.
+
+To try it, serve the folder and open <http://localhost:8060>:
+
+```bash
+python3 -m http.server 8060 --bind 127.0.0.1 --directory target/web/site
+```
+
+The words that `./play.sh` takes go in the address: `http://localhost:8060/?mission=warden&seed=4`, or `?unlocked`.
+
+To see what a browser will show without making any of this, start the game or `shoot.gd` with `--rendering-method gl_compatibility`.
+
+### Put it on the web
+
+1. Once only: in the repository's **Settings**, under **Pages**, set **Source** to **GitHub Actions**.
+2. Add the web zip to a release.
+3. In the **Actions** tab, run **Put it on the web**, or run `gh workflow run pages.yml`.
+
+It's then at <https://atari1632.github.io/Shedload/>. Nothing puts it there by itself. GitHub asks that Pages stay under about 100 GB a month, which is roughly 1,000 first visits.
+
 ## Find your way around
 
 | Path | What it is |
@@ -66,7 +101,7 @@ This makes `target/Shedload-<version>-windows-x86_64.zip`, for 64-bit Windows 10
 | `rules/` | All the rules, in Rust, with automatic players in `rules/examples` |
 | `bridge/` | Connects the rules to Godot |
 | `game/` | The Godot project, which only draws and takes clicks. Screens are in `game/app`, and what they share is in `game/ui` |
-| `package/` | What the two release scripts use beside the game, such as the script that gathers other people's licences |
+| `package/` | What the three release scripts use beside the game, such as the script that gathers other people's licences |
 | `models/` | Every model, as a short Python script that Blender builds |
 | `sound/` | The sounds as they came from PixelLab, and the scripts that turn them into the game's |
 | `game/content/` | The components, enemies, missions and areas, as Luau scripts |

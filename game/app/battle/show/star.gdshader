@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
 // A flash with rays, which always faces the viewer.
+#include "res://app/light.gdshaderinc"
 
 uniform vec3 colour : source_color = vec3(1.0);
 
@@ -14,6 +15,6 @@ void fragment() {
 	float ray = pow(abs(cos(atan(p.y, p.x) * 2.5 + 0.6)), 5.0);
 	float r = length(p) / (0.35 + 0.65 * ray);
 	float much = smoothstep(1.0, 0.0, r);
-	ALBEDO = mix(colour, vec3(1.0), much * 0.8) * 5.0;
+	ALBEDO = from_light_on_top(mix(to_light(colour), vec3(1.0), much * 0.8) * 5.0);
 	ALPHA = much * much;
 }

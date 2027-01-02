@@ -13,6 +13,9 @@ extends Node3D
 ## Blender's axes in the world.
 const AXES := {"x": Vector3.RIGHT, "y": Vector3.FORWARD, "z": Vector3.UP}
 
+## How everything is until it's shaded.
+const AS_MADE := {"tint": Color(1, 1, 1, 0), "burnt": 0.0, "fade": 1.0}
+
 static var _files := {}
 static var _painted := {}
 ## The meshes that have been painted without copying them.
@@ -20,6 +23,9 @@ static var _bare := {}
 ## Those being loaded in the background.
 static var _coming := {}
 static var _land: Array[String] = []
+## Those to load one at a time, where nothing can be done in the background.
+static var _waiting: Array[String] = []
+static var _kept: Array[Resource] = []
 
 var named := ""
 ## Every mesh in it.
@@ -27,6 +33,8 @@ var meshes: Array[MeshInstance3D] = []
 ## The box round it, from its own middle, standing still.
 var box := AABB()
 
+## What's mixed into it in a browser, leaving out whatever is as usual.
+var _shaded := {}
 var _joints := {}
 var _movers: Array[Dictionary] = []
 var _steps := 0.0
@@ -44,12 +52,15 @@ static func has(name: String) -> bool:
 
 
 ## Starts loading everything a battle might need, in the background, so that one opens quickly.
+## A browser has no background to do it in, so there `warm_one` has to be called every frame.
 static func warm() -> void:
 	for folder: String in ["prop", "foe"]:
 		for each in DirAccess.get_files_at("res://models/" + folder):
 			var name := "%s_%s" % [folder, each.trim_suffix(".import").trim_suffix(".glb")]
 			if each.ends_with(".glb.import") and not _files.has(name) and not _coming.has(name):
-				if ResourceLoader.load_threaded_request(file(name)) == OK:
+				if OS.has_feature("nothreads"):
+					_waiting.append(file(name))
+				elif ResourceLoader.load_threaded_request(file(name)) == OK:
 					_coming[name] = true
 	if _land.is_empty():
 		_warm_land()
@@ -58,8 +69,25 @@ static func warm() -> void:
 ## The pictures of the land come the same way.
 static func _warm_land() -> void:
 	for each in DirAccess.get_files_at("res://land"):
-		if each.ends_with(".png.import") and ResourceLoader.load_threaded_request("res://land/" + each.trim_suffix(".import")) == OK:
-			_land.append("res://land/" + each.trim_suffix(".import"))
+		var path := "res://land/" + each.trim_suffix(".import")
+		if each.ends_with(".png.import"):
+			if OS.has_feature("nothreads"):
+				_waiting.append(path)
+			elif ResourceLoader.load_threaded_request(path) == OK:
+				_land.append(path)
+
+
+## Loads the next one of those that are waiting. False if none are.
+static func warm_one() -> bool:
+	if _waiting.is_empty():
+		return false
+	# Once it's loaded and kept, loading it again costs nothing.
+	_kept.append(load(_waiting.pop_back()))
+	return true
+
+
+static func warming() -> bool:
+	return not _waiting.is_empty()
 
 
 static func _load(name: String) -> PackedScene:
@@ -76,6 +104,8 @@ static func forget() -> void:
 	_painted.clear()
 	_bare.clear()
 	_land.clear()
+	_waiting.clear()
+	_kept.clear()
 
 
 ## One of them, or null if nobody has made it.
@@ -117,7 +147,7 @@ static func stand_in(name: String, livery := "") -> Model:
 	shades.fill(Color(1, 0, 0.5))
 	arrays[Mesh.ARRAY_COLOR] = shades
 	(block.mesh as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-	block.material_override = Paints.of("paint", livery)
+	block.mesh.surface_set_material(0, Paints.of("paint", livery))
 	block.position = how[1]
 	made.add_child(block)
 	made.meshes.append(block)
@@ -223,8 +253,29 @@ func go(far: float, walking: bool, delta: float) -> void:
 
 ## Something that's mixed into all of it, or "burnt" for a wreck.
 func shade(what: String, value: Variant) -> void:
+	if Picture.plain():
+		_shade_plainly(what, value)
+		return
 	for each in meshes:
 		each.set_instance_shader_parameter(what, value)
+
+
+## The same where a mesh can't have values of its own, in steps too small to notice.
+func _shade_plainly(what: String, value: Variant) -> void:
+	var how := _shaded.duplicate()
+	if value is Color:
+		value.a = snappedf(value.a, 0.1)
+		how[what] = value
+	else:
+		how[what] = snappedf(value, 0.1)
+	if how[what] == AS_MADE[what] or (value is Color and value.a == 0.0):
+		how.erase(what)
+	if how == _shaded:
+		return
+	_shaded = how
+	for each in meshes:
+		for i in each.mesh.get_surface_count():
+			each.set_surface_override_material(i, null if how.is_empty() else Paints.shaded(each.mesh.surface_get_material(i), how))
 
 
 ## Draws all of it in one material instead of its own, or puts its own back with null.

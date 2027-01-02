@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, shadows_disabled;
 // Something spilt on a tile: oil, acid, or the black that a fire leaves.
+#include "res://app/light.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec3 colour : source_color = vec3(0.02);
@@ -25,8 +26,9 @@ void fragment() {
 	float t = fract(TIME * (0.4 + luck * 0.5) + luck * 7.0);
 	float r = length(fract(b) - 0.5 - (vec2(luck, fract(luck * 9.7)) - 0.5) * 0.4);
 	float bubble = bubbles * smoothstep(0.05, 0.0, abs(r - t * 0.28)) * (1.0 - t) * step(0.35, luck);
-	ALBEDO = mix(colour * (0.75 + 0.5 * torn), vec3(1.0), clamp(lip * 0.12 + bubble * 0.6, 0.0, 1.0));
-	EMISSION = colour * glow * (0.5 + 0.5 * torn + lip + bubble * 2.0);
+	vec3 paint = to_light(colour);
+	ALBEDO = from_light(mix(paint * (0.75 + 0.5 * torn), vec3(1.0), clamp(lip * 0.12 + bubble * 0.6, 0.0, 1.0)));
+	EMISSION = from_light(paint * glow * (0.5 + 0.5 * torn + lip + bubble * 2.0));
 	ROUGHNESS = rough;
 	SPECULAR = mix(0.7, 0.05, rough);
 	ALPHA = body * 0.93;

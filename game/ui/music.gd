@@ -48,6 +48,9 @@ func _ready() -> void:
 	for i in 2:
 		var player := AudioStreamPlayer.new()
 		player.bus = BUS
+		# A browser would rather play a whole song by itself, but then it goes back to the very
+		# beginning and not to where the loop starts.
+		player.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		add_child(player)
 		_players.append(player)
 	_apply()

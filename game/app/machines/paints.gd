@@ -34,6 +34,18 @@ static func of(name: String, livery := "") -> Material:
 	return _made[key]
 
 
+## The same paint with something mixed into it, for a browser, where things can't have values of
+## their own. Whatever is in the same state shares one, so there are never many.
+static func shaded(paint: Material, how: Dictionary) -> Material:
+	var key := [paint, how]
+	if not _made.has(key):
+		var made: ShaderMaterial = paint.duplicate()
+		for what: String in how:
+			made.set_shader_parameter(what, how[what])
+		_made[key] = made
+	return _made[key]
+
+
 static func forget() -> void:
 	_made.clear()
 

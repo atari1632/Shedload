@@ -72,6 +72,8 @@ static func light(world: Node) -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = 0.85
+	if Picture.plain():
+		Daylight.soften(e, paint, 0.85)
 	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
 	e.tonemap_exposure = 1.05
@@ -82,8 +84,8 @@ static func light(world: Node) -> void:
 		var lamp := DirectionalLight3D.new()
 		lamp.rotation_degrees = each[0]
 		lamp.light_color = each[1]
-		lamp.light_energy = each[2]
 		lamp.shadow_enabled = each[2] > 2.0
+		lamp.light_energy = each[2] * (Daylight.shine(paint.sky_top_color) if lamp.shadow_enabled else 1.0)
 		lamp.directional_shadow_max_distance = 12.0
 		lamp.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 		lamp.shadow_blur = 1.5

@@ -58,7 +58,7 @@ func _init() -> void:
 func be(sky: Dictionary) -> void:
 	var how := USUAL.merged(sky, true)
 	sun.light_color = how.sun
-	sun.light_energy = how.energy
+	sun.light_energy = how.energy * shine(how.top)
 	sun.rotation_degrees = how.turned
 	lamp.light_color = (how.sun as Color).lerp(Color.WHITE, 0.6)
 	lamp.light_energy = how.lamp
@@ -69,8 +69,25 @@ func be(sky: Dictionary) -> void:
 	_paint.ground_bottom_color = how.below
 	var e := air.environment
 	e.ambient_light_energy = how.ambient
+	if Picture.plain():
+		Daylight.soften(e, _paint, how.ambient)
 	e.tonemap_exposure = how.exposure
 	e.adjustment_saturation = how.saturation
+
+
+## How much of its strength a lamp with shadows needs, under a sky of this colour. A browser's
+## renderer adds its light to a picture that has been made ready for the screen, where it counts for
+## far more, and the brighter the shade is already, the more so. Measured against the desktop.
+static func shine(sky: Color) -> float:
+	return 0.21 + 0.09 / sky.get_luminance() if Picture.plain() else 1.0
+
+
+## A browser's renderer takes no notice of how strong the light of the sky should be, but counts
+## the strength of the background twice over. So that's what to set, with the sky painted as much
+## brighter as that makes it darker.
+static func soften(e: Environment, paint: ProceduralSkyMaterial, ambient: float) -> void:
+	e.background_energy_multiplier = ambient
+	paint.energy_multiplier = 1.0 / ambient
 
 
 func _ready() -> void:

@@ -38,7 +38,7 @@ func _ready() -> void:
 	Kit.fill(game.catalogue())
 	var straight := false
 	var unlocked := false
-	for word in OS.get_cmdline_user_args():
+	for word: String in _words():
 		if word == "unlocked":
 			unlocked = true
 		var half := word.split("=")
@@ -75,6 +75,18 @@ func _ready() -> void:
 		play(maxi(saves.last(), 1))
 	else:
 		go(MenuScreen.new())
+
+
+## What the game was told as it was started. In a browser that's the end of the address, such as
+## `?mission=cross&seed=3`.
+func _words() -> PackedStringArray:
+	if not OS.has_feature("web"):
+		return OS.get_cmdline_user_args()
+	return str(JavaScriptBridge.eval("location.search.slice(1)")).uri_decode().split("&", false)
+
+
+func _process(_delta: float) -> void:
+	set_process(Model.warm_one())
 
 
 ## Opens a save, and goes on from wherever it was left.

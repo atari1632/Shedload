@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode unshaded, blend_mix, depth_draw_opaque, cull_back, shadows_disabled;
 // A ball of fire that burns out into smoke, as `age` goes from 0 to 1.
+#include "res://app/light.gdshaderinc"
 
 uniform sampler2D grain : repeat_enable, filter_linear_mipmap;
 uniform vec3 colour : source_color = vec3(1.0, 0.45, 0.1);
@@ -25,9 +26,9 @@ void fragment() {
 	float heat = clamp(1.25 - age * 1.9 + (n - 0.5) * 1.3, 0.0, 1.0);
 	float rim = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 soot = vec3(0.05, 0.045, 0.04) + 0.10 * n;
-	vec3 made = mix(soot, colour * 1.6, smoothstep(0.12, 0.45, heat));
+	vec3 made = mix(soot, to_light(colour) * 1.6, smoothstep(0.12, 0.45, heat));
 	made = mix(made, vec3(1.0, 0.78, 0.32) * 2.6, smoothstep(0.42, 0.75, heat));
 	made = mix(made, vec3(1.0, 0.95, 0.8) * 4.0, smoothstep(0.75, 1.0, heat));
-	ALBEDO = made;
+	ALBEDO = from_light(made);
 	ALPHA = smoothstep(0.0, 0.16, n + 0.42 - age * 1.05 - (1.0 - rim) * 0.25);
 }

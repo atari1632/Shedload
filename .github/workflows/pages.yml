@@ -1,0 +1,47 @@
+# Puts the browser version on https://atari1632.github.io/Shedload/. It only ever runs when it's
+# told to, from the Actions tab or with:
+#
+#     gh workflow run pages.yml -f release=v0.4.0
+#
+# The game comes from a release and not from the repository, which would keep all 100 MB of every
+# version for good. See docs/developing.md.
+name: Put it on the web
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: The release whose web.zip to use, such as v0.4.0. The latest, if left empty.
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+
+jobs:
+  pages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.put.outputs.page_url }}
+    steps:
+      - name: Get the game from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.release }}
+        run: |
+          gh release download ${RELEASE:+"$RELEASE"} --repo "$GITHUB_REPOSITORY" --pattern 'Shedload-*-web.zip' --output game.zip
+          unzip -q game.zip -d site
+          test -f site/index.html -a -f site/index.pck -a -f site/bridge.wasm
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: put
+        uses: actions/deploy-pages@v5

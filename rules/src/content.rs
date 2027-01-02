@@ -1,15 +1,19 @@
 //! Everything read from `game/content`, and the reading of it.
 
+#[cfg(feature = "luau")]
 use std::path::Path;
-
-use mlua::Table;
 
 use crate::build::Bench;
 use crate::components::{Component, Place, Size, Stat, Sums};
 use crate::battle::SIGHT;
 use crate::map::Drive;
 use crate::parts::{Arc, Area, Attack, Class, Damage, Foe, Goal, Land, Mission, Nature, Shape, Trick, Twist};
-use crate::script::{MAKERS, Sandbox, amount, amount_or_none, change, choice, choices, first_line, maybe, need, only, pick, wrong};
+#[cfg(feature = "luau")]
+use crate::script::Sandbox;
+use crate::table::{MAKERS, Table, amount, amount_or_none, change, choice, choices, maybe, need, only, pick, wrong};
+#[cfg(feature = "luau")]
+use crate::table::bake;
+use crate::table::unbake;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Content {
@@ -63,28 +67,47 @@ fn by_id<'a, T>(all: &'a [T], id: &str, id_of: impl Fn(&T) -> &str) -> Option<&'
 }
 
 impl Content {
+    #[cfg(feature = "luau")]
     pub fn load(folder: &Path) -> Result<Self, String> {
         Self::from_scripts(&read_scripts(folder)?)
     }
 
     /// Loads scripts from their paths, such as "weapons/laser.luau", and what's in them.
+    #[cfg(feature = "luau")]
     pub fn from_scripts(scripts: &[(String, String)]) -> Result<Self, String> {
-        let mut scripts: Vec<&(String, String)> = scripts.iter().filter(|s| s.0 != "rules.luau").collect();
-        // The same order everywhere, so the same seed gives the same battle.
-        scripts.sort();
+        let sandbox = Sandbox::new()?;
+        Self::assemble(&in_order(scripts), |path, source, makers| sandbox.run(path, source, makers))
+    }
+
+    /// Reads the scripts and writes down what they hand over, for a game without Luau.
+    #[cfg(feature = "luau")]
+    pub fn bake(scripts: &[(String, String)]) -> Result<String, String> {
+        // Whatever is wrong with them should come out now, and not in the game.
+        Self::from_scripts(scripts)?;
+        let sandbox = Sandbox::new()?;
+        let every: Vec<&str> = MAKERS.iter().flat_map(|m| m.1).copied().collect();
+        let tables = in_order(scripts).into_iter().map(|(path, source)| Ok((path.clone(), sandbox.run(path, source, &every)?)));
+        bake(&tables.collect::<Result<Vec<_>, String>>()?)
+    }
+
+    /// The same as [`Content::from_scripts`], from what [`Content::bake`] wrote.
+    pub fn from_baked(text: &str) -> Result<Self, String> {
+        let tables = unbake(text).ok_or("The game's baked scripts are damaged, or from another version.")?;
+        Self::assemble(&in_order(&tables), |_, table, _| Ok(table.clone()))
+    }
+
+    /// Adds what every script hands over. `read` gets it, from a script's path, whatever there
+    /// is of the script, and the functions that could have made it.
+    fn assemble<T>(scripts: &[&(String, T)], read: impl Fn(&str, &T, &[&str]) -> Result<Table, String>) -> Result<Self, String> {
         if let Some((path, _)) = scripts.iter().find(|s| !MAKERS.iter().any(|m| s.0.split('/').next() == Some(m.0))) {
             return Err(format!("{path}: scripts belong in one of these folders: {}", MAKERS.map(|m| m.0).join(", ")));
         }
-        let sandbox = Sandbox::new().map_err(|e| first_line(&e))?;
         let mut content = Content::default();
         // Each kind of script can only name things from the kinds before it.
         for (folder, makers) in MAKERS {
-            for (path, source) in scripts.iter().filter(|s| s.0.split('/').next() == Some(folder)) {
-                let added = sandbox.run(path, source, makers).and_then(|t| content.add(folder, path, &t));
-                added.map_err(|e| {
-                    let e = first_line(&e);
-                    if e.starts_with(path.as_str()) { e } else { format!("{path}: {e}") }
-                })?;
+            for (path, script) in scripts.iter().filter(|s| s.0.split('/').next() == Some(folder)) {
+                let added = read(path, script, makers).and_then(|t| content.add(folder, path, &t));
+                added.map_err(|e| if e.starts_with(path.as_str()) { e } else { format!("{path}: {e}") })?;
             }
             // By where they go, whatever the scripts are called.
             content.components.sort_by_key(|c| c.place as usize);
@@ -144,7 +167,7 @@ impl Content {
         by_id(&self.missions, id, |m| &m.id)
     }
 
-    fn add(&mut self, folder: &str, path: &str, t: &Table) -> mlua::Result<()> {
+    fn add(&mut self, folder: &str, path: &str, t: &Table) -> Result<(), String> {
         if folder == "components" {
             return self.add_components(t);
         }
@@ -171,7 +194,7 @@ impl Content {
     }
 
     /// A list of components that all go in the same place.
-    fn add_components(&mut self, t: &Table) -> mlua::Result<()> {
+    fn add_components(&mut self, t: &Table) -> Result<(), String> {
         only(t, "list of components", &["place", "list"])?;
         let places = Place::ALL.map(|p| (p.id(), p));
         let place = choice(t, "place", &places)?;
@@ -184,12 +207,12 @@ impl Content {
                 self.components.push(new);
                 Ok(())
             });
-            added.or_else(|e| wrong(format!("{name}: {}", first_line(&e))))?;
+            added.or_else(|e| wrong(format!("{name}: {e}")))?;
         }
         Ok(())
     }
 
-    fn add_foe(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
+    fn add_foe(&mut self, t: &Table, id: String, name: String, text: String) -> Result<(), String> {
         let makes = need::<String>(t, "makes")?;
         let (rival, target, tame) = (makes == "rival", makes == "target", matches!(makes.as_str(), "ally" | "bait"));
         let helper = makes == "helper";
@@ -207,7 +230,7 @@ impl Content {
             ];
             only(t, &makes, &[&own[..], if helper { &["steals", "mends"] } else { &["second"] }, if helper { &[] } else { &ATTACK }].concat())?;
         }
-        let flag = |key| Ok::<bool, mlua::Error>(maybe(t, key)?.unwrap_or(false));
+        let flag = |key| Ok::<bool, String>(maybe(t, key)?.unwrap_or(false));
         let nature = Nature {
             fixed: flag("fixed")? || target || flag("bait")?,
             target,
@@ -225,7 +248,7 @@ impl Content {
             covers: amount_or_none(t, "covers")?,
             padded: amount_or_none(t, "padded")?,
         };
-        let named = |key| Ok::<String, mlua::Error>(maybe::<String>(t, key)?.map(|n| id_for(&n)).unwrap_or_default());
+        let named = |key| Ok::<String, String>(maybe::<String>(t, key)?.map(|n| id_for(&n)).unwrap_or_default());
         let (hatches, splits, grows) = (named("hatches")?, named("splits")?, named("grows")?);
         let (into, grown) = (amount_or_none(t, "into")?, amount_or_none(t, "grown")?);
         if splits.is_empty() != (into == 0) {
@@ -234,7 +257,7 @@ impl Content {
         if grows.is_empty() != (grown == 0) {
             return wrong("\"grows\" says what it turns into, and \"grown\" after how many turns. It needs both or neither");
         }
-        let scavenged = rival && !t.contains_key("mech")?;
+        let scavenged = rival && !t.has("mech");
         let harmless = target || rival || helper || nature.bait;
         let armour = amount(t, "armour", 1)?;
         let rig = match rival && !scavenged {
@@ -242,7 +265,7 @@ impl Content {
             true => {
                 let m: Table = need(t, "mech")?;
                 only(&m, "mech", &["chassis", "body", "left", "right", "roof"])?;
-                let part = |key| Ok::<Vec<String>, mlua::Error>(maybe::<Vec<String>>(&m, key)?.unwrap_or_default().iter().map(|n| id_for(n)).collect());
+                let part = |key| Ok::<Vec<String>, String>(maybe::<Vec<String>>(&m, key)?.unwrap_or_default().iter().map(|n| id_for(n)).collect());
                 let parts = [part("chassis")?, part("body")?, part("left")?, part("right")?, part("roof")?];
                 let [chassis, body, left, right, roof] = parts.each_ref().map(|p| p.iter().map(String::as_str).collect::<Vec<_>>());
                 let mut rig = Bench::new(self, &chassis, &body, [&left, &right, &roof]).or_else(wrong)?.rig(self);
@@ -277,8 +300,8 @@ impl Content {
             second: maybe::<Table>(t, "second")?.map(|s| second(&s)).transpose()?,
             rig,
             scavenged,
-            class: if t.contains_key("class")? { Some(choice(t, "class", &CLASSES)?) } else { None },
-            tier: if t.contains_key("tier")? { amount(t, "tier", 1)? } else { 1 },
+            class: if t.has("class") { Some(choice(t, "class", &CLASSES)?) } else { None },
+            tier: if t.has("tier") { amount(t, "tier", 1)? } else { 1 },
             drops: choices(t, "drops", &Place::ALL.map(|p| (p.id(), p)))?,
             hatches,
             splits,
@@ -289,14 +312,14 @@ impl Content {
         Ok(())
     }
 
-    fn add_area(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
+    fn add_area(&mut self, t: &Table, id: String, name: String, text: String) -> Result<(), String> {
         only(t, "area", &["name", "text", "biome", "danger", "at", "from", "needs", "enemies", "land", "sight", "cooling", "twist", "maps", "cores"])?;
         let maps = need::<Vec<String>>(t, "maps")?;
         let one = |n: &String| {
             let found = self.foes.iter().position(|f| f.name == *n && f.class.is_some());
             found.map_or_else(|| wrong(format!("\"enemies\" names \"{n}\", but there's no enemy with a \"class\" called that")), Ok)
         };
-        let roster = need::<Vec<String>>(t, "enemies")?.iter().map(one).collect::<mlua::Result<Vec<usize>>>()?;
+        let roster = need::<Vec<String>>(t, "enemies")?.iter().map(one).collect::<Result<Vec<usize>, String>>()?;
         let at: Table = need(t, "at")?;
         only(&at, "place on the map", &["x", "y"])?;
         let cores: Vec<i32> = need(t, "cores")?;
@@ -322,16 +345,16 @@ impl Content {
             needs: amount_or_none(t, "needs")? as usize,
             roster,
             land: maybe::<Table>(t, "land")?.map_or(Ok(Land::default()), |l| land(&l))?,
-            sight: if t.contains_key("sight")? { amount(t, "sight", 2)? } else { SIGHT },
+            sight: if t.has("sight") { amount(t, "sight", 2)? } else { SIGHT },
             cooling: change(t, "cooling")?,
             twist: maybe::<Table>(t, "twist")?.map_or(Ok(Twist::None), |w| twist(&w))?,
         });
         Ok(())
     }
 
-    fn add_mission(&mut self, t: &Table, id: String, name: String, text: String) -> mlua::Result<()> {
+    fn add_mission(&mut self, t: &Table, id: String, name: String, text: String) -> Result<(), String> {
         only(t, "mission", &["name", "text", "goal", "length", "groups", "alarm", "hunters", "caches", "pay", "picks", "tough", "tier"])?;
-        let tier = if t.contains_key("tier")? { amount(t, "tier", 1)? } else { 1 };
+        let tier = if t.has("tier") { amount(t, "tier", 1)? } else { 1 };
         let Some(area) = self.plans.iter().find(|p| p.maps.contains(&name)).and_then(|p| self.areas.iter().position(|a| a.id == p.area)) else {
             return wrong("no area has this among its \"maps\"");
         };
@@ -344,7 +367,7 @@ impl Content {
                 let found: Vec<usize> = (0..self.foes.len()).filter(|i| fits(i, &self.foes[*i])).collect();
                 if found.is_empty() { wrong(format!("\"{field}\" names \"{n}\", but there's no enemy like that")) } else { Ok(found) }
             };
-            names.iter().map(one).collect::<mlua::Result<Vec<Vec<usize>>>>()
+            names.iter().map(one).collect::<Result<Vec<Vec<usize>>, String>>()
         };
         let groups: Vec<Vec<String>> = need(t, "groups")?;
         let mission = Mission {
@@ -354,13 +377,13 @@ impl Content {
             text,
             goal: choice(t, "goal", &[("cross", Goal::Cross), ("find", Goal::Find), ("clear", Goal::Clear)])?,
             length: amount(t, "length", 16)?,
-            groups: groups.into_iter().map(|g| find(g, "groups")).collect::<mlua::Result<_>>()?,
+            groups: groups.into_iter().map(|g| find(g, "groups")).collect::<Result<_, String>>()?,
             alarm: amount(t, "alarm", 1)?,
             hunters: find(need(t, "hunters")?, "hunters")?,
             tough: amount_or_none(t, "tough")?,
             caches: amount_or_none(t, "caches")?,
             pay: amount(t, "pay", 0)?,
-            picks: if t.contains_key("picks")? { amount(t, "picks", 1)? } else { 1 },
+            picks: if t.has("picks") { amount(t, "picks", 1)? } else { 1 },
         };
         if (mission.goal == Goal::Find) != (mission.caches > 0) {
             return wrong("a \"find\" mission needs \"caches\", and no other can have them");
@@ -373,15 +396,15 @@ impl Content {
     }
 }
 
-fn flag(t: &Table, key: &str) -> mlua::Result<bool> {
+fn flag(t: &Table, key: &str) -> Result<bool, String> {
     Ok(maybe(t, key)?.unwrap_or(false))
 }
 
 /// What an area's maps are made of. Whatever is left out is as it is in ordinary country.
-fn land(t: &Table) -> mlua::Result<Land> {
+fn land(t: &Table) -> Result<Land, String> {
     only(t, "land", &["ponds", "mud", "hills", "growth", "walls", "rivers", "trees", "scrub", "rocks", "road"])?;
     let usual = Land::default();
-    let or = |key: &str, usual: i32| if t.contains_key(key)? { amount(t, key, 0) } else { Ok(usual) };
+    let or = |key: &str, usual: i32| if t.has(key) { amount(t, key, 0) } else { Ok(usual) };
     let land = Land {
         ponds: or("ponds", usual.ponds)?,
         mud: or("mud", usual.mud)?,
@@ -403,7 +426,7 @@ fn land(t: &Table) -> mlua::Result<Land> {
 }
 
 /// What makes an area unlike any other. Each kind needs all of its own numbers.
-fn twist(t: &Table) -> mlua::Result<Twist> {
+fn twist(t: &Table) -> Result<Twist, String> {
     let kind: String = need(t, "kind")?;
     let n = |key| amount(t, key, 1);
     let made = match kind.as_str() {
@@ -424,18 +447,18 @@ fn twist(t: &Table) -> mlua::Result<Twist> {
 }
 
 /// An enemy's other attack.
-fn second(t: &Table) -> mlua::Result<Attack> {
+fn second(t: &Table) -> Result<Attack, String> {
     only(t, "second attack", &ATTACK)?;
     let a = attack(t)?;
     if matches!(a.shape, Shape::Burst | Shape::Track) { wrong("a second attack can't have this shape") } else { Ok(a) }
 }
 
 /// An enemy's attack.
-fn attack(t: &Table) -> mlua::Result<Attack> {
+fn attack(t: &Table) -> Result<Attack, String> {
     let shape = choice(t, "shape", &SHAPES)?;
     let a = Attack {
         shape,
-        kind: if t.contains_key("kind")? { choice(t, "kind", &DAMAGE)? } else { Damage::Ballistic },
+        kind: if t.has("kind") { choice(t, "kind", &DAMAGE)? } else { Damage::Ballistic },
         damage: amount(t, "damage", 0)?,
         rounds: amount_or_none(t, "rounds")?.max(1),
         reach: if matches!(shape, Shape::Next | Shape::Sweep | Shape::Burst) { 1 } else { amount(t, "reach", 1)? },
@@ -473,12 +496,12 @@ fn attack(t: &Table) -> mlua::Result<Attack> {
     Ok(a)
 }
 
-fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], allies: &[Foe]) -> mlua::Result<Component> {
+fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], allies: &[Foe]) -> Result<Component, String> {
     let main = place == Place::main(place.kind());
     let known: Vec<&str> = COMPONENT.into_iter().chain(Stat::ALL.map(Stat::id)).collect();
     only(t, "component", &known)?;
-    let words = |key: &str| Ok::<Vec<String>, mlua::Error>(maybe::<Vec<String>>(t, key)?.unwrap_or_default());
-    let word = |key: &str| Ok::<String, mlua::Error>(maybe::<String>(t, key)?.unwrap_or_default());
+    let words = |key: &str| Ok::<Vec<String>, String>(maybe::<Vec<String>>(t, key)?.unwrap_or_default());
+    let word = |key: &str| Ok::<String, String>(maybe::<String>(t, key)?.unwrap_or_default());
     let mut adds = Sums::default();
     for stat in Stat::ALL {
         adds.set(stat, if stat.unit() == "!" { i32::from(flag(t, stat.id())?) } else { change(t, stat.id())? });
@@ -486,7 +509,7 @@ fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], alli
     let id = id_for(name);
     let look = word("look")?;
     let sizes = choices(t, "sizes", &SIZES)?;
-    let given = |key| t.contains_key(key);
+    let given = |key| t.has(key);
     let new = Component {
         look: if look.is_empty() { id.clone() } else { look },
         id,
@@ -495,7 +518,7 @@ fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], alli
         place,
         fits: words("fits")?,
         tags: words("tags")?,
-        takes: words("takes")?.iter().map(|w| pick("takes", w, places)).collect::<mlua::Result<_>>()?,
+        takes: words("takes")?.iter().map(|w| pick("takes", w, places)).collect::<Result<_, String>>()?,
         word: word("word")?,
         plain: flag(t, "plain")?,
         rare: flag(t, "rare")?,
@@ -508,11 +531,11 @@ fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], alli
         },
         price: amount(t, "price", 1)?,
         adds,
-        shape: if given("shape")? { Some(choice(t, "shape", &SHAPES)?) } else { None },
-        kind: if given("kind")? { Some(choice(t, "kind", &DAMAGE)?) } else { None },
-        arc: if given("arc")? { Some(choice(t, "arc", &ARCS)?) } else { None },
-        drive: if given("drive")? { Some(choice(t, "drive", &DRIVES)?) } else { None },
-        does: if given("does")? { Some(choice(t, "does", &Trick::ALL.map(|d| (d.id(), d)))?) } else { None },
+        shape: if given("shape") { Some(choice(t, "shape", &SHAPES)?) } else { None },
+        kind: if given("kind") { Some(choice(t, "kind", &DAMAGE)?) } else { None },
+        arc: if given("arc") { Some(choice(t, "arc", &ARCS)?) } else { None },
+        drive: if given("drive") { Some(choice(t, "drive", &DRIVES)?) } else { None },
+        does: if given("does") { Some(choice(t, "does", &Trick::ALL.map(|d| (d.id(), d)))?) } else { None },
         sizes: if sizes.is_empty() { Size::ALL.to_vec() } else { sizes },
     };
     if new.plain && new.rare {
@@ -542,12 +565,20 @@ fn component(t: &Table, place: Place, name: &str, places: &[(&str, Place)], alli
     Ok(new)
 }
 
+/// The same order everywhere, so the same seed gives the same battle.
+fn in_order<T>(scripts: &[(String, T)]) -> Vec<&(String, T)> {
+    let mut scripts: Vec<_> = scripts.iter().filter(|s| s.0 != "rules.luau").collect();
+    scripts.sort_by(|a, b| a.0.cmp(&b.0));
+    scripts
+}
+
 /// The id for a name: "Mine Crab" is mine_crab.
 fn id_for(name: &str) -> String {
     name.to_lowercase().chars().filter_map(|c| if c == ' ' || c == '-' { Some('_') } else { c.is_alphanumeric().then_some(c) }).collect()
 }
 
 /// Every script in a folder, ready for [`Content::from_scripts`].
+#[cfg(feature = "luau")]
 pub fn read_scripts(folder: &Path) -> Result<Vec<(String, String)>, String> {
     let mut scripts = Vec::new();
     let mut waiting = vec![String::new()];
@@ -565,4 +596,53 @@ pub fn read_scripts(folder: &Path) -> Result<Vec<(String, String)>, String> {
         }
     }
     if scripts.is_empty() { Err(format!("There are no scripts in {}", folder.display())) } else { Ok(scripts) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scripts() -> Vec<(String, String)> {
+        read_scripts(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../game/content")).expect("scripts")
+    }
+
+    /// A run is only loaded if the content says the same thing as when it was saved.
+    #[test]
+    fn baked_scripts_give_the_same_content() {
+        let scripts = scripts();
+        let (read, baked) = (Content::from_scripts(&scripts).unwrap(), Content::from_baked(&Content::bake(&scripts).unwrap()).unwrap());
+        assert!(read == baked);
+        assert_eq!(format!("{read:?}"), format!("{baked:?}"));
+    }
+
+    #[test]
+    fn damaged_baking_is_refused() {
+        let whole = Content::bake(&scripts()).unwrap();
+        for text in ["", "shedload baked 0\n", &whole[..whole.len() / 2], &whole[..whole.len() - 1], &whole.replacen("{", "", 1)] {
+            assert!(Content::from_baked(text).is_err());
+        }
+    }
+
+    /// What's wrong with a script is said in words its author can use.
+    #[test]
+    fn mistakes_are_explained() {
+        let cases = [
+            ("return 1 +", "garage/start.luau:"),
+            ("return nil", "the script doesn't return anything"),
+            ("return {}", "a script in this folder must return rules.start({ ... })"),
+            ("while true do end", "the script ran for too long"),
+            ("return require('../rules').nothing({})", "there's no action called \"nothing\""),
+            ("return require('../rules').start({ 1, pieces = {} })", "a start has something without a name in it"),
+            ("return require('../rules').start({ [7] = 1, pieces = {} })", "a start has something without a name in it"),
+            ("return require('../rules').start({ bits = {} })", "a start can't have \"bits\""),
+            ("return require('../rules').start({})", "\"pieces\" is missing"),
+            ("return require('../rules').start({ pieces = 3 })", "\"pieces\" is the wrong kind of thing"),
+            ("return require('../rules').start({ pieces = { print } })", "\"pieces\" is the wrong kind of thing"),
+            ("local t = {} t.t = t return require('../rules').start(t)", "there are too many tables inside each other"),
+        ];
+        for (source, words) in cases {
+            let said = Content::from_scripts(&[("garage/start.luau".into(), source.into())]).unwrap_err();
+            assert!(said.starts_with("garage/start.luau:") && said.contains(words), "{source}: {said}");
+        }
+    }
 }

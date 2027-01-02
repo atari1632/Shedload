@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, blend_mix;
 // Whatever drifts about in the air. Each speck goes its own way, and one that leaves the box round
 // the viewer comes back in at the other side. It all happens here, so it costs next to nothing.
+#include "res://app/light.gdshaderinc"
 
 uniform vec3 middle = vec3(0.0);
 uniform vec3 box = vec3(22.0, 7.0, 18.0);
@@ -28,10 +29,11 @@ void vertex() {
 	// Specks at the edge of the box fade, so that none of them comes from nowhere.
 	vec3 edge = min(at - low, low + box - at) / box;
 	shade = mix(first, other, step(0.5, fract(luck.w * 7.0)));
+	shade.rgb = to_light(shade.rgb);
 	shade.a *= smoothstep(0.0, 0.08, min(min(edge.x, edge.z), edge.y));
 }
 
 void fragment() {
-	ALBEDO = shade.rgb * boost;
+	ALBEDO = from_light(shade.rgb * boost);
 	ALPHA = shade.a * smoothstep(0.5, 0.3, length(UV - 0.5));
 }

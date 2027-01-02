@@ -1,5 +1,6 @@
 shader_type spatial;
 // The country on the world map. Its colours are painted on, and grain and bare rock are added here.
+#include "res://app/light.gdshaderinc"
 
 uniform sampler2D paint : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D grain : filter_linear_mipmap, repeat_enable;
@@ -18,7 +19,7 @@ void fragment() {
 	vec2 p = place.xz;
 	vec4 close = texture(grain, p * 0.9);
 	vec4 finer = texture(grain, p * 2.7);
-	vec3 made = texture(paint, p / size + (close.rg - 0.5) * 0.006).rgb;
+	vec3 made = to_light(texture(paint, p / size + (close.rg - 0.5) * 0.006).rgb);
 	made *= 0.72 + close.r * 0.32 + finer.g * 0.28;
 	float steep = smoothstep(0.88, 0.72, slope.y + (close.r - 0.5) * 0.2);
 	if (steep > 0.0) {
@@ -36,7 +37,7 @@ void fragment() {
 	float det = dot(dx, rx);
 	vec3 pull = sign(det) * (dFdx(bump) * rx + dFdy(bump) * ry);
 	NORMAL = normalize(abs(det) * nn - pull * 0.8);
-	ALBEDO = made;
+	ALBEDO = from_light(made);
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.2;
 }

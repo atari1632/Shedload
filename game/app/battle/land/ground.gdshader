@@ -100,12 +100,12 @@ void fragment() {
 	c /= whole;
 	d /= whole;
 
-	vec3 turf = mix(green, green_dry, smoothstep(0.42, 0.78, broad.r * 0.7 + close.r * 0.3));
-	turf = mix(turf, green_high, lush * 0.6);
+	vec3 turf = mix(to_light(green), to_light(green_dry), smoothstep(0.42, 0.78, broad.r * 0.7 + close.r * 0.3));
+	turf = mix(turf, to_light(green_high), lush * 0.6);
 	turf *= 0.42 + 0.72 * mix(g.r, g2.r, second) + (close.g - 0.5) * 0.12;
-	vec3 tar = asphalt * (0.35 + 0.8 * r.r) * (0.9 + broad.g * 0.2);
-	vec3 muck = dirt * (0.35 + 0.95 * m.r);
-	vec3 bed = silt * (0.4 + 0.7 * m.r);
+	vec3 tar = to_light(asphalt) * (0.35 + 0.8 * r.r) * (0.9 + broad.g * 0.2);
+	vec3 muck = to_light(dirt) * (0.35 + 0.95 * m.r);
+	vec3 bed = to_light(silt) * (0.4 + 0.7 * m.r);
 	vec3 made = turf * a + tar * b + muck * c + bed * d;
 	float bump = mix(g.g, g2.g, second * 0.625) * 0.045 * a + r.g * 0.022 * b + m.g * 0.05 * c + m.g * 0.03 * d;
 	float rough = mix(0.95, 0.75, g.b) * a + mix(0.9, 0.62, r.b) * b + mix(0.96 - 0.6 * wet_mud, 0.9, m.b) * c + 0.6 * d;
@@ -117,11 +117,11 @@ void fragment() {
 		vec4 cb = texture(cliff, vec2(place.z, -place.y * 1.15) * 0.62);
 		float side = smoothstep(0.35, 0.65, abs(slope.x) / max(abs(slope.x) + abs(slope.z), 0.001));
 		vec4 k = mix(ca, cb, side);
-		vec3 bare = mix(earth, earth_high, smoothstep(0.45, 0.8, broad.g)) * (0.30 + 0.75 * k.r);
+		vec3 bare = mix(to_light(earth), to_light(earth_high), smoothstep(0.45, 0.8, broad.g)) * (0.30 + 0.75 * k.r);
 		// Darker towards the foot, so that a ledge stands out from the grass below it.
 		bare *= mix(0.55, 1.1, smoothstep(0.0, 0.4, place.y));
 		// Damp and mossy lower down.
-		bare = mix(bare, green * 0.5, smoothstep(0.26, 0.02, place.y) * smoothstep(0.35, 0.7, close.g) * moss);
+		bare = mix(bare, to_light(green) * 0.5, smoothstep(0.26, 0.02, place.y) * smoothstep(0.35, 0.7, close.g) * moss);
 		made = mix(made, bare, steep);
 		bump = mix(bump, k.g * 0.09, steep);
 		rough = mix(rough, 0.9, steep);
@@ -150,19 +150,20 @@ void fragment() {
 	vec3 pull = sign(det) * (dFdx(bump) * rx + dFdy(bump) * ry);
 	NORMAL = normalize(abs(det) * nn - pull * 0.9);
 
-	ALBEDO = made;
 	ROUGHNESS = rough;
 	SPECULAR = 0.35;
 	AO = 1.0 - 0.35 * shut;
 	// Embers come and go in the cracks.
 	float lit = c * (1.0 - steep) * smoothstep(0.42, 0.08, m.g) * (0.55 + 0.45 * sin(TIME * 0.9 + broad.r * 24.0 + p.x));
-	EMISSION = ember * lit * 2.2;
+	vec3 hot = to_light(ember) * lit * 2.2;
 
 	if (slope.y > 0.55) {
 		vec4 over = marks(p, TIME);
 		// The lines bend with the lie of the grass a little.
-		ALBEDO = mix(ALBEDO, over.rgb * 0.8, over.a * 0.9);
-		EMISSION = mix(EMISSION, over.rgb * over.a * 0.55, over.a);
+		made = mix(made, over.rgb * 0.8, over.a * 0.9);
+		hot = mix(hot, over.rgb * over.a * 0.55, over.a);
 		ROUGHNESS = mix(ROUGHNESS, 0.8, over.a);
 	}
+	ALBEDO = from_light(made);
+	EMISSION = from_light(hot);
 }

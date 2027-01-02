@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<!-- The page the browser version runs in. Godot fills in whatever starts with GODOT_ and a dollar sign. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A turn-based mech game for tinkerers, in 3D.">
+<title>$GODOT_PROJECT_NAME</title>
+<style>
+html, body, canvas { margin: 0; padding: 0; border: 0; }
+body { background: #10140e; color: #ede5d0; overflow: hidden; touch-action: none; font: 18px/1.5 system-ui, sans-serif; }
+canvas { display: block; }
+canvas:focus { outline: none; }
+#cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: #10140e; }
+#cover[hidden] { display: none; }
+#cover h1 { margin: 0; color: #eda41f; font-size: 44px; line-height: 1; letter-spacing: 0.06em; text-transform: uppercase; }
+#cover p { margin: 0; max-width: 34em; }
+#cover a { color: #eda41f; }
+#cover button { padding: 9px 18px; border: 2px solid #ffd071; border-radius: 6px; background: #eda41f; color: #1d1a14; font: inherit; font-weight: 600; cursor: pointer; }
+#cover button:hover, #cover button:focus-visible { background: #ffd071; }
+#bar { width: min(420px, 80vw); height: 12px; border: 2px solid #6a7258; border-radius: 4px; overflow: hidden; }
+#bar div { width: 0; height: 100%; background: #eda41f; }
+#bar[hidden] { display: none; }
+</style>
+$GODOT_HEAD_INCLUDE
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="cover">
+	<h1>$GODOT_PROJECT_NAME</h1>
+	<p id="words" role="status">Loading</p>
+	<div id="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100"><div></div></div>
+	<button id="button" hidden></button>
+	<noscript><p>The game needs JavaScript, which is turned off in this browser.</p></noscript>
+</div>
+<script src="$GODOT_URL"></script>
+<script>
+(function () {
+	const config = $GODOT_CONFIG;
+	const threads = $GODOT_THREADS_ENABLED;
+	const cover = document.getElementById('cover');
+	const words = document.getElementById('words');
+	const bar = document.getElementById('bar');
+	const button = document.getElementById('button');
+	const instead = ' You can <a href="https://github.com/atari1632/Shedload/releases/latest">download it</a> instead.';
+
+	// Covers the game with something to read, and a button if there's anything to be done about it.
+	function say(html, label, press) {
+		words.innerHTML = html;
+		bar.hidden = true;
+		button.hidden = !label;
+		button.textContent = label || '';
+		button.onclick = press || null;
+		cover.hidden = false;
+	}
+
+	function megabytes(n) {
+		return Math.round(n / 1e6);
+	}
+
+	let begun = false;
+	let failed = false;
+
+	function fail(why) {
+		if (begun || failed) {
+			return;
+		}
+		failed = true;
+		console.error(why);
+		say('The game couldn\'t be loaded. Check that you\'re online.' + instead, 'Try again', function () { location.reload(); });
+	}
+
+	function start() {
+		button.hidden = true;
+		bar.hidden = false;
+		words.textContent = 'Loading';
+		// A mistake in the rules stops the whole game, and it can't say so itself.
+		window.addEventListener('error', function (e) {
+			if (e.error instanceof WebAssembly.RuntimeError) {
+				say('Something broke, and the game has stopped. It saves after everything you do, so you can carry on from there.', 'Start again', function () { location.reload(); });
+			}
+		});
+		// Nor does the engine say when most of its files can't be fetched.
+		window.addEventListener('unhandledrejection', function (e) { fail(e.reason); });
+		new Engine(config).startGame({
+			onProgress: function (now, all) {
+				if (now > 0 && all > 0 && !failed) {
+					const part = Math.min(100, 100 * now / all);
+					bar.firstElementChild.style.width = part + '%';
+					bar.setAttribute('aria-valuenow', Math.round(part));
+					words.textContent = now < all ? 'Loading, ' + megabytes(now) + ' of ' + megabytes(all) + ' MB' : 'Putting it together';
+				}
+			},
+		}).then(function () {
+			begun = true;
+			cover.hidden = true;
+			document.getElementById('canvas').focus();
+		}, fail);
+	}
+
+	// Two copies would save over each other, and neither could tell.
+	function startAlone() {
+		if (!navigator.locks) {
+			start();
+			return;
+		}
+		navigator.locks.request('shedload', { ifAvailable: true }, function (lock) {
+			if (!lock) {
+				say('The game is already open in another tab. Close that one first, so that they don\'t save over each other.', 'Try again', function () { location.reload(); });
+				return undefined;
+			}
+			start();
+			// Keeps hold of it until the page is closed.
+			return new Promise(function () {});
+		});
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: threads });
+	if (missing.length > 0) {
+		console.error(missing.join('\n'));
+		say('This browser can\'t run the game, because it needs WebGL 2. Try an up-to-date Chrome, Edge or Firefox.' + instead);
+	} else if (!matchMedia('(any-pointer: fine)').matches) {
+		say('The game needs a computer, with a mouse and a keyboard.', 'Try it anyway', startAlone);
+	} else {
+		startAlone();
+	}
+}());
+</script>
+</body>
+</html>

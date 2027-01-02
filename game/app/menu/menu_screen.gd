@@ -96,7 +96,9 @@ func show_menu() -> void:
 	else:
 		_button(column, "New game", begin.bind(1), "PrimaryButton")
 	_button(column, "Settings", ask_settings)
-	_button(column, "Quit", func() -> void: get_tree().quit(), "TagButton")
+	# Closing the tab is how to leave a browser game.
+	if not OS.has_feature("web"):
+		_button(column, "Quit", func() -> void: get_tree().quit(), "TagButton")
 	(column.get_child(0) as Button).grab_focus()
 
 

@@ -1,6 +1,7 @@
 // What the battle screen marks on the tiles, drawn into the ground and the water themselves so
 // that it follows every slope. `marked` has one dot for each tile, with a bit for each mark: eight
 // in red, and the rest in green.
+#include "res://app/light.gdshaderinc"
 
 uniform sampler2D marked : filter_nearest, repeat_disable;
 uniform vec2 map_size = vec2(1.0);
@@ -80,21 +81,21 @@ vec4 marks(vec2 p, float time) {
 	if ((me & FAR_EDGE) != 0) {
 		// Arrows that run off the edge.
 		float v = fract(f.x - abs(f.y - 0.5) * -0.7 - time * 0.45);
-		lay_over(all, mend, 0.16 + 0.44 * smoothstep(0.55, 0.62, v) * smoothstep(1.0, 0.93, v));
+		lay_over(all, to_light(mend), 0.16 + 0.44 * smoothstep(0.55, 0.62, v) * smoothstep(1.0, 0.93, v));
 	}
 	if ((me & CLOUD) != 0) {
 		// Where the storm is, with a solid line down its front.
-		lay_over(all, storm_tint * 0.4, 0.4);
+		lay_over(all, to_light(storm_tint) * 0.4, 0.4);
 		if ((e & CLOUD) == 0) {
-			lay_over(all, storm_tint, 0.95 * smoothstep(0.9 - soft, 0.9, f.x));
+			lay_over(all, to_light(storm_tint), 0.95 * smoothstep(0.9 - soft, 0.9, f.x));
 		}
 	}
 	if ((me & COMING) != 0) {
 		// Where it gets to next turn: dots, and a broken line.
 		float spot = 1.0 - smoothstep(0.17, 0.17 + soft * 3.0, length(fract(p * 3.0) - 0.5));
-		lay_over(all, storm_tint, 0.1 + 0.55 * spot);
+		lay_over(all, to_light(storm_tint), 0.1 + 0.55 * spot);
 		if ((e & (CLOUD | COMING)) == 0) {
-			lay_over(all, storm_tint, 0.95 * step(0.4, fract(p.y * 3.0)) * smoothstep(0.88 - soft, 0.88, f.x));
+			lay_over(all, to_light(storm_tint), 0.95 * step(0.4, fract(p.y * 3.0)) * smoothstep(0.88 - soft, 0.88, f.x));
 		}
 	}
 	if ((me & SAFE) != 0) {
@@ -102,14 +103,14 @@ vec4 marks(vec2 p, float time) {
 		float d = inside(SAFE, f, e, s, w, n, corners);
 		vec2 arm = abs(f - 0.5);
 		float plus = (1.0 - smoothstep(0.035, 0.035 + soft, min(arm.x, arm.y))) * (1.0 - smoothstep(0.13, 0.13 + soft, max(arm.x, arm.y)));
-		lay_over(all, mend, 0.14 + 0.75 * plus);
-		lay_over(all, mend, 0.85 * (1.0 - smoothstep(0.045, 0.045 + soft, d)));
+		lay_over(all, to_light(mend), 0.14 + 0.75 * plus);
+		lay_over(all, to_light(mend), 0.85 * (1.0 - smoothstep(0.045, 0.045 + soft, d)));
 	}
 	if ((me & REACH) != 0) {
 		float d = inside(REACH, f, e, s, w, n, corners);
-		lay_over(all, guard, 0.13 + 0.3 * exp(-d * 9.0));
-		lay_over(all, guard, (1.0 - smoothstep(0.012, 0.012 + soft, side)) * 0.3);
-		lay_over(all, mix(guard, vec3(1.0), 0.35), 0.95 * (1.0 - smoothstep(0.035, 0.035 + soft, d)));
+		lay_over(all, to_light(guard), 0.13 + 0.3 * exp(-d * 9.0));
+		lay_over(all, to_light(guard), (1.0 - smoothstep(0.012, 0.012 + soft, side)) * 0.3);
+		lay_over(all, mix(to_light(guard), vec3(1.0), 0.35), 0.95 * (1.0 - smoothstep(0.035, 0.035 + soft, d)));
 	}
 	if ((me & DANGER) != 0) {
 		bool picked = (me & PICKED) != 0;
@@ -117,34 +118,34 @@ vec4 marks(vec2 p, float time) {
 		float wide = 5.0 * soft;
 		float stripe = smoothstep(0.5 - wide, 0.5 + wide, v);
 		float d = inside(DANGER, f, e, s, w, n, corners);
-		lay_over(all, harm * 0.35, 0.3);
-		lay_over(all, harm, stripe * (picked ? 0.95 : 0.7));
-		lay_over(all, harm, 0.9 * (1.0 - smoothstep(0.04, 0.04 + soft, d)));
+		lay_over(all, to_light(harm) * 0.35, 0.3);
+		lay_over(all, to_light(harm), stripe * (picked ? 0.95 : 0.7));
+		lay_over(all, to_light(harm), 0.9 * (1.0 - smoothstep(0.04, 0.04 + soft, d)));
 	}
 	if ((me & PICKED) != 0) {
 		float d = inside(PICKED, f, e, s, w, n, corners);
-		lay_over(all, mix(harm, vec3(1.0), 0.45), 1.0 - smoothstep(0.055, 0.055 + soft, d));
+		lay_over(all, mix(to_light(harm), vec3(1.0), 0.45), 1.0 - smoothstep(0.055, 0.055 + soft, d));
 	}
 	if ((me & AIMS) != 0) {
 		float d = inside(AIMS, f, e, s, w, n, corners);
-		lay_over(all, hazard, 0.16 + 0.25 * exp(-d * 9.0));
-		lay_over(all, hazard, 0.9 * (1.0 - smoothstep(0.03, 0.03 + soft, d)));
+		lay_over(all, to_light(hazard), 0.16 + 0.25 * exp(-d * 9.0));
+		lay_over(all, to_light(hazard), 0.9 * (1.0 - smoothstep(0.03, 0.03 + soft, d)));
 	}
 	if ((me & COVERED) != 0) {
 		float d = inside(COVERED, f, e, s, w, n, corners);
-		lay_over(all, hazard, 0.42 + 0.1 * sin(time * 5.0));
-		lay_over(all, lamp, 1.0 - smoothstep(0.06, 0.06 + soft, d));
+		lay_over(all, to_light(hazard), 0.42 + 0.1 * sin(time * 5.0));
+		lay_over(all, to_light(lamp), 1.0 - smoothstep(0.06, 0.06 + soft, d));
 	}
 	if ((me & PATH) != 0) {
 		// `Trail` draws the way itself. These are the tiles it goes over.
-		lay_over(all, bone, 0.26 + 0.5 * (1.0 - smoothstep(0.03, 0.03 + soft, side)));
+		lay_over(all, to_light(bone), 0.26 + 0.5 * (1.0 - smoothstep(0.03, 0.03 + soft, side)));
 	}
 	if ((me & HOVER) != 0) {
 		vec2 out_there = abs(f - 0.5);
 		float far = max(out_there.x, out_there.y);
 		float near = min(out_there.x, out_there.y);
 		float frame = smoothstep(0.415 - soft, 0.415, far) * (1.0 - smoothstep(0.475, 0.475 + soft, far));
-		lay_over(all, bone, frame * smoothstep(0.24 - soft, 0.24, near));
+		lay_over(all, to_light(bone), frame * smoothstep(0.24 - soft, 0.24, near));
 	}
 	return all;
 }

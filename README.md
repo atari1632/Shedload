@@ -27,6 +27,12 @@ Every map has something buried in its side.
 
 ![A battle in the snow, with a flying saucer buried in the side of the map](docs/screenshots/whiteout.jpg)
 
+## Play in your browser
+
+**[Play Shedload](https://atari1632.github.io/Shedload/)** in Chrome, Edge or Firefox, on a computer with a mouse and a keyboard. It's the whole game, and about 100 MB the first time.
+
+Your saves stay in that browser, and clearing its data deletes them. To keep a long game safe, download it instead.
+
 ## Download and play
 
 Get it from the [latest release](https://github.com/atari1632/Shedload/releases/latest). There's nothing to install. You need a mouse, a keyboard and a graphics card that supports Vulkan.
@@ -106,8 +112,9 @@ Your saves are here:
 
 - **Windows:** `%APPDATA%\Godot\app_userdata\Shedload`
 - **Linux:** `~/.local/share/godot/app_userdata/Shedload`
+- **In a browser:** inside the browser, where nothing else can get at them. They can't be moved to the downloaded game.
 
-A save you throw away isn't deleted. To get it back, find its files in the `saves`, `saves_2` or `saves_3` folder and remove `.thrown-away-` and the number from the end of each name.
+A save you throw away isn't deleted. To get it back in the downloaded game, find its files in the `saves`, `saves_2` or `saves_3` folder and remove `.thrown-away-` and the number from the end of each name.
 
 ## Help
 
@@ -117,8 +124,9 @@ A save you throw away isn't deleted. To get it back, find its files in the `save
 
 - **Windows:** make a shortcut to `Shedload.exe`, open its **Properties**, and add ` -- unlocked` to the end of **Target**.
 - **Linux:** in a terminal, run `./Shedload-*-x86_64.AppImage unlocked`.
+- **In a browser:** add `?unlocked` to the end of the address.
 
-**Something's broken.** [Report it here](https://github.com/atari1632/Shedload/issues), and say which file you downloaded.
+**Something's broken.** [Report it here](https://github.com/atari1632/Shedload/issues), and say which file you downloaded, or which browser you used.
 
 ---
 
