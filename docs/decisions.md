@@ -258,3 +258,4 @@ Added so that anyone can try the game without downloading it. [ADR 0004](adr/000
 | 152 | A second tab won't open the game | Two of them would save over each other | Easy, in `package/web.html` |
 | 153 | Automatic only ever makes the picture plainer in a browser | A browser doesn't say how hard the graphics are working, so there's no telling when there's room for more | Easy, in `picture.gd` |
 | 154 | It goes on the web only when somebody runs the workflow | A release can be looked at first | Easy, in `.github/workflows/pages.yml` |
+| 155 | The fourth release is 0.4.0 | The game runs in a browser, which is more than a mend | |
